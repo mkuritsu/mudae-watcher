@@ -43,15 +43,18 @@ export const RollField = memo(function RollField({ variant, reveals }: RollField
 // The slot is what gets measured: unlike the card, it never moves while the intro plays.
 function RollCard({ roll, reveal }: { roll: Roll; reveal: RevealKind | undefined }) {
   const classes = ["roll-card", `roll-card--wave-${roll.wave}`];
-  if (roll.owner) {
-    classes.push("roll-card--claimed");
-  }
   if (reveal) {
     classes.push(`roll-card--reveal-${reveal}`);
   }
   return (
     <div className="roll-field__slot" data-roll={roll.id}>
-      <div className={classes.join(" ")} data-wave={roll.wave}>
+      <div
+        className={classes.join(" ")}
+        data-wave={roll.wave}
+        ref={(card) => {
+          card?.style.setProperty("--stripe", roll.color);
+        }}
+      >
         <span className="roll-card__name">{roll.name}</span>
         <span className="roll-card__series">{roll.series}</span>
         <span className="roll-card__value">

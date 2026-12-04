@@ -458,10 +458,6 @@ code {
     0 1em 2em -1em rgb(0 0 0 / 0.6);
 }
 
-.roll-card--claimed {
-  --stripe: var(--claim);
-}
-
 .roll-card__name,
 .roll-card__series,
 .roll-card__owner {

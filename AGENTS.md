@@ -145,7 +145,9 @@ rather than code that fights them:
   which redraws the page a fraction of a pixel off.
 - Each roll card is a different character, shuffled onto the wall on every page load. Covers come
   from mudae.net and live in `src/assets/characters/<slug>.avif` (225×350, see `slug` in
-  `rolls.ts`), and `rolls.ts` needs at least one character per card.
+  `rolls.ts`), and `rolls.ts` needs at least one character per card. A card's stripe colour is
+  the primary of a dark Material tonal-spot scheme seeded from the cover: run
+  `vpx apps/web/scripts/cover-color.ts <cover.png>` on the original PNG.
 - The wall of rolls is grayscale and hides its text; both show through the glass and in
   `spotlight.tsx`, a copy of the wall in a circle that follows the mouse. It moves by `translate`
   only, so it never repaints.

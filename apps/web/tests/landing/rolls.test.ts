@@ -21,6 +21,12 @@ describe("ROLL_WALL", () => {
     expect(new Set(rolls.map((roll) => roll.image)).size).toBe(rolls.length);
   });
 
+  it("colours every card's stripe", () => {
+    for (const roll of rolls) {
+      expect(roll.color).toMatch(/^#[\da-f]{6}$/);
+    }
+  });
+
   it("mixes claimed and unclaimed rolls", () => {
     const claimed = rolls.filter((roll) => roll.owner !== null);
 
