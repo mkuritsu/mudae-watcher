@@ -35,7 +35,7 @@ export const RollField = memo(function RollField({ detailed, reveals }: RollFiel
 
 // The slot is what gets measured: unlike the card, it never moves while the intro plays.
 function RollCard({ roll, reveal }: { roll: Roll; reveal: RevealKind | undefined }) {
-  const classes = ["roll-card", `roll-card--hue-${roll.hue}`, `roll-card--wave-${roll.wave}`];
+  const classes = ["roll-card", `roll-card--wave-${roll.wave}`];
   if (roll.owner) {
     classes.push("roll-card--claimed");
   }
@@ -53,9 +53,7 @@ function RollCard({ roll, reveal }: { roll: Roll; reveal: RevealKind | undefined
         </span>
         <span className="roll-card__portrait">
           <span className="roll-card__reel" />
-          <svg className="roll-card__art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet">
-            <use href={`#portrait-${roll.look}`} width="100" height="100" />
-          </svg>
+          <img className="roll-card__art" src={roll.image} alt="" draggable={false} />
         </span>
         {roll.owner ? <span className="roll-card__owner">Belongs to {roll.owner}</span> : null}
         {reveal ? <Reveal kind={reveal} roll={roll} /> : null}

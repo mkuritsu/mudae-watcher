@@ -7,7 +7,6 @@ import logoUrl from "../assets/logo-large.jpg";
 import { DiscordLogo } from "../components/discord-logo.tsx";
 import type { RevealKind } from "../landing/intro.ts";
 import { Magnifier } from "../landing/magnifier.tsx";
-import { PortraitDefs } from "../landing/portraits.tsx";
 import { RollField } from "../landing/roll-field.tsx";
 import { useLandingIntro } from "../landing/use-landing-intro.ts";
 
@@ -24,7 +23,6 @@ export function LandingPage() {
 
   return (
     <main className={`landing landing--${intro.status}`} ref={refs.root}>
-      <PortraitDefs />
       <LandingScene
         loginError={loginError}
         reveals={intro.reveals}

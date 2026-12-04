@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { PORTRAIT_LOOKS } from "../../src/landing/portraits.tsx";
-import { PORTRAIT_HUES, ROLL_COLUMNS, ROLL_ROWS, ROLL_WALL } from "../../src/landing/rolls.ts";
+import { ROLL_COLUMNS, ROLL_ROWS, ROLL_WALL } from "../../src/landing/rolls.ts";
 
 const rolls = ROLL_WALL.flatMap((column) => column.rolls);
 
@@ -17,12 +16,9 @@ describe("ROLL_WALL", () => {
     expect(new Set(rolls.map((roll) => roll.id)).size).toBe(rolls.length);
   });
 
-  it("only uses portraits and hues that exist", () => {
+  it("shows a cover on every roll", () => {
     for (const roll of rolls) {
-      expect(roll.look).toBeGreaterThanOrEqual(0);
-      expect(roll.look).toBeLessThan(PORTRAIT_LOOKS);
-      expect(roll.hue).toBeGreaterThanOrEqual(0);
-      expect(roll.hue).toBeLessThan(PORTRAIT_HUES);
+      expect(roll.image).not.toBe("");
     }
   });
 
