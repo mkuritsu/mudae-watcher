@@ -81,10 +81,6 @@ function renderApp(path: string) {
   return router;
 }
 
-async function section(name: string) {
-  return within(await screen.findByRole("region", { name: new RegExp(`^${name}`) }));
-}
-
 describe("landing page", () => {
   it("offers a Discord login to visitors", async () => {
     loggedOut();
@@ -136,12 +132,13 @@ describe("dashboard", () => {
   it("lists watched servers first, linking to their pages", async () => {
     renderApp("/dashboard");
 
-    const watching = await section("Watching");
-    const links = watching.getAllByRole("link");
-    expect(links.map((link) => link.textContent)).toEqual([
+    const list = within(await screen.findByRole("list"));
+    expect(list.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       expect.stringContaining("Harem Enjoyers"),
       expect.stringContaining("Kakera Lounge"),
+      expect.stringContaining("Book Club"),
     ]);
+    const links = list.getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
       `/servers/${harem.id}`,
       `/servers/${kakera.id}`,
@@ -152,31 +149,21 @@ describe("dashboard", () => {
   it("greys out servers that are not watched", async () => {
     renderApp("/dashboard");
 
-    const notWatched = await section("Not watched");
-    const card = notWatched.getByText("Book Club").closest(".guild-card");
+    const card = (await screen.findByText("Book Club")).closest(".server-card");
+    expect(card?.classList.contains("server-card--unwatched")).toBe(true);
     expect(card?.getAttribute("aria-disabled")).toBe("true");
-    expect(notWatched.queryAllByRole("link")).toEqual([]);
+    expect(card?.closest("a")).toBeNull();
   });
 
-  it("filters servers by name", async () => {
+  it("sorts watched servers first whatever the API order", async () => {
+    routes.set("GET /api/guilds", () => Response.json({ guilds: [books, harem] }));
     renderApp("/dashboard");
 
-    fireEvent.change(await screen.findByRole("searchbox", { name: "Filter servers" }), {
-      target: { value: "book" },
-    });
-
-    await (await section("Not watched")).findByText("Book Club");
-    expect(screen.queryByRole("region", { name: /^Watching/ })).toBeNull();
-  });
-
-  it("says when no server matches the filter", async () => {
-    renderApp("/dashboard");
-
-    fireEvent.change(await screen.findByRole("searchbox", { name: "Filter servers" }), {
-      target: { value: "zzz" },
-    });
-
-    expect(await screen.findByRole("heading", { name: "No servers match “zzz”" })).toBeTruthy();
+    const items = within(await screen.findByRole("list")).getAllByRole("listitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("Harem Enjoyers"),
+      expect.stringContaining("Book Club"),
+    ]);
   });
 
   it("handles users without servers", async () => {
@@ -186,7 +173,7 @@ describe("dashboard", () => {
     expect(
       await screen.findByRole("heading", { name: "You’re not in any servers yet" }),
     ).toBeTruthy();
-    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
   });
 
   it("opens a watched server", async () => {

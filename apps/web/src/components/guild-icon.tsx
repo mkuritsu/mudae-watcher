@@ -5,21 +5,23 @@ import { guildHue, guildInitials } from "../guilds.ts";
 
 type GuildIconProps = {
   guild: Guild;
-  size: "md" | "lg";
+  size: "sm" | "md" | "lg";
+  className?: string | undefined;
 };
 
-export function GuildIcon({ guild, size }: GuildIconProps) {
+export function GuildIcon({ guild, size, className }: GuildIconProps) {
   const [broken, setBroken] = useState(false);
-  const className = `guild-icon guild-icon--${size}`;
+  const classes = `guild-icon guild-icon--${size}${className ? ` ${className}` : ""}`;
 
   if (guild.iconUrl && !broken) {
     return (
       <img
-        className={className}
+        className={classes}
         src={guild.iconUrl}
         alt=""
         loading="lazy"
         decoding="async"
+        draggable={false}
         onError={() => {
           setBroken(true);
         }}
@@ -28,7 +30,7 @@ export function GuildIcon({ guild, size }: GuildIconProps) {
   }
   return (
     <span
-      className={`${className} guild-icon--placeholder guild-icon--hue-${guildHue(guild.id)}`}
+      className={`${classes} guild-icon--placeholder guild-icon--hue-${guildHue(guild.id)}`}
       aria-hidden="true"
     >
       {guildInitials(guild.name)}

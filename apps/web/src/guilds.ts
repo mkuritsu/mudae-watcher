@@ -2,21 +2,9 @@ import type { Guild } from "@mudae-watcher/api-contract";
 
 export const GUILD_HUES = 8;
 
-export type GuildGroups = {
-  watched: Array<Guild>;
-  unwatched: Array<Guild>;
-};
-
-export function groupGuilds(guilds: ReadonlyArray<Guild>, filter: string): GuildGroups {
-  const query = filter.trim().toLocaleLowerCase();
-  const groups: GuildGroups = { watched: [], unwatched: [] };
-  for (const guild of guilds) {
-    if (query && !guild.name.toLocaleLowerCase().includes(query)) {
-      continue;
-    }
-    (guild.registered ? groups.watched : groups.unwatched).push(guild);
-  }
-  return groups;
+// Watched servers first, each group keeping the API's order.
+export function sortGuilds(guilds: ReadonlyArray<Guild>): Array<Guild> {
+  return guilds.toSorted((a, b) => Number(b.registered) - Number(a.registered));
 }
 
 // Like Discord's placeholder for servers without an icon: the first letter of each word.
@@ -30,4 +18,11 @@ export function guildInitials(name: string) {
 
 export function guildHue(guildId: string) {
   return Number(BigInt(guildId) % BigInt(GUILD_HUES));
+}
+
+export const WAVES = 8;
+
+// Items enter in waves; past the last one they all arrive together.
+export function entranceWave(index: number) {
+  return Math.min(index, WAVES - 1);
 }

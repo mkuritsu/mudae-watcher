@@ -1048,18 +1048,13 @@ code {
   min-height: 100dvh;
 }
 
+/* Part of the page, not a bar over it: no background or border of its own. */
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px max(16px, calc((100vw - 1120px) / 2));
-  border-bottom: 1px solid var(--border);
-  background: rgb(8 12 24 / 0.72);
-  backdrop-filter: blur(14px) saturate(140%);
+  padding: 16px max(16px, calc((100vw - 1120px) / 2)) 0;
 }
 
 .topbar__home {
@@ -1109,155 +1104,203 @@ code {
   width: min(100%, 1152px);
   margin: 0 auto;
   padding: 40px 16px 64px;
+}
+
+.app__main > :not(.dashboard) {
   animation: rise 400ms var(--ease) both;
 }
 
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 32px;
+/* Dashboard: watched servers in colour, lit by their own icon; the others in grayscale. */
+.dashboard {
+  --entrance: 0ms;
+  --wave-step: 60ms;
 }
 
-.page-header__title {
+.dashboard--entrance {
+  --entrance: 260ms;
+}
+
+.dashboard__title {
+  margin-bottom: clamp(24px, 3vw, 36px);
   font-family: var(--font-display);
-  font-size: 1.9rem;
+  font-size: clamp(1.75rem, 1.8vw + 1.1rem, 2.6rem);
   font-weight: 400;
-  line-height: 1.15;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+  transform-origin: left bottom;
 }
 
-.page-header__subtitle {
-  margin-top: 4px;
-  color: var(--text-muted);
-}
-
-.search {
-  width: min(100%, 280px);
-}
-
-.search__input {
-  width: 100%;
-  padding: 0.65em 1em 0.65em 2.4em;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  font: inherit;
-  font-size: 0.92rem;
-  color: var(--text);
-  background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239aa6c2' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 3.5 3.5'/%3E%3C/svg%3E")
-      no-repeat 0.95em center,
-    var(--surface);
-  transition:
-    border-color 150ms var(--ease),
-    background-color 150ms var(--ease);
-}
-
-.search__input::placeholder {
-  color: var(--text-faint);
-}
-
-.search__input:focus {
-  border-color: var(--accent-ring);
-  outline: none;
-}
-
-.guild-section + .guild-section {
-  margin-top: 40px;
-}
-
-.guild-section__header {
-  margin-bottom: 14px;
-}
-
-.guild-section__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--text);
-}
-
-.guild-section__count {
-  padding: 0.1em 0.55em;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  letter-spacing: 0;
-  color: var(--text-muted);
-  background: var(--surface-hover);
-}
-
-.guild-section__description {
-  margin-top: 4px;
-  font-size: 0.88rem;
-  color: var(--text-faint);
-}
-
-.guild-grid {
+.server-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.guild-card {
+.server-card {
+  --icon-size: 56px;
+
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   height: 100%;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  transition:
-    background-color 160ms var(--ease),
-    border-color 160ms var(--ease),
-    transform 160ms var(--ease),
-    box-shadow 160ms var(--ease);
-}
-
-a.guild-card:hover {
-  border-color: rgb(243 185 77 / 0.35);
-  background: var(--surface-hover);
-  box-shadow: var(--shadow);
-  transform: translateY(-2px);
-}
-
-.guild-card--disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-  filter: grayscale(1);
-}
-
-.guild-card__text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.guild-card__name {
+  padding: 22px 20px;
   overflow: hidden;
-  font-weight: 600;
+  isolation: isolate;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  will-change: transform;
+  transition:
+    border-color 200ms var(--ease),
+    box-shadow 200ms var(--ease),
+    translate 200ms var(--ease);
+}
+
+a.server-card:hover {
+  border-color: var(--border-strong);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
+  translate: 0 -3px;
+}
+
+/* The server's own icon, blurred into the light behind its card. */
+.server-card__light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.32;
+  pointer-events: none;
+  will-change: opacity;
+  transition: opacity 200ms var(--ease);
+}
+
+a.server-card:hover .server-card__light {
+  opacity: 0.68;
+}
+
+.server-card .server-card__glow {
+  position: absolute;
+  top: 50%;
+  left: calc(20px + var(--icon-size) / 2);
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  color: transparent;
+  text-shadow: none;
+  box-shadow: none;
+  filter: blur(44px) saturate(1.4);
+  translate: -50% -50%;
+}
+
+.server-card .server-card__icon {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  border-radius: 17px;
+  font-size: 1.05rem;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 0 0 4px var(--accent-soft),
+    0 14px 28px -14px rgb(0 0 0 / 0.8);
+  transition: scale 200ms var(--ease);
+}
+
+a.server-card:hover .server-card__icon {
+  scale: 1.06;
+}
+
+.server-card__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1.05rem;
+  font-weight: 800;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.guild-card__chevron {
+.server-card__arrow {
   color: var(--text-faint);
   transition:
-    color 160ms var(--ease),
-    transform 160ms var(--ease);
+    color 200ms var(--ease),
+    translate 200ms var(--ease);
 }
 
-a.guild-card:hover .guild-card__chevron {
+a.server-card:hover .server-card__arrow {
   color: var(--accent);
-  transform: translateX(3px);
+  translate: 3px 0;
+}
+
+/* Not watched: the same card, in grayscale, with no way in. */
+.server-card--unwatched {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.server-card--unwatched :is(.server-card__light, .server-card__icon) {
+  filter: grayscale(1);
+}
+
+.server-card--unwatched .server-card__light {
+  opacity: 0.18;
+}
+
+.server-card--unwatched .server-card__icon {
+  opacity: 0.6;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 14px 28px -14px rgb(0 0 0 / 0.8);
+}
+
+.wave-0 {
+  --wave: 0;
+}
+.wave-1 {
+  --wave: 1;
+}
+.wave-2 {
+  --wave: 2;
+}
+.wave-3 {
+  --wave: 3;
+}
+.wave-4 {
+  --wave: 4;
+}
+.wave-5 {
+  --wave: 5;
+}
+.wave-6 {
+  --wave: 6;
+}
+.wave-7 {
+  --wave: 7;
+}
+
+.dashboard--entrance .dashboard__title {
+  animation: title-focus 800ms var(--ease) both;
+}
+
+.dashboard:not(.dashboard--entrance) .dashboard__title {
+  animation: rise 400ms var(--ease) both;
+}
+
+.server-card {
+  animation: tile-in 560ms var(--ease) both;
+  animation-delay: calc(var(--entrance) + var(--wave) * var(--wave-step));
+}
+
+@keyframes tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
 }
 
 .watch-status {
@@ -1294,6 +1337,13 @@ a.guild-card:hover .guild-card__chevron {
   color: #fff;
   background: var(--surface-hover);
   user-select: none;
+}
+
+.guild-icon--sm {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 0.7rem;
 }
 
 .guild-icon--md {
@@ -1445,10 +1495,6 @@ main.standalone {
     padding-top: 28px;
   }
 
-  .search {
-    width: 100%;
-  }
-
   .server__header {
     gap: 16px;
   }
@@ -1471,5 +1517,10 @@ main.standalone {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+
+  .dashboard,
+  .dashboard * {
+    animation-delay: 0s !important;
   }
 }

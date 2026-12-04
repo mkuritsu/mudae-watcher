@@ -1,31 +1,28 @@
 import type { Guild } from "@mudae-watcher/api-contract";
 import { describe, expect, it } from "vite-plus/test";
 
-import { GUILD_HUES, groupGuilds, guildHue, guildInitials } from "../src/guilds.ts";
+import {
+  GUILD_HUES,
+  WAVES,
+  entranceWave,
+  guildHue,
+  guildInitials,
+  sortGuilds,
+} from "../src/guilds.ts";
 
 function guild(id: string, name: string, registered: boolean): Guild {
   return { id, name, iconUrl: null, registered };
 }
 
-const guilds = [
-  guild("100000000000000001", "Harem Enjoyers", true),
-  guild("200000000000000002", "Kakera Lounge", true),
-  guild("300000000000000003", "Book Club", false),
-  guild("400000000000000004", "Anime Hub", false),
-];
+const harem = guild("100000000000000001", "Harem Enjoyers", true);
+const kakera = guild("200000000000000002", "Kakera Lounge", true);
+const books = guild("300000000000000003", "Book Club", false);
+const anime = guild("400000000000000004", "Anime Hub", false);
+const guilds = [harem, kakera, books, anime];
 
-describe("groupGuilds", () => {
-  it("splits watched and unwatched guilds, keeping their order", () => {
-    expect(groupGuilds(guilds, "")).toEqual({
-      watched: [guilds[0], guilds[1]],
-      unwatched: [guilds[2], guilds[3]],
-    });
-  });
-
-  it("filters by name, ignoring case and surrounding spaces", () => {
-    expect(groupGuilds(guilds, "  kAKERA ")).toEqual({ watched: [guilds[1]], unwatched: [] });
-    expect(groupGuilds(guilds, "club")).toEqual({ watched: [], unwatched: [guilds[2]] });
-    expect(groupGuilds(guilds, "nothing")).toEqual({ watched: [], unwatched: [] });
+describe("sortGuilds", () => {
+  it("puts watched guilds first, keeping their order", () => {
+    expect(sortGuilds([books, harem, anime, kakera])).toEqual([harem, kakera, books, anime]);
   });
 });
 
@@ -49,5 +46,12 @@ describe("guildHue", () => {
       expect(hue).toBeGreaterThanOrEqual(0);
       expect(hue).toBeLessThan(GUILD_HUES);
     }
+  });
+});
+
+describe("entranceWave", () => {
+  it("staggers the first items and groups the rest in the last wave", () => {
+    expect([0, 1, 6, 7, 8, 40].map(entranceWave)).toEqual([0, 1, 6, 7, 7, 7]);
+    expect(entranceWave(100)).toBe(WAVES - 1);
   });
 });
