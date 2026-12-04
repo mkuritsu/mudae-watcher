@@ -1,0 +1,4 @@
+// Kept apart from the Durable Object classes, which import `cloudflare:workers` (unavailable in tests).
+export function registrations(env: Env) {
+  return env.REGISTRATIONS.getByName("global");
+}

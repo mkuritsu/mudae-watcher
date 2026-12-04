@@ -1,0 +1,20 @@
+{
+  "name": "@mudae-watcher/api-contract",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zod schemas and types for the API the worker serves to the website.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

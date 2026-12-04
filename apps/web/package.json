@@ -1,0 +1,32 @@
+{
+  "name": "@mudae-watcher/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "React single-page app for browsing Mudae collections, served by the worker.",
+  "type": "module",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "@fontsource/dela-gothic-one": "catalog:",
+    "@fontsource/m-plus-rounded-1c": "catalog:",
+    "@mudae-watcher/api-contract": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-router": "catalog:"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "happy-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

@@ -8,13 +8,10 @@ import { AddRegistrationRequest, RemoveRegistrationParams } from "@mudae-watcher
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
-import { HTTPException } from "hono/http-exception";
 import { timingSafeEqual } from "hono/utils/buffer";
 import { prettifyError } from "zod";
 
-function registrations(env: Env) {
-  return env.REGISTRATIONS.getByName("global");
-}
+import { registrations } from "./stubs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const apiToken = c.env.ENVIRONMENT === "local" ? "undefined" : c.env.API_TOKEN;
@@ -24,14 +21,11 @@ const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const authorization = c.req.header("authorization") ?? "";
   const authorized = await timingSafeEqual(authorization, `Bearer ${apiToken}`);
   if (!authorized) {
-    throw new HTTPException(401, {
-      res: Response.json({ error: "Unauthorized" } satisfies ApiError, {
-        status: 401,
-        headers: { "www-authenticate": "Bearer" },
-      }),
+    return c.json({ error: "Unauthorized" } satisfies ApiError, 401, {
+      "www-authenticate": "Bearer",
     });
   }
-  await next();
+  return next();
 });
 
 async function listRegistrations(c: Context<{ Bindings: Env }>) {

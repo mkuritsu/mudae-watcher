@@ -6,6 +6,13 @@
   "observability": {
     "enabled": true,
   },
+  // The website (apps/web) is a single-page app: unknown paths serve its index.html,
+  // except /api and /bot which always reach the worker.
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/bot/*"],
+  },
   "durable_objects": {
     "bindings": [{ "name": "REGISTRATIONS", "class_name": "Registrations" }],
   },
@@ -23,7 +30,7 @@
         "ENVIRONMENT": "production",
       },
       "secrets": {
-        "required": ["API_TOKEN"],
+        "required": ["API_TOKEN", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"],
       },
     },
     "dev": {
@@ -35,7 +42,7 @@
         "ENVIRONMENT": "dev",
       },
       "secrets": {
-        "required": ["API_TOKEN"],
+        "required": ["API_TOKEN", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"],
       },
     },
   },

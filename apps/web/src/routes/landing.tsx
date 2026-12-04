@@ -1,0 +1,130 @@
+import { LoginError } from "@mudae-watcher/api-contract";
+import type { Ref } from "react";
+import { useSearchParams } from "react-router";
+
+import { LOGIN_URL } from "../api.ts";
+import logoUrl from "../assets/logo-large.jpg";
+import { DiscordLogo } from "../components/discord-logo.tsx";
+import type { RevealKind } from "../landing/intro.ts";
+import { Magnifier } from "../landing/magnifier.tsx";
+import { PortraitDefs } from "../landing/portraits.tsx";
+import { RollField } from "../landing/roll-field.tsx";
+import { useLandingIntro } from "../landing/use-landing-intro.ts";
+
+const loginErrorMessages: Record<LoginError, string> = {
+  cancelled: "Login was cancelled. You can try again whenever you’re ready.",
+  failed: "We couldn’t log you in with Discord. Please try again.",
+};
+
+export function LandingPage() {
+  const [searchParams] = useSearchParams();
+  const loginError = LoginError.safeParse(searchParams.get("loginError")).data;
+  const intro = useLandingIntro(loginError === undefined);
+  const { refs } = intro;
+
+  return (
+    <main className={`landing landing--${intro.status}`} ref={refs.root}>
+      <PortraitDefs />
+      <LandingScene
+        loginError={loginError}
+        reveals={intro.reveals}
+        sceneRef={refs.scene}
+        heroRef={refs.hero}
+        logoRef={refs.logo}
+        focusRef={refs.focus}
+      />
+      <Magnifier
+        ref={refs.magnifier}
+        zoomRef={refs.zoom}
+        trackRef={refs.track}
+        frameRef={refs.frame}
+      >
+        <LandingScene loginError={loginError} reveals={intro.reveals} lens />
+      </Magnifier>
+      {intro.status === "playing" ? (
+        <button
+          className="button button--ghost button--small landing__skip"
+          type="button"
+          onClick={intro.skip}
+        >
+          Skip intro
+        </button>
+      ) : null}
+    </main>
+  );
+}
+
+type LandingSceneProps = {
+  loginError: LoginError | undefined;
+  reveals: ReadonlyMap<number, RevealKind>;
+  lens?: boolean;
+  sceneRef?: Ref<HTMLDivElement>;
+  heroRef?: Ref<HTMLDivElement>;
+  logoRef?: Ref<HTMLImageElement>;
+  focusRef?: Ref<HTMLSpanElement>;
+};
+
+// Rendered twice: once as the page and once, magnified and inert, inside the magnifying glass.
+function LandingScene({
+  loginError,
+  reveals,
+  lens = false,
+  sceneRef,
+  heroRef,
+  logoRef,
+  focusRef,
+}: LandingSceneProps) {
+  // The letter under the glass is its own box, which would split the word for screen readers.
+  const title = (
+    <>
+      <span className="visually-hidden">Mudae Watcher</span>
+      <span className="landing__word" aria-hidden="true">
+        Mudae
+      </span>{" "}
+      <span className="landing__word" aria-hidden="true">
+        Watch
+        <span className="landing__focus" ref={focusRef}>
+          e
+        </span>
+        r
+      </span>
+    </>
+  );
+  const login = (
+    <>
+      <DiscordLogo />
+      Continue with Discord
+    </>
+  );
+  const loginClassName = "button button--discord button--large landing__login";
+
+  return (
+    <div className={lens ? "landing__scene landing__scene--lens" : "landing__scene"} ref={sceneRef}>
+      <div className="landing__backdrop" />
+      <RollField detailed={lens} reveals={reveals} />
+      <div className="landing__hero" ref={heroRef}>
+        <img className="landing__logo" ref={logoRef} src={logoUrl} alt="" width={96} height={96} />
+        {lens ? (
+          <p className="landing__title">{title}</p>
+        ) : (
+          <h1 className="landing__title">{title}</h1>
+        )}
+        <p className="landing__description">
+          See every claim, wish and kakera on your Discord server.
+        </p>
+        {loginError ? (
+          <p className="notice notice--error landing__notice" role={lens ? undefined : "alert"}>
+            {loginErrorMessages[loginError]}
+          </p>
+        ) : null}
+        {lens ? (
+          <span className={loginClassName}>{login}</span>
+        ) : (
+          <a className={loginClassName} href={LOGIN_URL}>
+            {login}
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -3,12 +3,9 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 
 import { botService } from "./bot-service.ts";
+import { webService } from "./web-service.ts";
 
 export { Registrations } from "./registrations.ts";
-
-function health(c: Context) {
-  return c.text("mudae-watcher worker is running.");
-}
 
 function notFound(c: Context) {
   return c.json({ error: "Not found" } satisfies ApiError, 404);
@@ -20,7 +17,7 @@ function onError(error: Error, c: Context) {
 }
 
 const app = new Hono<{ Bindings: Env }>()
-  .get("/", health)
+  .route("/api", webService)
   .route("/bot", botService)
   .notFound(notFound)
   .onError(onError);

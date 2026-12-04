@@ -1,0 +1,7 @@
+# Copy to .dev.vars (git-ignored) for the local worker (`vp run @mudae-watcher/worker#dev`).
+# OAuth2 credentials of the Discord application used for "Continue with Discord"
+# (developer portal > your application > OAuth2). Also add these redirect URIs there:
+#   http://localhost:5173/api/auth/callback   (Vite dev server, `vp run dev`)
+#   http://localhost:8787/api/auth/callback   (worker serving the built site directly)
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=

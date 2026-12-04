@@ -13,8 +13,9 @@ It has two deployables:
 | App         | Path          | Runtime                         | Role                                                                                       |
 | ----------- | ------------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
 | Discord bot | `apps/bot`    | Node.js 26 (long-running)       | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker |
-| Worker      | `apps/worker` | Cloudflare Workers (`wrangler`) | HTTP API + (later) the website that renders collections                                    |
-| Shared code | `packages/*`  | Runtime-agnostic TypeScript     | Types, schemas and parsers shared by the apps (`service-contract`: worker API zod schemas) |
+| Worker      | `apps/worker` | Cloudflare Workers (`wrangler`) | HTTP APIs (`/bot`, `/api`) + serves the website's build as static assets                   |
+| Website     | `apps/web`    | Browser (React SPA, Vite)       | Discord login, the user's servers, (later) collections; built into `apps/web/dist`         |
+| Shared code | `packages/*`  | Runtime-agnostic TypeScript     | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)       |
 
 The bot cannot run on Workers because it needs a persistent gateway WebSocket; the worker is stateless
 HTTP. Anything both sides need (Mudae data types, validation schemas, API contracts) belongs in a
@@ -23,13 +24,22 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
 them in the `Registrations` Durable Object (SQLite). The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
-`/bot` behind a bearer-token middleware. Requests are validated manually with the contract schemas
-(`safeParse`), not with validator middleware. See `README.md` for the roadmap.
+`/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted
+under `/api`: Discord OAuth2 login (the access token lives in an `HttpOnly` cookie, there is no
+server-side session store), the current user and their guilds (`src/discord.ts` talks to Discord).
+Requests are validated manually with the contract schemas (`safeParse`), not with validator
+middleware. Middleware answers errors by returning a response, not by throwing `HTTPException`: the
+app's `onError` turns every thrown error into a 500. See `README.md` for the roadmap.
 
-### API contract (`packages/service-contract`)
+`wrangler.jsonc` serves `../web/dist` as static assets in single-page-application mode; `/api/*` and
+`/bot/*` always run the worker first. The worker's `dev`/`deploy*` scripts build the website first,
+and the worker devDepends on `@mudae-watcher/web` so `vp run -r build` builds it before the dry runs.
 
-Every request/response the worker serves is a zod schema in `@mudae-watcher/service-contract`; the
-worker validates requests with it and the bot parses responses with it. Wrap each exported schema in
+### API contracts (`packages/service-contract`, `packages/api-contract`)
+
+Every request/response the worker serves is a zod schema in a contract package: bot ↔ worker in
+`@mudae-watcher/service-contract`, website ↔ worker in `@mudae-watcher/api-contract`. The worker
+validates requests with them and the bot/website parse responses with them. Wrap each exported schema in
 `z.compile()` **at module top level**: compilation uses `new Function`, which Workers allow only
 during startup (global scope), not while handling a request. Derived schemas (`.extend()` etc.) are
 not compiled, so compile the final schema. The package's tests assert every schema compiles
@@ -40,16 +50,16 @@ not compiled, so compile the final schema. The package's tests assert every sche
 Always use `vp` (Vite+), run from the repository root unless noted. Do not call `pnpm`, `npx`, `tsc`,
 `eslint` or `prettier` directly.
 
-| Task                                                   | Command                                                             |
-| ------------------------------------------------------ | ------------------------------------------------------------------- |
-| Install dependencies                                   | `vp install`                                                        |
-| Format + lint + type-check everything                  | `vp check` (`vp check --fix` to autofix)                            |
-| **Full verification (definition of done)**             | `vp run ready`                                                      |
-| Run all tests                                          | `vp run -r test`                                                    |
-| Run both apps in dev mode                              | `vp run dev`                                                        |
-| Run one app's script                                   | `vp run @mudae-watcher/bot#dev`, `vp run @mudae-watcher/worker#dev` |
-| Add a dependency to an app                             | `vp add <pkg> --filter @mudae-watcher/<app>` (`-D` for dev)         |
-| Regenerate worker types after editing `wrangler.jsonc` | `vp run cf-typegen`                                                 |
+| Task                                                      | Command                                                          |
+| --------------------------------------------------------- | ---------------------------------------------------------------- |
+| Install dependencies                                      | `vp install`                                                     |
+| Format + lint + type-check everything                     | `vp check` (`vp check --fix` to autofix)                         |
+| **Full verification (definition of done)**                | `vp run ready`                                                   |
+| Run all tests                                             | `vp run -r test`                                                 |
+| Run all apps in dev mode (website: http://localhost:5173) | `vp run dev`                                                     |
+| Run one app's script                                      | `vp run @mudae-watcher/bot#dev`, `vp run @mudae-watcher/web#dev` |
+| Add a dependency to an app                                | `vp add <pkg> --filter @mudae-watcher/<app>` (`-D` for dev)      |
+| Regenerate worker types after editing `wrangler.jsonc`    | `vp run cf-typegen`                                              |
 
 ## Definition of done
 
@@ -75,6 +85,8 @@ with a comment explaining why, and call it out in your summary.
 - `tsconfig.base.json` holds the shared strict compiler options. Each app has its own `tsconfig.json`
   that extends it and sets its runtime environment:
   - `apps/bot`: Node types only (no DOM).
+  - `apps/web`: DOM libs, `react-jsx`, and `vite-plus/client` types (asset imports). Its own
+    `vite.config.ts` holds the Vite build/dev/test settings (React plugin, `/api` proxy, happy-dom).
   - `apps/worker`: Workers runtime types from the generated `worker-configuration.d.ts` (no Node, no
     DOM). Do not install `@cloudflare/workers-types`; run `vp run cf-typegen` instead and commit the result.
 - Dependency versions live in the pnpm **catalog** in `pnpm-workspace.yaml`; package manifests use
@@ -105,6 +117,25 @@ rather than code that fights them:
 - `switch` statements over unions must be exhaustive.
 - Logging: the bot may use `console.info|warn|error|debug`; elsewhere only `console.error`.
 
+## Website conventions (`apps/web`)
+
+- Routing is React Router in data mode (`src/router.tsx`). Route loaders prefetch with
+  `queryClient.query({ ...someQuery, staleTime: "static" })` and handle redirects by returning
+  `redirect()`; components read the same data with `useSuspenseQuery`. Never fetch in `useEffect`.
+- All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.
+- Styles live in `src/styles.css` (design tokens on `:root`, BEM-like class names). No inline `style`
+  attributes or `style` props: the CSP in `public/_headers` only allows stylesheets. Values measured at
+  runtime reach CSS as custom properties set with `element.style.setProperty` (CSSOM, which the CSP
+  allows), and motion that depends on measured geometry uses the Web Animations API.
+- Fonts are self-hosted with `@fontsource/*` latin subsets imported in `src/main.tsx` (the CSP blocks
+  font CDNs): Dela Gothic One for display text (it has a single weight, so always `font-weight: 400`)
+  and M PLUS Rounded 1c for everything else.
+- The landing page intro lives in `src/landing/`: `intro.ts` holds the pure, tested choreography
+  (timeline, stop picking, magnifier path) and `use-landing-intro.ts` measures the DOM and runs it.
+  It plays once per page load, any key, click or resize skips it, and `prefers-reduced-motion` turns
+  it off. Skipping cancels the animations, so each one's last keyframe must match the settled CSS.
+- JSX text uses typographic apostrophes (`’`): `react/no-unescaped-entities` rejects `'`.
+
 ## Testing
 
 - Tests use Vitest through Vite+: import from `vite-plus/test`, never from `vitest` directly.
@@ -114,14 +145,17 @@ rather than code that fights them:
 - Mudae output parsing is the riskiest logic in this project: cover parsers with tests built from real
   (anonymised) Mudae message/embed samples.
 - `@cloudflare/vitest-pool-workers` does not support Vitest 5 yet, so worker tests are plain unit tests
-  that call the handler directly.
+  that call the handler directly. Outbound Discord calls are faked with `vi.stubGlobal("fetch", ...)`.
+- Website tests run in happy-dom with `@testing-library/react` (call `cleanup()` in `afterEach`); route
+  tests render `createRoutes()` in a memory router against a stubbed `fetch`.
 
 ## Secrets and config
 
 - Never commit secrets. Bot secrets go in `apps/bot/.env.local` (local worker; `dev`, `start:local`),
   `apps/bot/.env.dev` (remote dev worker; `start:dev`) or `apps/bot/.env` (production; `start`).
-  The local worker needs no secrets (its API token is the literal `undefined`); deployed ones are set
-  via `wrangler secret put <NAME> --env <dev|production>`.
+  The local worker's API token is the literal `undefined`; its Discord OAuth2 credentials
+  (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`) go in `apps/worker/.dev.vars` (see
+  `.dev.vars.example`). Deployed secrets are set via `wrangler secret put <NAME> --env <dev|production>`.
 - Add new worker bindings to `wrangler.jsonc`, then run `vp run cf-typegen` so `Env` stays typed.
 - `wrangler.jsonc`: the top level is the local environment (`wrangler dev`, `ENVIRONMENT=local`);
   `env.production` (`mudae-watcher`) and `env.dev` (`mudae-watcher-dev`) are the deployed ones, and

@@ -79,7 +79,22 @@ describe("authentication", () => {
     const response = await request("/bot/registrations", {}, authorization);
 
     expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toBe("Bearer");
     expect(ApiError.parse(await response.json())).toEqual({ error: "Unauthorized" });
+  });
+
+  it("still responds 401 when the app has its own error handler", async () => {
+    const withErrorHandler = new Hono<{ Bindings: Env }>()
+      .route("/bot", botService)
+      .onError((_, c) => c.json({ error: "Internal server error" } satisfies ApiError, 500));
+
+    const response = await withErrorHandler.request(
+      "/bot/registrations",
+      {},
+      { ENVIRONMENT: "production", API_TOKEN: token, REGISTRATIONS: { getByName: () => store } },
+    );
+
+    expect(response.status).toBe(401);
   });
 });
 
