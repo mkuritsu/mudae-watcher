@@ -2,3 +2,7 @@
 export function registrations(env: Env) {
   return env.REGISTRATIONS.getByName("global");
 }
+
+export function sessions(env: Env) {
+  return env.SESSIONS.getByName("global");
+}

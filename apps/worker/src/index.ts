@@ -6,6 +6,7 @@ import { botService } from "./bot-service.ts";
 import { webService } from "./web-service.ts";
 
 export { Registrations } from "./registrations.ts";
+export { Sessions } from "./sessions.ts";
 
 function notFound(c: Context) {
   return c.json({ error: "Not found" } satisfies ApiError, 404);

@@ -14,9 +14,15 @@
     "run_worker_first": ["/api/*", "/bot/*"],
   },
   "durable_objects": {
-    "bindings": [{ "name": "REGISTRATIONS", "class_name": "Registrations" }],
+    "bindings": [
+      { "name": "REGISTRATIONS", "class_name": "Registrations" },
+      { "name": "SESSIONS", "class_name": "Sessions" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Registrations"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Registrations"] },
+    { "tag": "v2", "new_sqlite_classes": ["Sessions"] },
+  ],
   "vars": {
     "ENVIRONMENT": "local",
   },
@@ -24,7 +30,10 @@
     "production": {
       "name": "mudae-watcher",
       "durable_objects": {
-        "bindings": [{ "name": "REGISTRATIONS", "class_name": "Registrations" }],
+        "bindings": [
+          { "name": "REGISTRATIONS", "class_name": "Registrations" },
+          { "name": "SESSIONS", "class_name": "Sessions" },
+        ],
       },
       "vars": {
         "ENVIRONMENT": "production",
@@ -36,7 +45,10 @@
     "dev": {
       "name": "mudae-watcher-dev",
       "durable_objects": {
-        "bindings": [{ "name": "REGISTRATIONS", "class_name": "Registrations" }],
+        "bindings": [
+          { "name": "REGISTRATIONS", "class_name": "Registrations" },
+          { "name": "SESSIONS", "class_name": "Sessions" },
+        ],
       },
       "vars": {
         "ENVIRONMENT": "dev",

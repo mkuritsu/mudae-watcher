@@ -14,6 +14,7 @@ import { createMiddleware } from "hono/factory";
 import { timingSafeEqual } from "hono/utils/buffer";
 import type { CookieOptions } from "hono/utils/cookie";
 
+import { randomToken } from "./crypto.ts";
 import type { DiscordApplication, DiscordFailure, DiscordGuild, DiscordUser } from "./discord.ts";
 import {
   authorizeUrl,
@@ -23,19 +24,20 @@ import {
   guildIconUrl,
   userAvatarUrl,
 } from "./discord.ts";
+import type { ActiveSession } from "./session.ts";
+import { dropSession, endSession, resumeSession, startSession } from "./session.ts";
 import { registrations } from "./stubs.ts";
 
 type WebEnv = {
   Bindings: Env;
-  Variables: { accessToken: string };
+  Variables: { session: ActiveSession };
 };
 
 const CALLBACK_PATH = "/api/auth/callback";
-const TOKEN_COOKIE = "discord_token";
+const SESSION_COOKIE = "session";
 const STATE_COOKIE = "oauth_state";
 const STATE_COOKIE_PATH = "/api/auth";
 const STATE_MAX_AGE_SECONDS = 10 * 60;
-const ACCESS_TOKEN_PATTERN = /^[\w.~+/=-]{1,256}$/;
 
 const guildNames = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
@@ -59,14 +61,23 @@ function cookieOptions(c: Context, path: string): CookieOptions {
   };
 }
 
-function redirectUri(c: Context) {
-  return new URL(CALLBACK_PATH, c.req.url).href;
+// __Host- requires Secure, which is off on http://localhost.
+function sessionCookieOptions(c: Context): CookieOptions {
+  const options = cookieOptions(c, "/");
+  return options.secure ? { ...options, prefix: "host" } : options;
 }
 
-function randomState() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+function setSessionCookie(c: Context, id: string, expiresAt: number) {
+  const maxAge = Math.floor((expiresAt - Date.now()) / 1000);
+  setCookie(c, SESSION_COOKIE, id, { ...sessionCookieOptions(c), maxAge });
+}
+
+function clearSessionCookie(c: Context) {
+  return deleteCookie(c, SESSION_COOKIE, sessionCookieOptions(c));
+}
+
+function redirectUri(c: Context) {
+  return new URL(CALLBACK_PATH, c.req.url).href;
 }
 
 function toUser(user: DiscordUser): User {
@@ -90,10 +101,15 @@ function loginFailed(c: Context, reason: LoginError) {
   return c.redirect(`/?loginError=${reason}`);
 }
 
+function notLoggedIn(c: Context) {
+  clearSessionCookie(c);
+  return c.json({ error: "Not logged in" } satisfies ApiError, 401);
+}
+
 function discordFailed(c: Context, failure: DiscordFailure) {
   switch (failure) {
     case "unauthorized":
-      deleteCookie(c, TOKEN_COOKIE, cookieOptions(c, "/"));
+      clearSessionCookie(c);
       return c.json({ error: "Your Discord login has expired" } satisfies ApiError, 401);
     case "rate-limited":
       return c.json({ error: "Discord is busy, try again in a moment" } satisfies ApiError, 503);
@@ -107,18 +123,32 @@ const noStore = createMiddleware(async (c, next) => {
   c.header("cache-control", "no-store");
 });
 
+async function sessionDiscordFailed(c: Context<WebEnv>, failure: DiscordFailure) {
+  if (failure === "unauthorized") {
+    await dropSession(c.env, c.var.session.idHash);
+  }
+  return discordFailed(c, failure);
+}
+
 const requireLogin = createMiddleware<WebEnv>(async (c, next) => {
-  const accessToken = getCookie(c, TOKEN_COOKIE);
-  if (accessToken === undefined || !ACCESS_TOKEN_PATTERN.test(accessToken)) {
+  const id = getCookie(c, SESSION_COOKIE, sessionCookieOptions(c).prefix);
+  if (id === undefined) {
     return c.json({ error: "Not logged in" } satisfies ApiError, 401);
   }
-  c.set("accessToken", accessToken);
+  const result = await resumeSession(c.env, discordApplication(c.env), id);
+  if (!result.ok) {
+    return result.error === "missing" ? notLoggedIn(c) : discordFailed(c, result.error);
+  }
+  if (result.session.renewed) {
+    setSessionCookie(c, id, result.session.expiresAt);
+  }
+  c.set("session", result.session);
   return next();
 });
 
 function login(c: Context<WebEnv>) {
   const { clientId } = discordApplication(c.env);
-  const state = randomState();
+  const state = randomToken();
   setCookie(c, STATE_COOKIE, state, {
     ...cookieOptions(c, STATE_COOKIE_PATH),
     maxAge: STATE_MAX_AGE_SECONDS,
@@ -140,31 +170,38 @@ async function callback(c: Context<WebEnv>) {
   if (!token.ok || !token.data.scopes.includes("guilds")) {
     return loginFailed(c, "failed");
   }
-  const maxAge = Math.floor((token.data.expiresAt - Date.now()) / 1000);
-  setCookie(c, TOKEN_COOKIE, token.data.accessToken, { ...cookieOptions(c, "/"), maxAge });
+  const user = await getCurrentUser(token.data.accessToken);
+  if (!user.ok) {
+    return loginFailed(c, "failed");
+  }
+  const session = await startSession(c.env, user.data.id, token.data);
+  setSessionCookie(c, session.id, session.expiresAt);
   return c.redirect("/dashboard");
 }
 
-function logout(c: Context<WebEnv>) {
-  deleteCookie(c, TOKEN_COOKIE, cookieOptions(c, "/"));
+async function logout(c: Context<WebEnv>) {
+  const id = clearSessionCookie(c);
+  if (id !== undefined) {
+    await endSession(c.env, discordApplication(c.env), id);
+  }
   return c.body(null, 204);
 }
 
 async function getMe(c: Context<WebEnv>) {
-  const user = await getCurrentUser(c.var.accessToken);
+  const user = await getCurrentUser(c.var.session.accessToken);
   if (!user.ok) {
-    return discordFailed(c, user.error);
+    return sessionDiscordFailed(c, user.error);
   }
   return c.json({ user: toUser(user.data) } satisfies GetMeResponse);
 }
 
 async function listGuilds(c: Context<WebEnv>) {
   const [guilds, registered] = await Promise.all([
-    getCurrentUserGuilds(c.var.accessToken),
+    getCurrentUserGuilds(c.var.session.accessToken),
     registrations(c.env).list(),
   ]);
   if (!guilds.ok) {
-    return discordFailed(c, guilds.error);
+    return sessionDiscordFailed(c, guilds.error);
   }
   const registeredIds = new Set(registered.map((registration) => registration.guildId));
   const result = guilds.data

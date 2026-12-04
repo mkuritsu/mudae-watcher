@@ -25,8 +25,12 @@ Current state: the bot replies to Mudae claims and syncs the guilds it is in to 
 them in the `Registrations` Durable Object (SQLite). The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted
-under `/api`: Discord OAuth2 login (the access token lives in an `HttpOnly` cookie, there is no
-server-side session store), the current user and their guilds (`src/discord.ts` talks to Discord).
+under `/api`: Discord OAuth2 login, the current user and their guilds (`src/discord.ts` talks to
+Discord). Logins are server-side sessions (`src/session.ts`): the `HttpOnly` cookie (`__Host-session`
+over https) holds only a random session ID, and the `Sessions` Durable Object stores its SHA-256 hash
+with the user's Discord access and refresh tokens. `requireLogin` refreshes a token that expires within
+a day and extends the session (30 days since the last refresh); logout deletes the session and revokes
+the Discord grant. Tokens never reach the browser.
 Requests are validated manually with the contract schemas (`safeParse`), not with validator
 middleware. Middleware answers errors by returning a response, not by throwing `HTTPException`: the
 app's `onError` turns every thrown error into a 500. See `README.md` for the roadmap.

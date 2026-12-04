@@ -3,23 +3,70 @@ import type { Registration } from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { sha256Hex } from "../src/crypto.ts";
+import type { SessionTokens, StoredSession } from "../src/session.ts";
+import { SESSION_TTL_MS } from "../src/session.ts";
 import { webService } from "../src/web-service.ts";
 
 const origin = "https://watcher.example";
 const clientId = "1234567890";
 const clientSecret = "shh";
 const accessToken = "discord-access-token";
+const refreshToken = "discord-refresh-token";
+const userId = "80351110224678912";
+const sessionId = "5".repeat(64);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SESSION_TTL_SECONDS = SESSION_TTL_MS / 1000;
 
 const registered = "200000000000000002";
 const unregistered = "300000000000000003";
 
+const discordUser = {
+  id: userId,
+  username: "nelly",
+  global_name: "Nelly",
+  discriminator: "0",
+  avatar: "8342729096ea3675442027381ff50dfe",
+};
+
+class MemorySessions {
+  readonly sessions = new Map<string, StoredSession>();
+
+  create(idHash: string, session: StoredSession) {
+    this.sessions.set(idHash, session);
+  }
+
+  get(idHash: string) {
+    const session = this.sessions.get(idHash);
+    return session && session.expiresAt > Date.now() ? session : undefined;
+  }
+
+  renew(idHash: string, previousRefreshToken: string, tokens: SessionTokens) {
+    const session = this.sessions.get(idHash);
+    if (session?.refreshToken !== previousRefreshToken) {
+      return false;
+    }
+    this.sessions.set(idHash, { ...session, ...tokens });
+    return true;
+  }
+
+  delete(idHash: string) {
+    const session = this.sessions.get(idHash);
+    this.sessions.delete(idHash);
+    return session;
+  }
+}
+
 const app = new Hono<{ Bindings: Env }>().route("/api", webService);
 
 let registrations: Array<Registration>;
+let sessions: MemorySessions;
 let discord: ReturnType<typeof vi.fn<(request: Request) => Response | Promise<Response>>>;
 
 beforeEach(() => {
   registrations = [{ guildId: registered, registeredAt: "2026-12-04T12:00:00.000Z" }];
+  sessions = new MemorySessions();
   discord = vi.fn<(request: Request) => Response | Promise<Response>>(() =>
     Response.json({ message: "unexpected request" }, { status: 500 }),
   );
@@ -40,6 +87,7 @@ function env(overrides: Partial<Env> = {}) {
     DISCORD_CLIENT_ID: clientId,
     DISCORD_CLIENT_SECRET: clientSecret,
     REGISTRATIONS: { getByName: () => ({ list: () => registrations }) },
+    SESSIONS: { getByName: () => sessions },
     ...overrides,
   };
 }
@@ -48,8 +96,25 @@ function request(path: string, init: RequestInit = {}, environment = env()) {
   return app.request(new URL(path, origin), init, environment);
 }
 
-function withToken(token = accessToken): RequestInit {
-  return { headers: { cookie: `discord_token=${token}` } };
+async function storeSession(overrides: Partial<StoredSession> = {}, id = sessionId) {
+  const session: StoredSession = {
+    userId,
+    accessToken,
+    refreshToken,
+    accessExpiresAt: Date.now() + 7 * DAY_MS,
+    expiresAt: Date.now() + SESSION_TTL_MS,
+    ...overrides,
+  };
+  sessions.create(await sha256Hex(id), session);
+  return session;
+}
+
+async function storedSession(id = sessionId) {
+  return sessions.sessions.get(await sha256Hex(id));
+}
+
+function withSession(id = sessionId): RequestInit {
+  return { headers: { cookie: `__Host-session=${id}` } };
 }
 
 function cookies(response: Response) {
@@ -62,31 +127,62 @@ function cookies(response: Response) {
   );
 }
 
-function onDiscord(path: string, response: () => Response) {
-  discord.mockImplementation((req) =>
-    new URL(req.url).pathname === `/api/v10${path}`
-      ? response()
-      : Response.json({ message: "unexpected request" }, { status: 500 }),
+function maxAge(attributes: Array<string> | undefined) {
+  return Number(
+    attributes?.find((attribute) => attribute.startsWith("Max-Age="))?.slice("Max-Age=".length),
   );
 }
 
-function tokenResponse(scope = "identify guilds") {
+function onDiscord(routes: Record<string, () => Response>) {
+  discord.mockImplementation((req) => {
+    const route = routes[new URL(req.url).pathname.slice("/api/v10".length)];
+    return route ? route() : Response.json({ message: "unexpected request" }, { status: 500 });
+  });
+}
+
+function discordRequests(path: string) {
+  return discord.mock.calls
+    .map(([req]) => req)
+    .filter((req) => new URL(req.url).pathname === `/api/v10${path}`);
+}
+
+async function formBody(req: Request | undefined) {
+  return Object.fromEntries(new URLSearchParams(await req?.text()));
+}
+
+function tokenResponse(
+  scope = "identify guilds",
+  tokens = { access: accessToken, refresh: refreshToken },
+) {
   return Response.json({
-    access_token: accessToken,
+    access_token: tokens.access,
     token_type: "Bearer",
     expires_in: 604_800,
-    refresh_token: "refresh",
+    refresh_token: tokens.refresh,
     scope,
   });
+}
+
+function invalidGrant() {
+  return Response.json({ error: "invalid_grant" }, { status: 400 });
 }
 
 function guild(id: string, name: string, icon: string | null = null) {
   return { id, name, icon, owner: false, permissions: "0", features: [] };
 }
 
-function callback(query: string, stateCookie: string | undefined) {
-  return request(`/api/auth/callback?${query}`, {
-    headers: stateCookie === undefined ? {} : { cookie: `oauth_state=${stateCookie}` },
+function callback(query: string, stateCookie: string | undefined, url = origin) {
+  return app.request(
+    new URL(`/api/auth/callback?${query}`, url),
+    { headers: stateCookie === undefined ? {} : { cookie: `oauth_state=${stateCookie}` } },
+    env(),
+  );
+}
+
+function logout(cookie: string | undefined) {
+  return request("/api/auth/logout", {
+    method: "POST",
+    headers: cookie === undefined ? { origin } : { cookie, origin },
   });
 }
 
@@ -145,38 +241,58 @@ describe("GET /api/auth/login", () => {
 describe("GET /api/auth/callback", () => {
   const state = "a".repeat(64);
 
-  it("exchanges the code and stores the access token in a cookie", async () => {
-    onDiscord("/oauth2/token", () => tokenResponse());
+  it("exchanges the code and starts a session that only the server knows the tokens of", async () => {
+    onDiscord({
+      "/oauth2/token": () => tokenResponse(),
+      "/users/@me": () => Response.json(discordUser),
+    });
 
     const response = await callback(`code=the-code&state=${state}`, state);
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe("/dashboard");
 
-    const exchange = discord.mock.calls[0]?.[0];
-    expect(exchange?.method).toBe("POST");
-    expect(Object.fromEntries(new URLSearchParams(await exchange?.text()))).toEqual({
+    expect(await formBody(discordRequests("/oauth2/token")[0])).toEqual({
       client_id: clientId,
       client_secret: clientSecret,
       grant_type: "authorization_code",
       code: "the-code",
       redirect_uri: `${origin}/api/auth/callback`,
     });
+    expect(discordRequests("/users/@me")[0]?.headers.get("authorization")).toBe(
+      `Bearer ${accessToken}`,
+    );
 
     const sent = cookies(response);
-    expect(sent.get("discord_token")?.value).toBe(accessToken);
-    expect(sent.get("discord_token")?.attributes).toEqual(
+    const session = sent.get("__Host-session");
+    expect(session?.value).toMatch(/^[\da-f]{64}$/);
+    expect(session?.attributes).toEqual(
       expect.arrayContaining(["Path=/", "HttpOnly", "Secure", "SameSite=Lax"]),
     );
-    const maxAge = Number(
-      sent
-        .get("discord_token")
-        ?.attributes.find((attribute) => attribute.startsWith("Max-Age="))
-        ?.slice("Max-Age=".length),
-    );
-    expect(maxAge).toBeGreaterThan(604_790);
-    expect(maxAge).toBeLessThanOrEqual(604_800);
+    expect(maxAge(session?.attributes)).toBeGreaterThan(SESSION_TTL_SECONDS - 10);
+    expect(maxAge(session?.attributes)).toBeLessThanOrEqual(SESSION_TTL_SECONDS);
+    expect(response.headers.getSetCookie().join("\n")).not.toContain(accessToken);
     expect(sent.get("oauth_state")?.attributes).toContain("Max-Age=0");
+
+    expect(sessions.sessions.has(session?.value ?? "")).toBe(false);
+    expect(await storedSession(session?.value)).toMatchObject({
+      userId,
+      accessToken,
+      refreshToken,
+    });
+  });
+
+  it("uses an unprefixed, non-Secure session cookie over plain http (local development)", async () => {
+    onDiscord({
+      "/oauth2/token": () => tokenResponse(),
+      "/users/@me": () => Response.json(discordUser),
+    });
+
+    const response = await callback(`code=the-code&state=${state}`, state, "http://localhost:5173");
+
+    const session = cookies(response).get("session");
+    expect(session?.value).toMatch(/^[\da-f]{64}$/);
+    expect(session?.attributes).not.toContain("Secure");
   });
 
   it("reports a cancelled login", async () => {
@@ -195,63 +311,77 @@ describe("GET /api/auth/callback", () => {
     const response = await callback(query, stateCookie);
 
     expect(response.headers.get("location")).toBe("/?loginError=failed");
-    expect(cookies(response).has("discord_token")).toBe(false);
+    expect(cookies(response).has("__Host-session")).toBe(false);
     expect(discord).not.toHaveBeenCalled();
   });
 
-  it("fails when Discord rejects the code", async () => {
-    onDiscord("/oauth2/token", () => Response.json({ error: "invalid_grant" }, { status: 400 }));
-
-    const response = await callback(`code=stale&state=${state}`, state);
-
-    expect(response.headers.get("location")).toBe("/?loginError=failed");
-    expect(cookies(response).has("discord_token")).toBe(false);
-  });
-
-  it("fails when the guilds scope was not granted", async () => {
-    onDiscord("/oauth2/token", () => tokenResponse("identify"));
+  it.each([
+    ["Discord rejects the code", { "/oauth2/token": invalidGrant }],
+    ["the guilds scope was not granted", { "/oauth2/token": () => tokenResponse("identify") }],
+    ["the user cannot be fetched", { "/oauth2/token": () => tokenResponse() }],
+  ])("fails when %s", async (_, routes) => {
+    onDiscord(routes);
 
     const response = await callback(`code=the-code&state=${state}`, state);
 
     expect(response.headers.get("location")).toBe("/?loginError=failed");
-    expect(cookies(response).has("discord_token")).toBe(false);
+    expect(cookies(response).has("__Host-session")).toBe(false);
+    expect(sessions.sessions.size).toBe(0);
   });
 });
 
 describe("POST /api/auth/logout", () => {
-  it("clears the token cookie", async () => {
-    const response = await request("/api/auth/logout", {
-      method: "POST",
-      headers: { cookie: `discord_token=${accessToken}`, origin },
-    });
+  it("ends the session, revokes the Discord grant and clears the cookie", async () => {
+    await storeSession();
+    onDiscord({ "/oauth2/token/revoke": () => new Response(null, { status: 200 }) });
+
+    const response = await logout(`__Host-session=${sessionId}`);
 
     expect(response.status).toBe(204);
-    expect(cookies(response).get("discord_token")?.attributes).toContain("Max-Age=0");
+    expect(cookies(response).get("__Host-session")?.attributes).toContain("Max-Age=0");
+    expect(await storedSession()).toBeUndefined();
+    expect(await formBody(discordRequests("/oauth2/token/revoke")[0])).toEqual({
+      client_id: clientId,
+      client_secret: clientSecret,
+      token: refreshToken,
+      token_type_hint: "refresh_token",
+    });
+  });
+
+  it("still logs out when Discord cannot revoke the grant", async () => {
+    await storeSession();
+
+    const response = await logout(`__Host-session=${sessionId}`);
+
+    expect(response.status).toBe(204);
+    expect(await storedSession()).toBeUndefined();
+  });
+
+  it("succeeds without a session", async () => {
+    const response = await logout(undefined);
+
+    expect(response.status).toBe(204);
+    expect(discord).not.toHaveBeenCalled();
   });
 
   it("rejects cross-site form posts", async () => {
+    await storeSession();
+
     const response = await request("/api/auth/logout", {
       method: "POST",
       headers: {
-        cookie: `discord_token=${accessToken}`,
+        cookie: `__Host-session=${sessionId}`,
         origin: "https://evil.example",
         "content-type": "application/x-www-form-urlencoded",
       },
     });
 
     expect(response.status).toBe(403);
+    expect(await storedSession()).toBeDefined();
   });
 });
 
 describe("GET /api/me", () => {
-  const discordUser = {
-    id: "80351110224678912",
-    username: "nelly",
-    global_name: "Nelly",
-    discriminator: "0",
-    avatar: "8342729096ea3675442027381ff50dfe",
-  };
-
   it("requires a login", async () => {
     const response = await request("/api/me");
 
@@ -260,19 +390,21 @@ describe("GET /api/me", () => {
     expect(discord).not.toHaveBeenCalled();
   });
 
-  it("returns the Discord user", async () => {
-    onDiscord("/users/@me", () => Response.json(discordUser));
+  it("returns the Discord user of the session", async () => {
+    await storeSession();
+    onDiscord({ "/users/@me": () => Response.json(discordUser) });
 
-    const response = await request("/api/me", withToken());
+    const response = await request("/api/me", withSession());
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.getSetCookie()).toEqual([]);
     expect(GetMeResponse.parse(await response.json())).toEqual({
       user: {
-        id: discordUser.id,
+        id: userId,
         username: "nelly",
         displayName: "Nelly",
-        avatarUrl: `https://cdn.discordapp.com/avatars/${discordUser.id}/${discordUser.avatar}.webp?size=128`,
+        avatarUrl: `https://cdn.discordapp.com/avatars/${userId}/${discordUser.avatar}.webp?size=128`,
       },
     });
     expect(discord.mock.calls[0]?.[0].headers.get("authorization")).toBe(`Bearer ${accessToken}`);
@@ -282,47 +414,191 @@ describe("GET /api/me", () => {
     ["a migrated username", "0", 5],
     ["a legacy discriminator", "1337", 2],
   ])("falls back to the default avatar for %s", async (_, discriminator, index) => {
-    onDiscord("/users/@me", () =>
-      Response.json({ ...discordUser, global_name: null, discriminator, avatar: null }),
-    );
+    await storeSession();
+    onDiscord({
+      "/users/@me": () =>
+        Response.json({ ...discordUser, global_name: null, discriminator, avatar: null }),
+    });
 
-    const { user } = GetMeResponse.parse(await (await request("/api/me", withToken())).json());
+    const { user } = GetMeResponse.parse(await (await request("/api/me", withSession())).json());
 
     expect(user.displayName).toBe("nelly");
     expect(user.avatarUrl).toBe(`https://cdn.discordapp.com/embed/avatars/${index}.png`);
   });
 
-  it("logs out when Discord rejects the token", async () => {
-    onDiscord("/users/@me", () => Response.json({ message: "401: Unauthorized" }, { status: 401 }));
+  it.each([
+    ["an unknown session", async () => {}],
+    ["an expired session", () => storeSession({ expiresAt: Date.now() - 1 })],
+  ])("rejects %s and clears its cookie", async (_, setup) => {
+    await setup();
 
-    const response = await request("/api/me", withToken());
+    const response = await request("/api/me", withSession());
 
     expect(response.status).toBe(401);
-    expect(cookies(response).get("discord_token")?.attributes).toContain("Max-Age=0");
+    expect(cookies(response).get("__Host-session")?.attributes).toContain("Max-Age=0");
+    expect(discord).not.toHaveBeenCalled();
   });
 
-  it("rejects a malformed token cookie without calling Discord", async () => {
-    const response = await request("/api/me", withToken("bad%0D%0Atoken"));
+  it.each([
+    ["a malformed session cookie", { cookie: "__Host-session=bad%0D%0Atoken" }],
+    ["an unprefixed session cookie over https", { cookie: `session=${sessionId}` }],
+  ])("rejects %s without calling Discord", async (_, headers) => {
+    await storeSession();
+
+    const response = await request("/api/me", { headers });
 
     expect(response.status).toBe(401);
     expect(discord).not.toHaveBeenCalled();
+  });
+
+  it("ends the session when Discord rejects the token", async () => {
+    await storeSession();
+    onDiscord({
+      "/users/@me": () => Response.json({ message: "401: Unauthorized" }, { status: 401 }),
+    });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(401);
+    expect(cookies(response).get("__Host-session")?.attributes).toContain("Max-Age=0");
+    expect(await storedSession()).toBeUndefined();
+  });
+});
+
+describe("token refresh", () => {
+  const renewed = { access: "renewed-access-token", refresh: "renewed-refresh-token" };
+
+  it("leaves a token that is far from expiring alone", async () => {
+    await storeSession({ accessExpiresAt: Date.now() + 2 * DAY_MS });
+    onDiscord({ "/users/@me": () => Response.json(discordUser) });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(200);
+    expect(discordRequests("/oauth2/token")).toEqual([]);
+  });
+
+  it("refreshes a token about to expire and extends the session", async () => {
+    await storeSession({
+      accessExpiresAt: Date.now() + DAY_MS / 2,
+      expiresAt: Date.now() + DAY_MS,
+    });
+    onDiscord({
+      "/oauth2/token": () => tokenResponse(undefined, renewed),
+      "/users/@me": () => Response.json(discordUser),
+    });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(200);
+    expect(await formBody(discordRequests("/oauth2/token")[0])).toEqual({
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    });
+    expect(discordRequests("/users/@me")[0]?.headers.get("authorization")).toBe(
+      `Bearer ${renewed.access}`,
+    );
+
+    const stored = await storedSession();
+    expect(stored).toMatchObject({ accessToken: renewed.access, refreshToken: renewed.refresh });
+    expect(stored?.accessExpiresAt).toBeGreaterThan(Date.now() + 6 * DAY_MS);
+    expect(stored?.expiresAt).toBeGreaterThan(Date.now() + SESSION_TTL_MS - 10_000);
+
+    const session = cookies(response).get("__Host-session");
+    expect(session?.value).toBe(sessionId);
+    expect(maxAge(session?.attributes)).toBeGreaterThan(SESSION_TTL_SECONDS - 10);
+  });
+
+  it("refreshes an already expired token", async () => {
+    await storeSession({ accessExpiresAt: Date.now() - DAY_MS });
+    onDiscord({
+      "/oauth2/token": () => tokenResponse(undefined, renewed),
+      "/users/@me": () => Response.json(discordUser),
+    });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(200);
+    expect(await storedSession()).toMatchObject({ accessToken: renewed.access });
+  });
+
+  it("ends the session when Discord rejects the refresh token", async () => {
+    await storeSession({ accessExpiresAt: Date.now() + DAY_MS / 2 });
+    onDiscord({ "/oauth2/token": invalidGrant });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(401);
+    expect(cookies(response).get("__Host-session")?.attributes).toContain("Max-Age=0");
+    expect(await storedSession()).toBeUndefined();
+  });
+
+  it("uses the tokens of a concurrent refresh that won the race", async () => {
+    await storeSession({ accessExpiresAt: Date.now() + DAY_MS / 2 });
+    onDiscord({ "/users/@me": () => Response.json(discordUser) });
+    discord.mockImplementationOnce(async () => {
+      const idHash = await sha256Hex(sessionId);
+      sessions.renew(idHash, refreshToken, {
+        accessToken: renewed.access,
+        refreshToken: renewed.refresh,
+        accessExpiresAt: Date.now() + 7 * DAY_MS,
+        expiresAt: Date.now() + SESSION_TTL_MS,
+      });
+      return invalidGrant();
+    });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(200);
+    expect(discordRequests("/users/@me")[0]?.headers.get("authorization")).toBe(
+      `Bearer ${renewed.access}`,
+    );
+    expect(await storedSession()).toMatchObject({ refreshToken: renewed.refresh });
+  });
+
+  it("keeps using a still valid token while Discord is unavailable", async () => {
+    await storeSession({ accessExpiresAt: Date.now() + DAY_MS / 2 });
+    onDiscord({
+      "/oauth2/token": () => Response.json({ message: "nope" }, { status: 500 }),
+      "/users/@me": () => Response.json(discordUser),
+    });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(await storedSession()).toMatchObject({ accessToken, refreshToken });
+  });
+
+  it("keeps the session but fails when an expired token cannot be refreshed", async () => {
+    await storeSession({ accessExpiresAt: Date.now() - 1 });
+    onDiscord({ "/oauth2/token": () => Response.json({ message: "slow down" }, { status: 429 }) });
+
+    const response = await request("/api/me", withSession());
+
+    expect(response.status).toBe(503);
+    expect(await storedSession()).toBeDefined();
   });
 });
 
 describe("GET /api/guilds", () => {
   it("lists the user's guilds, registered ones first, then by name", async () => {
+    await storeSession();
     const otherRegistered = "100000000000000001";
     registrations.push({ guildId: otherRegistered, registeredAt: "2026-12-04T12:00:00.000Z" });
-    onDiscord("/users/@me/guilds", () =>
-      Response.json([
-        guild("400000000000000004", "anime club"),
-        guild(registered, "Zeta Harem", "a_animated"),
-        guild(unregistered, "Book Club", "abc"),
-        guild(otherRegistered, "alpha"),
-      ]),
-    );
+    onDiscord({
+      "/users/@me/guilds": () =>
+        Response.json([
+          guild("400000000000000004", "anime club"),
+          guild(registered, "Zeta Harem", "a_animated"),
+          guild(unregistered, "Book Club", "abc"),
+          guild(otherRegistered, "alpha"),
+        ]),
+    });
 
-    const response = await request("/api/guilds", withToken());
+    const response = await request("/api/guilds", withSession());
 
     expect(response.status).toBe(200);
     expect(ListGuildsResponse.parse(await response.json()).guilds).toEqual([
@@ -354,30 +630,33 @@ describe("GET /api/guilds", () => {
     [429, 503],
     [500, 502],
   ])("maps a Discord %i to %i", async (discordStatus, status) => {
-    onDiscord("/users/@me/guilds", () =>
-      Response.json({ message: "nope" }, { status: discordStatus }),
-    );
+    await storeSession();
+    onDiscord({
+      "/users/@me/guilds": () => Response.json({ message: "nope" }, { status: discordStatus }),
+    });
 
-    const response = await request("/api/guilds", withToken());
+    const response = await request("/api/guilds", withSession());
 
     expect(response.status).toBe(status);
     expect(ApiError.safeParse(await response.json()).success).toBe(true);
   });
 
   it("treats an unexpected Discord response as unavailable", async () => {
-    onDiscord("/users/@me/guilds", () => Response.json({ guilds: [] }));
+    await storeSession();
+    onDiscord({ "/users/@me/guilds": () => Response.json({ guilds: [] }) });
 
-    const response = await request("/api/guilds", withToken());
+    const response = await request("/api/guilds", withSession());
 
     expect(response.status).toBe(502);
   });
 
   it("treats a network failure as unavailable", async () => {
+    await storeSession();
     discord.mockImplementation(() => {
       throw new TypeError("fetch failed");
     });
 
-    const response = await request("/api/guilds", withToken());
+    const response = await request("/api/guilds", withSession());
 
     expect(response.status).toBe(502);
   });

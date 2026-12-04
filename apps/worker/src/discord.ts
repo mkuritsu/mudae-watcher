@@ -16,13 +16,21 @@ export type DiscordResult<T> = { ok: true; data: T } | { ok: false; error: Disco
 
 export type DiscordToken = {
   accessToken: string;
+  refreshToken: string;
   expiresAt: number;
   scopes: Array<string>;
 };
 
 const TokenResponse = z.compile(
-  z.object({ access_token: z.string(), expires_in: z.number(), scope: z.string() }),
+  z.object({
+    access_token: z.string(),
+    refresh_token: z.string(),
+    expires_in: z.number(),
+    scope: z.string(),
+  }),
 );
+
+const InvalidGrant = z.compile(z.object({ error: z.literal("invalid_grant") }));
 
 const DiscordUser = z.compile(
   z.object({
@@ -56,34 +64,43 @@ export function authorizeUrl(clientId: string, redirectUri: string, state: strin
   return url.href;
 }
 
-export async function exchangeCode(
+export function exchangeCode(
   application: DiscordApplication,
   code: string,
   redirectUri: string,
 ): Promise<DiscordResult<DiscordToken>> {
-  const requestedAt = Date.now();
-  const result = await call(TokenResponse, `${API_URL}/oauth2/token`, {
-    method: "POST",
-    body: new URLSearchParams({
-      client_id: application.clientId,
-      client_secret: application.clientSecret,
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirectUri,
-    }),
+  return requestToken(application, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirectUri,
   });
-  if (!result.ok) {
-    return result;
+}
+
+export function refreshToken(
+  application: DiscordApplication,
+  token: string,
+): Promise<DiscordResult<DiscordToken>> {
+  return requestToken(application, { grant_type: "refresh_token", refresh_token: token });
+}
+
+export async function revokeToken(application: DiscordApplication, token: string): Promise<void> {
+  const url = `${API_URL}/oauth2/token/revoke`;
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: application.clientId,
+        client_secret: application.clientSecret,
+        token,
+        token_type_hint: "refresh_token",
+      }),
+    });
+    if (!response.ok) {
+      console.error(`Discord request to ${url} failed with ${response.status}`);
+    }
+  } catch (error) {
+    console.error(`Discord request to ${url} failed:`, error);
   }
-  const { access_token, expires_in, scope } = result.data;
-  return {
-    ok: true,
-    data: {
-      accessToken: access_token,
-      expiresAt: requestedAt + expires_in * 1000,
-      scopes: scope.split(" "),
-    },
-  };
 }
 
 export function getCurrentUser(accessToken: string): Promise<DiscordResult<DiscordUser>> {
@@ -116,6 +133,34 @@ export function guildIconUrl(guild: DiscordGuild): string | null {
   return guild.icon ? `${CDN_URL}/icons/${guild.id}/${guild.icon}.webp?size=256` : null;
 }
 
+async function requestToken(
+  application: DiscordApplication,
+  grant: Record<string, string>,
+): Promise<DiscordResult<DiscordToken>> {
+  const requestedAt = Date.now();
+  const result = await call(TokenResponse, `${API_URL}/oauth2/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      client_id: application.clientId,
+      client_secret: application.clientSecret,
+      ...grant,
+    }),
+  });
+  if (!result.ok) {
+    return result;
+  }
+  const { access_token, refresh_token, expires_in, scope } = result.data;
+  return {
+    ok: true,
+    data: {
+      accessToken: access_token,
+      refreshToken: refresh_token,
+      expiresAt: requestedAt + expires_in * 1000,
+      scopes: scope.split(" "),
+    },
+  };
+}
+
 async function call<T>(
   schema: z.ZodType<T>,
   url: string,
@@ -135,6 +180,9 @@ async function call<T>(
     return { ok: false, error: "rate-limited" };
   }
   const json: unknown = await response.json().catch(() => undefined);
+  if (response.status === 400 && InvalidGrant.safeParse(json).success) {
+    return { ok: false, error: "unauthorized" };
+  }
   if (!response.ok) {
     console.error(`Discord request to ${url} failed with ${response.status}:`, json);
     return { ok: false, error: "unavailable" };

@@ -175,17 +175,19 @@ Logging in needs a Discord application (the bot's one works):
    and secret. For deployed environments, run `wrangler secret put DISCORD_CLIENT_ID --env <env>` and
    `wrangler secret put DISCORD_CLIENT_SECRET --env <env>` from `apps/worker`.
 
-After login the Discord access token is kept in an `HttpOnly` cookie; the worker uses it to read the
-user's profile and server list from Discord. The website API lives under `/api`:
+After login the worker keeps the Discord tokens in a server-side session (the `Sessions` Durable
+Object) and gives the browser only an `HttpOnly` session cookie; it refreshes the access token before
+it expires and uses it to read the user's profile and server list from Discord. The website API lives
+under `/api`:
 
-| Route                    | Description                                                            |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `GET /api/auth/login`    | Redirects to Discord's consent screen                                  |
-| `GET /api/auth/callback` | Discord redirects back here; sets the login cookie, opens `/dashboard` |
-| `POST /api/auth/logout`  | Clears the login cookie                                                |
-| `GET /api/me`            | The logged-in user (`401` when logged out)                             |
-| `GET /api/guilds`        | The user's servers, registered (watched) ones first, then by name      |
-| `GET /api/health`        | Liveness check                                                         |
+| Route                    | Description                                                       |
+| ------------------------ | ----------------------------------------------------------------- |
+| `GET /api/auth/login`    | Redirects to Discord's consent screen                             |
+| `GET /api/auth/callback` | Discord redirects back here; starts a session, opens `/dashboard` |
+| `POST /api/auth/logout`  | Ends the session and revokes the Discord grant                    |
+| `GET /api/me`            | The logged-in user (`401` when logged out)                        |
+| `GET /api/guilds`        | The user's servers, registered (watched) ones first, then by name |
+| `GET /api/health`        | Liveness check                                                    |
 
 Page navigations to any other path that is not a file of the build get `index.html`, so client-side
 routes such as `/dashboard` and `/servers/:guildId` work on reload.
