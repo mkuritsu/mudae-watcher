@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import type { FrozenStyle } from "./fast-forward.ts";
+import { finishFrom, freezeAnimations } from "./fast-forward.ts";
 import type { Box, LogoStart, MagnifierPose, Point, RevealKind } from "./intro.ts";
 import {
   REVEAL_ORDER,
@@ -13,7 +15,7 @@ import {
   timelineProperties,
 } from "./intro.ts";
 
-export type IntroStatus = "waiting" | "playing" | "done";
+export type IntroStatus = "waiting" | "playing" | "finishing" | "done";
 
 type IntroPlan = {
   reveals: ReadonlyMap<number, RevealKind>;
@@ -30,6 +32,7 @@ type IntroElements = {
 };
 
 const NO_REVEALS: ReadonlyMap<number, RevealKind> = new Map();
+const NOTHING_TO_SKIP = () => undefined;
 const ASSET_TIMEOUT = 1500;
 
 // Played once per page load: coming back (e.g. after logging out) shows the settled page.
@@ -48,10 +51,39 @@ function relativeBox(rect: DOMRect, origin: DOMRect): Box {
   };
 }
 
+// happy-dom answers `offsetParent` with undefined.
+function isHTMLElement(element: Element | null | undefined): element is HTMLElement {
+  return element !== null && element !== undefined && "offsetLeft" in element;
+}
+
+// Layout offsets ignore the intro's transforms, so this is where an element of the hero settles.
+// They are summed up to the hero because Chrome makes a transformed ancestor the offset parent.
+function settledBox(element: HTMLElement, hero: HTMLElement, origin: DOMRect): Box {
+  const heroRect = hero.getBoundingClientRect();
+  let x = heroRect.left - origin.left;
+  let y = heroRect.top - origin.top;
+  let current: HTMLElement | null = element;
+  while (current && current !== hero) {
+    x += current.offsetLeft;
+    y += current.offsetTop;
+    const parent: Element | null = current.offsetParent;
+    current = isHTMLElement(parent) ? parent : null;
+  }
+  return { x, y, width: element.offsetWidth, height: element.offsetHeight };
+}
+
 // Centre the glass on the letter's x-height rather than on its whole line box.
-function restPoint(focus: DOMRect, scene: DOMRect): Point {
-  const box = relativeBox(focus, scene);
-  return { x: box.x + box.width / 2, y: box.y + box.height * 0.6 };
+function restPoint(focus: Box): Point {
+  return { x: focus.x + focus.width / 2, y: focus.y + focus.height * 0.6 };
+}
+
+function timelineNow() {
+  const now = document.timeline.currentTime;
+  return typeof now === "number" ? now : performance.now();
+}
+
+function sameReveals(a: ReadonlyMap<number, RevealKind>, b: ReadonlyMap<number, RevealKind>) {
+  return a.size === b.size && Array.from(a).every(([id, kind]) => b.get(id) === kind);
 }
 
 function wait(milliseconds: number) {
@@ -67,6 +99,7 @@ async function assetsSettled(logo: HTMLImageElement) {
 
 function planIntro({ scene, hero, logo, focus, magnifier }: IntroElements): IntroPlan | null {
   const sceneRect = scene.getBoundingClientRect();
+  const heroRect = hero.getBoundingClientRect();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const visible: Box = { x: -sceneRect.left, y: -sceneRect.top, ...viewport };
   const candidates = Array.from(scene.querySelectorAll<HTMLElement>("[data-roll]")).flatMap(
@@ -78,16 +111,10 @@ function planIntro({ scene, hero, logo, focus, magnifier }: IntroElements): Intr
     },
   );
   const lens = magnifier.offsetWidth;
-  const stops = pickStops(
-    candidates,
-    visible,
-    clearing(relativeBox(hero.getBoundingClientRect(), sceneRect)),
-    lens,
-  );
+  const stops = pickStops(candidates, visible, clearing(relativeBox(heroRect, sceneRect)), lens);
   if (!stops) {
     return null;
   }
-  const logoRect = logo.getBoundingClientRect();
   return {
     reveals: new Map(
       stops.flatMap((stop, index) => {
@@ -95,14 +122,11 @@ function planIntro({ scene, hero, logo, focus, magnifier }: IntroElements): Intr
         return kind ? [[stop.id, kind] as const] : [];
       }),
     ),
-    logo: logoStart(
-      { x: logoRect.left, y: logoRect.top, width: logoRect.width, height: logoRect.height },
-      viewport,
-    ),
+    logo: logoStart(settledBox(logo, hero, new DOMRect()), viewport),
     path: magnifierPath(
       entryPoint(visible, lens),
       stops.map((stop) => stop.center),
-      restPoint(focus.getBoundingClientRect(), sceneRect),
+      restPoint(settledBox(focus, hero, sceneRect)),
       lens,
     ),
   };
@@ -149,8 +173,11 @@ export function useLandingIntro(enabled: boolean) {
     shouldPlay(enabled) ? "waiting" : "done",
   );
   const [plan, setPlan] = useState<IntroPlan | null>(null);
+  const frozenRef = useRef<Array<FrozenStyle>>([]);
+  const startRef = useRef<number | null>(null);
+  const fastForwardRef = useRef<() => void>(NOTHING_TO_SKIP);
   const skip = useCallback(() => {
-    setStatus("done");
+    fastForwardRef.current();
   }, []);
 
   // The magnifier and its magnified copy of the page are placed from measured geometry.
@@ -167,12 +194,13 @@ export function useLandingIntro(enabled: boolean) {
     }
     const update = () => {
       const sceneRect = scene.getBoundingClientRect();
-      const rest = restPoint(focus.getBoundingClientRect(), sceneRect);
+      const heroRect = hero.getBoundingClientRect();
+      const rest = restPoint(settledBox(focus, hero, sceneRect));
       root.style.setProperty("--scene-width", `${sceneRect.width}px`);
       root.style.setProperty("--scene-height", `${sceneRect.height}px`);
       root.style.setProperty("--rest-x", `${rest.x}px`);
       root.style.setProperty("--rest-y", `${rest.y}px`);
-      const clear = clearing(relativeBox(hero.getBoundingClientRect(), sceneRect));
+      const clear = clearing(relativeBox(heroRect, sceneRect));
       root.style.setProperty("--clear-x", `${clear.center.x}px`);
       root.style.setProperty("--clear-y", `${clear.center.y}px`);
       root.style.setProperty("--clear-width", `${clear.radiusX}px`);
@@ -223,14 +251,32 @@ export function useLandingIntro(enabled: boolean) {
   }, [status]);
 
   useLayoutEffect(() => {
+    const root = rootRef.current;
+    const scene = sceneRef.current;
+    const hero = heroRef.current;
     const logo = logoRef.current;
+    const focus = focusRef.current;
     const magnifier = magnifierRef.current;
     const zoom = zoomRef.current;
     const track = trackRef.current;
     const frame = frameRef.current;
-    if (status !== "playing" || !plan || !logo || !magnifier || !zoom || !track || !frame) {
+    if (
+      status !== "playing" ||
+      !plan ||
+      !root ||
+      !scene ||
+      !hero ||
+      !logo ||
+      !focus ||
+      !magnifier ||
+      !zoom ||
+      !track ||
+      !frame
+    ) {
       return;
     }
+    const start = startRef.current ?? timelineNow();
+    startRef.current = start;
     const path = { delay: TIMELINE.magnifier.start, duration: TIMELINE.magnifier.duration };
     const animations = [
       logo.animate(logoKeyframes(plan.logo), {
@@ -257,21 +303,91 @@ export function useLandingIntro(enabled: boolean) {
         { ...path, fill: "backwards" },
       ),
     ];
-    const end = setTimeout(skip, TIMELINE.end);
-    const options = { passive: true };
-    window.addEventListener("keydown", skip, options);
-    window.addEventListener("pointerdown", skip, options);
-    window.addEventListener("resize", skip, options);
+    // One clock for every animation, so a re-plan (or a reveal moving to another card) stays in step.
+    for (const animation of root.getAnimations({ subtree: true })) {
+      if (animation.startTime !== start) {
+        animation.startTime = start;
+      }
+    }
+    const end = setTimeout(
+      () => {
+        setStatus("done");
+      },
+      TIMELINE.end - (timelineNow() - start),
+    );
+    let skipped = false;
+    fastForwardRef.current = () => {
+      if (!skipped) {
+        skipped = true;
+        frozenRef.current = freezeAnimations(root);
+        setStatus("finishing");
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button === 0) {
+        fastForwardRef.current();
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === " ") {
+        event.preventDefault();
+        fastForwardRef.current();
+      }
+    };
+    let replan = 0;
+    const onResize = () => {
+      cancelAnimationFrame(replan);
+      replan = requestAnimationFrame(() => {
+        const next = planIntro({ scene, hero, logo, focus, magnifier });
+        if (!next) {
+          fastForwardRef.current();
+          return;
+        }
+        setPlan((current) =>
+          current && sameReveals(current.reveals, next.reveals)
+            ? { ...next, reveals: current.reveals }
+            : next,
+        );
+      });
+    };
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
       clearTimeout(end);
-      window.removeEventListener("keydown", skip);
-      window.removeEventListener("pointerdown", skip);
-      window.removeEventListener("resize", skip);
+      cancelAnimationFrame(replan);
+      fastForwardRef.current = NOTHING_TO_SKIP;
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
       for (const animation of animations) {
         animation.cancel();
       }
     };
-  }, [status, plan, skip]);
+  }, [status, plan]);
+
+  useLayoutEffect(() => {
+    if (status !== "finishing") {
+      return;
+    }
+    const animations = finishFrom(frozenRef.current);
+    frozenRef.current = [];
+    let active = true;
+    Promise.all(animations.map((animation) => animation.finished)).then(
+      () => {
+        if (active) {
+          setStatus("done");
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+      for (const animation of animations) {
+        animation.cancel();
+      }
+    };
+  }, [status]);
 
   useEffect(() => {
     if (status === "done") {

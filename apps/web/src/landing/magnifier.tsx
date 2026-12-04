@@ -8,10 +8,19 @@ type MagnifierProps = {
   frameRef: Ref<SVGSVGElement>;
 };
 
+// Colours of the magnifying glass in the logo.
+const GOLD = "#ecb854";
+const GOLD_LIGHT = "#f8cf7d";
+const GOLD_OUTLINE = "#3d2706";
+const HANDLE = "#221e39";
+const HANDLE_SHINE = "#4b4374";
+const HANDLE_OUTLINE = "#0f0c1e";
+
 // The track cancels the magnifier's movement so the magnified copy stays aligned with the page.
 export function Magnifier({ children, ref, zoomRef, trackRef, frameRef }: MagnifierProps) {
   return (
     <div className="magnifier" ref={ref} aria-hidden="true" inert>
+      <span className="magnifier__ripple" />
       <div className="magnifier__glass">
         <div className="magnifier__zoom" ref={zoomRef}>
           <div className="magnifier__place">
@@ -22,25 +31,48 @@ export function Magnifier({ children, ref, zoomRef, trackRef, frameRef }: Magnif
         </div>
       </div>
       <svg className="magnifier__frame" ref={frameRef} viewBox="-60 -60 160 160" focusable="false">
-        <defs>
-          <linearGradient id="magnifier-brass" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#ffe8ad" />
-            <stop offset="0.45" stopColor="#f3b94d" />
-            <stop offset="1" stopColor="#a5651a" />
-          </linearGradient>
-          <linearGradient id="magnifier-grip" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ffd98a" />
-            <stop offset="0.5" stopColor="#d8922e" />
-            <stop offset="1" stopColor="#7d4a10" />
-          </linearGradient>
-        </defs>
-        <g transform="rotate(45)">
-          <rect x="52" y="-5.5" width="13" height="11" rx="2" fill="url(#magnifier-brass)" />
-          <rect x="63" y="-8" width="40" height="16" rx="8" fill="url(#magnifier-grip)" />
+        <g transform="rotate(45)" strokeWidth="1.4" strokeLinejoin="round">
+          <rect
+            x="66"
+            y="-6.6"
+            width="56"
+            height="13.2"
+            rx="6.6"
+            fill={HANDLE}
+            stroke={HANDLE_OUTLINE}
+          />
+          <rect
+            x="73"
+            y="-4.4"
+            width="42"
+            height="2.6"
+            rx="1.3"
+            fill={HANDLE_SHINE}
+            stroke="none"
+          />
+          <rect
+            x="52.5"
+            y="-7.2"
+            width="17"
+            height="14.4"
+            rx="1.6"
+            fill={GOLD}
+            stroke={GOLD_OUTLINE}
+          />
         </g>
-        <circle r="50" fill="none" stroke="url(#magnifier-brass)" strokeWidth="8" />
-        <circle r="45.6" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="1" />
-        <circle r="54.3" fill="none" stroke="#000" strokeOpacity="0.3" strokeWidth="0.8" />
+        <g fill="none">
+          <circle r="50" stroke={GOLD} strokeWidth="7.4" />
+          <circle r="46.9" stroke={GOLD_LIGHT} strokeWidth="1.1" />
+          <circle r="54.3" stroke={GOLD_OUTLINE} strokeWidth="1.4" />
+          <circle r="45.8" stroke={GOLD_OUTLINE} strokeWidth="1.3" />
+          <path
+            d="M-40.6-10.9A42 42 0 0 1-14.4-39.5"
+            stroke="#fff"
+            strokeOpacity="0.8"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </g>
       </svg>
     </div>
   );

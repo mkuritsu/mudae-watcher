@@ -1,5 +1,5 @@
 /* Palette taken from the logo: midnight blues with the magnifying glass's brass as the accent,
-   plus Mudae's claim pink and kakera violet. */
+   plus the colours of Mudae's claim, wish and kakera emoji. */
 :root {
   color-scheme: dark;
 
@@ -20,8 +20,9 @@
   --accent-strong: #ffcf73;
   --accent-soft: rgb(243 185 77 / 0.13);
   --accent-ring: rgb(243 185 77 / 0.55);
-  --heart: #ff6f9f;
-  --kakera: #a77bff;
+  --claim: #ef4058;
+  --wish: #ffac33;
+  --kakera: #90a0f0;
   --card: #141c34;
   --discord: #5865f2;
   --discord-hover: #4954d9;
@@ -449,7 +450,7 @@ code {
 }
 
 .roll-card--claimed {
-  --stripe: var(--heart);
+  --stripe: var(--claim);
 }
 
 .roll-card__name,
@@ -483,7 +484,6 @@ code {
 .roll-card__value .mudae-icon {
   width: 1.05em;
   height: 1.05em;
-  color: var(--kakera);
 }
 
 .roll-card__portrait {
@@ -591,7 +591,7 @@ code {
 }
 
 .portrait-accent {
-  fill: var(--heart);
+  fill: #ff7aa8;
 }
 
 .roll-card--wave-0 {
@@ -655,20 +655,20 @@ code {
 }
 
 .reveal-frame--claim {
-  background: linear-gradient(90deg, var(--heart) 0 0.32em, transparent 0.32em);
-  box-shadow: inset 0 0 1.4em rgb(255 111 159 / 0.4);
+  background: linear-gradient(90deg, var(--claim) 0 0.32em, transparent 0.32em);
+  box-shadow: inset 0 0 1.4em rgb(221 46 68 / 0.45);
 }
 
 .reveal-frame--wish {
   box-shadow:
-    inset 0 0 0 0.14em var(--accent),
-    0 0 1.6em rgb(243 185 77 / 0.55);
+    inset 0 0 0 0.14em var(--wish),
+    0 0 1.6em rgb(255 172 51 / 0.55);
 }
 
 .reveal-frame--kakera {
   box-shadow:
-    inset 0 0 0 0.1em rgb(167 123 255 / 0.7),
-    inset 0 0 1.8em rgb(167 123 255 / 0.55);
+    inset 0 0 0 0.1em rgb(144 160 240 / 0.75),
+    inset 0 0 1.8em rgb(80 96 192 / 0.65);
 }
 
 .reveal {
@@ -684,11 +684,11 @@ code {
 }
 
 .reveal--claim {
-  color: var(--heart);
+  color: var(--claim);
 }
 
 .reveal--wish {
-  color: var(--accent);
+  color: var(--wish);
 }
 
 .reveal--kakera {
@@ -749,9 +749,15 @@ code {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background:
-    radial-gradient(ellipse 46% 30% at 34% 22%, rgb(255 255 255 / 0.22), transparent 70%),
-    radial-gradient(circle, transparent 64%, rgb(10 18 40 / 0.5) 100%);
+  background: radial-gradient(circle, transparent 68%, rgb(10 18 40 / 0.4) 100%);
+}
+
+.magnifier__ripple {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgb(255 236 190 / 0.8);
+  border-radius: 50%;
+  opacity: 0;
 }
 
 .magnifier__zoom {
@@ -813,10 +819,19 @@ code {
   animation-delay: calc(var(--intro-title) + 160ms);
 }
 
+/* A registered property, so the wipe interpolates and can be fast-forwarded from where it is. */
+@property --wipe {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 125%;
+}
+
+/* Kept while fast-forwarding, so the description finishes its wipe instead of popping in. */
+:is(.landing--playing, .landing--finishing) .landing__description {
+  mask-image: linear-gradient(90deg, #000 calc(var(--wipe) - 25%), transparent var(--wipe));
+}
+
 .landing--playing .landing__description {
-  mask-image: linear-gradient(90deg, #000 40%, transparent 60%);
-  mask-repeat: no-repeat;
-  mask-size: 250% 100%;
   animation: wipe-in 1000ms var(--ease) both;
   animation-delay: var(--intro-outro);
 }
@@ -835,49 +850,67 @@ code {
   animation: fade-in 500ms var(--ease) 900ms both;
 }
 
-.reveal--claim,
-.reveal-frame--claim {
-  --reveal-at: var(--intro-stop-1);
+/* At each stop the glass clicks the card under it; what it hides pops out at the bottom of the press. */
+.roll-card--reveal-claim {
+  --click-at: var(--intro-click-1);
 }
 
-.reveal--wish,
-.reveal-frame--wish {
-  --reveal-at: var(--intro-stop-2);
+.roll-card--reveal-wish {
+  --click-at: var(--intro-click-2);
 }
 
-.reveal--kakera,
-.reveal-frame--kakera {
-  --reveal-at: var(--intro-stop-3);
+.roll-card--reveal-kakera {
+  --click-at: var(--intro-click-3);
+}
+
+.roll-card--reveal-claim,
+.roll-card--reveal-wish,
+.roll-card--reveal-kakera {
+  --reveal-at: calc(var(--click-at) + var(--intro-click-press));
+}
+
+.landing--playing
+  :is(.roll-card--reveal-claim, .roll-card--reveal-wish, .roll-card--reveal-kakera) {
+  animation:
+    roll-card-in 480ms var(--ease) calc(var(--intro-rolls) + var(--wave) * 120ms) both,
+    card-press var(--intro-click-duration) var(--ease) var(--click-at);
+}
+
+.landing--playing .magnifier__ripple {
+  animation:
+    click-ripple 700ms ease-out calc(var(--intro-click-1) + var(--intro-click-press)),
+    click-ripple 700ms ease-out calc(var(--intro-click-2) + var(--intro-click-press)),
+    click-ripple 700ms ease-out calc(var(--intro-click-3) + var(--intro-click-press));
 }
 
 .landing--playing .reveal-frame {
   animation: fade-in 500ms var(--ease) both;
-  animation-delay: calc(var(--reveal-at) + 150ms);
+  animation-delay: calc(var(--reveal-at) + 30ms);
 }
 
 .landing--playing .reveal--claim .mudae-icon {
-  animation: reveal-heart 900ms var(--ease) both;
-  animation-delay: calc(var(--reveal-at) + 120ms);
+  animation: reveal-claim 900ms var(--ease) both;
+  animation-delay: var(--reveal-at);
 }
 
 .landing--playing .reveal--wish .mudae-icon {
-  animation: reveal-star 800ms var(--ease) both;
-  animation-delay: calc(var(--reveal-at) + 120ms);
+  animation: reveal-wish 800ms var(--ease) both;
+  animation-delay: var(--reveal-at);
 }
 
 .landing--playing .reveal--kakera .mudae-icon {
   animation: reveal-kakera 750ms var(--ease) both;
-  animation-delay: calc(var(--reveal-at) + 120ms);
+  animation-delay: var(--reveal-at);
 }
 
 .landing--playing .reveal__burst {
   animation: reveal-burst 750ms ease-out both;
-  animation-delay: calc(var(--reveal-at) + 220ms);
+  animation-delay: calc(var(--reveal-at) + 60ms);
 }
 
 .landing--playing .reveal__label {
   animation: reveal-label 420ms var(--ease) both;
-  animation-delay: calc(var(--reveal-at) + 420ms);
+  animation-delay: calc(var(--reveal-at) + 260ms);
 }
 
 @keyframes fade-in {
@@ -909,10 +942,7 @@ code {
 
 @keyframes wipe-in {
   from {
-    mask-position: 100% 0;
-  }
-  to {
-    mask-position: 0 0;
+    --wipe: 0%;
   }
 }
 
@@ -932,7 +962,24 @@ code {
   }
 }
 
-@keyframes reveal-heart {
+@keyframes card-press {
+  30% {
+    transform: scale(0.94);
+  }
+}
+
+@keyframes click-ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes reveal-claim {
   0% {
     opacity: 0;
     transform: scale(0.2);
@@ -949,7 +996,7 @@ code {
   }
 }
 
-@keyframes reveal-star {
+@keyframes reveal-wish {
   from {
     opacity: 0;
     transform: scale(0.2) rotate(-200deg);

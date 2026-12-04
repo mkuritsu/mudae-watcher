@@ -10,7 +10,12 @@ const LOGO_SHRINK = 1200;
 const MAGNIFIER_START = 2350;
 // Entry to the first stop, between stops, then from the last stop to the title.
 const MAGNIFIER_MOVES = [950, 1000, 850, 950] as const;
-const MAGNIFIER_HOLD = 1050;
+const MAGNIFIER_HOLD = 1250;
+// At each stop the glass presses down on the card, as if clicking it, then springs back.
+const CLICK_AT = 160;
+const CLICK_PRESS = 120;
+const CLICK_RELEASE = 300;
+const CLICK_DEPTH = 0.12;
 const MAGNIFIER_DURATION =
   MAGNIFIER_MOVES.reduce((total, move) => total + move, 0) + MAGNIFIER_HOLD * 3;
 
@@ -28,6 +33,8 @@ export const TIMELINE = {
   title: 1750,
   magnifier: { start: MAGNIFIER_START, duration: MAGNIFIER_DURATION },
   stops: [stopArrival(0), stopArrival(1), stopArrival(2)],
+  clicks: [stopArrival(0) + CLICK_AT, stopArrival(1) + CLICK_AT, stopArrival(2) + CLICK_AT],
+  click: { press: CLICK_PRESS, duration: CLICK_PRESS + CLICK_RELEASE },
   outro: MAGNIFIER_START + MAGNIFIER_DURATION - 200,
   end: MAGNIFIER_START + MAGNIFIER_DURATION + 900,
 } as const;
@@ -36,9 +43,11 @@ export function timelineProperties(): Array<[name: string, value: string]> {
   return [
     ["--intro-rolls", `${TIMELINE.rolls}ms`],
     ["--intro-title", `${TIMELINE.title}ms`],
-    ["--intro-stop-1", `${TIMELINE.stops[0]}ms`],
-    ["--intro-stop-2", `${TIMELINE.stops[1]}ms`],
-    ["--intro-stop-3", `${TIMELINE.stops[2]}ms`],
+    ["--intro-click-1", `${TIMELINE.clicks[0]}ms`],
+    ["--intro-click-2", `${TIMELINE.clicks[1]}ms`],
+    ["--intro-click-3", `${TIMELINE.clicks[2]}ms`],
+    ["--intro-click-press", `${TIMELINE.click.press}ms`],
+    ["--intro-click-duration", `${TIMELINE.click.duration}ms`],
     ["--intro-outro", `${TIMELINE.outro}ms`],
   ];
 }
@@ -160,6 +169,7 @@ export type MagnifierPose = {
 };
 
 const SAMPLES_PER_MOVE = 36;
+const SAMPLES_PER_CLICK = 14;
 const LIFT = 0.1;
 // Lifting the glass would magnify too; the view is shrunk back so it never exceeds this factor.
 const MAX_LIFT_ZOOM = 1.35;
@@ -168,6 +178,18 @@ const ARC = 0.16;
 
 function smootherstep(t: number) {
   return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
+function easeOutBack(t: number) {
+  const overshoot = 1.70158;
+  return 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
+}
+
+function clickDepth(since: number) {
+  if (since <= CLICK_PRESS) {
+    return CLICK_DEPTH * (1 - (1 - since / CLICK_PRESS) ** 2);
+  }
+  return CLICK_DEPTH * (1 - easeOutBack((since - CLICK_PRESS) / CLICK_RELEASE));
 }
 
 // Exact at both ends, so the last keyframe matches the resting styles.
@@ -223,6 +245,21 @@ export function magnifierPath(
         zoom: Math.min(1, MAX_LIFT_ZOOM / scale),
         tilt: TILT_DEGREES * sway * bump,
       });
+    }
+    if (move < MAGNIFIER_MOVES.length - 1) {
+      const clickStart = time + duration + CLICK_AT;
+      for (let sample = 0; sample <= SAMPLES_PER_CLICK; sample++) {
+        const since = ((CLICK_PRESS + CLICK_RELEASE) * sample) / SAMPLES_PER_CLICK;
+        const scale = stopScale * (1 - clickDepth(since));
+        poses.push({
+          offset: (clickStart + since) / MAGNIFIER_DURATION,
+          x: to.x - rest.x,
+          y: to.y - rest.y,
+          scale,
+          zoom: Math.min(1, MAX_LIFT_ZOOM / scale),
+          tilt: 0,
+        });
+      }
     }
     time += duration + (move < MAGNIFIER_MOVES.length - 1 ? MAGNIFIER_HOLD : 0);
   });

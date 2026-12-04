@@ -141,11 +141,19 @@ describe("TIMELINE", () => {
     expect(TIMELINE.end).toBeGreaterThan(magnifierEnd);
   });
 
-  it("hands the stop times to CSS", () => {
+  it("clicks shortly after each stop", () => {
+    TIMELINE.clicks.forEach((click, index) => {
+      expect(click).toBeGreaterThan(TIMELINE.stops[index] ?? Infinity);
+      expect(click).toBeLessThan(TIMELINE.stops[index + 1] ?? TIMELINE.outro);
+    });
+  });
+
+  it("hands the click times to CSS", () => {
     const properties = new Map(timelineProperties());
 
-    expect(properties.get("--intro-stop-1")).toBe(`${TIMELINE.stops[0]}ms`);
-    expect(properties.get("--intro-stop-3")).toBe(`${TIMELINE.stops[2]}ms`);
+    expect(properties.get("--intro-click-1")).toBe(`${TIMELINE.clicks[0]}ms`);
+    expect(properties.get("--intro-click-3")).toBe(`${TIMELINE.clicks[2]}ms`);
+    expect(properties.get("--intro-click-press")).toBe(`${TIMELINE.click.press}ms`);
     expect(properties.get("--intro-outro")).toBe(`${TIMELINE.outro}ms`);
   });
 });
@@ -198,6 +206,19 @@ describe("magnifierPath", () => {
       expect(holding.length).toBeGreaterThanOrEqual(2);
       expect(holding[0]?.offset).toBeCloseTo(arrival, 6);
       expect(holding.at(-1)?.offset).toBeGreaterThan(arrival);
+    });
+  });
+
+  it("presses down on each card and springs back before moving on", () => {
+    stops.forEach((stop, index) => {
+      const holding = path.filter(
+        (pose) => pose.x === stop.x - rest.x && pose.y === stop.y - rest.y,
+      );
+      const pressed = holding.reduce((lowest, pose) => (pose.scale < lowest.scale ? pose : lowest));
+
+      expect(pressed.scale).toBeLessThan(stopScale * 0.9);
+      expect(pressed.offset).toBeGreaterThan(pathOffset(TIMELINE.clicks[index] ?? 0));
+      expect(holding.at(-1)?.scale).toBeCloseTo(stopScale, 9);
     });
   });
 

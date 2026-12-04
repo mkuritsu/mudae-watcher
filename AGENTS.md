@@ -132,8 +132,14 @@ rather than code that fights them:
   and M PLUS Rounded 1c for everything else.
 - The landing page intro lives in `src/landing/`: `intro.ts` holds the pure, tested choreography
   (timeline, stop picking, magnifier path) and `use-landing-intro.ts` measures the DOM and runs it.
-  It plays once per page load, any key, click or resize skips it, and `prefers-reduced-motion` turns
-  it off. Skipping cancels the animations, so each one's last keyframe must match the settled CSS.
+  It plays once per page load and `prefers-reduced-motion` turns it off. A resize re-plans it from
+  fresh measurements; every animation shares one start time, so CSS and Web Animations stay in step.
+  Measure settled geometry (layout offsets, or the un-animated `[data-roll]` slots), never boxes that
+  the intro is transforming. A click or Space fast-forwards it: `fast-forward.ts` freezes whatever
+  is moving and eases it to the settled CSS, so each animation's last keyframe must match the
+  settled styles. It reads every style before starting any animation (interleaving them restyles
+  the page each time). Chrome leaves custom properties out of `getKeyframes()`, so an animated
+  custom property must be registered with `@property` and listed in `CUSTOM_PROPERTIES` there.
 - JSX text uses typographic apostrophes (`’`): `react/no-unescaped-entities` rejects `'`.
 
 ## Testing
