@@ -95,8 +95,9 @@ rather than code that fights them:
 ## Testing
 
 - Tests use Vitest through Vite+: import from `vite-plus/test`, never from `vitest` directly.
-- Co-locate tests as `*.test.ts` next to the code under test. Add a `"test": "vp test"` script to any
-  package that has tests.
+- Put tests in the package's `tests/` directory (never in `src/`), mirroring the `src/` layout:
+  `src/mudae/roll.ts` is tested by `tests/mudae/roll.test.ts`. Add `"tests"` to the package's
+  `tsconfig.json` `include` and a `"test": "vp test"` script to any package that has tests.
 - Mudae output parsing is the riskiest logic in this project: cover parsers with tests built from real
   (anonymised) Mudae message/embed samples.
 - `@cloudflare/vitest-pool-workers` does not support Vitest 5 yet, so worker tests are plain unit tests
