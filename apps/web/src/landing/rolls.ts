@@ -1,28 +1,3 @@
-import anyaForger from "../assets/characters/anya-forger.avif";
-import asunaYuuki from "../assets/characters/asuna-yuuki.avif";
-import fern from "../assets/characters/fern.avif";
-import frieren from "../assets/characters/frieren.avif";
-import hinataHyuuga from "../assets/characters/hinata-hyuuga.avif";
-import hitoriGotou from "../assets/characters/hitori-gotou.avif";
-import holo from "../assets/characters/holo.avif";
-import kaguyaShinomiya from "../assets/characters/kaguya-shinomiya.avif";
-import killuaZoldyck from "../assets/characters/killua-zoldyck.avif";
-import kurisuMakise from "../assets/characters/kurisu-makise.avif";
-import levi from "../assets/characters/levi.avif";
-import maiSakurajima from "../assets/characters/mai-sakurajima.avif";
-import makima from "../assets/characters/makima.avif";
-import marinKitagawa from "../assets/characters/marin-kitagawa.avif";
-import megumin from "../assets/characters/megumin.avif";
-import mikasaAckerman from "../assets/characters/mikasa-ackerman.avif";
-import nezukoKamado from "../assets/characters/nezuko-kamado.avif";
-import power from "../assets/characters/power.avif";
-import rem from "../assets/characters/rem.avif";
-import satoruGojou from "../assets/characters/satoru-gojou.avif";
-import violetEvergarden from "../assets/characters/violet-evergarden.avif";
-import yorForger from "../assets/characters/yor-forger.avif";
-import yukiNagato from "../assets/characters/yuki-nagato.avif";
-import zeroTwo from "../assets/characters/zero-two.avif";
-
 export type Roll = {
   id: number;
   name: string;
@@ -35,34 +10,87 @@ export type Roll = {
 
 export type RollColumn = { id: number; rolls: Array<Roll> };
 
-type Character = { name: string; series: string; image: string };
+// Covers from mudae.net, named after the character (see `slug`).
+const COVERS = new Map(
+  Object.entries(
+    import.meta.glob<string>("../assets/characters/*.avif", { eager: true, import: "default" }),
+  ).map(([path, url]) => [path.replaceAll(/^.*\/|\.avif$/g, ""), url]),
+);
 
-// Covers from mudae.net.
-const CHARACTERS: ReadonlyArray<Character> = [
-  { name: "Frieren", series: "Sousou no Frieren", image: frieren },
-  { name: "Megumin", series: "KonoSuba", image: megumin },
-  { name: "Rem", series: "Re:Zero", image: rem },
-  { name: "Makima", series: "Chainsaw Man", image: makima },
-  { name: "Marin Kitagawa", series: "Sono Bisque Doll", image: marinKitagawa },
-  { name: "Yor Forger", series: "Spy x Family", image: yorForger },
-  { name: "Mikasa Ackerman", series: "Shingeki no Kyojin", image: mikasaAckerman },
-  { name: "Zero Two", series: "DARLING in the FRANXX", image: zeroTwo },
-  { name: "Nezuko Kamado", series: "Kimetsu no Yaiba", image: nezukoKamado },
-  { name: "Kurisu Makise", series: "Steins;Gate", image: kurisuMakise },
-  { name: "Violet Evergarden", series: "Violet Evergarden", image: violetEvergarden },
-  { name: "Satoru Gojou", series: "Jujutsu Kaisen", image: satoruGojou },
-  { name: "Levi", series: "Shingeki no Kyojin", image: levi },
-  { name: "Holo", series: "Ookami to Koushinryou", image: holo },
-  { name: "Yuki Nagato", series: "Suzumiya Haruhi", image: yukiNagato },
-  { name: "Power", series: "Chainsaw Man", image: power },
-  { name: "Anya Forger", series: "Spy x Family", image: anyaForger },
-  { name: "Hinata Hyuuga", series: "Naruto", image: hinataHyuuga },
-  { name: "Asuna Yuuki", series: "Sword Art Online", image: asunaYuuki },
-  { name: "Kaguya Shinomiya", series: "Kaguya-sama", image: kaguyaShinomiya },
-  { name: "Mai Sakurajima", series: "Seishun Buta Yarou", image: maiSakurajima },
-  { name: "Fern", series: "Sousou no Frieren", image: fern },
-  { name: "Killua Zoldyck", series: "Hunter x Hunter", image: killuaZoldyck },
-  { name: "Hitori Gotou", series: "Bocchi the Rock!", image: hitoriGotou },
+// One per card, so the wall never shows the same character twice.
+const CHARACTERS: ReadonlyArray<readonly [name: string, series: string]> = [
+  ["Frieren", "Sousou no Frieren"],
+  ["Megumin", "KonoSuba"],
+  ["Rem", "Re:Zero"],
+  ["Makima", "Chainsaw Man"],
+  ["Marin Kitagawa", "Sono Bisque Doll"],
+  ["Yor Forger", "Spy x Family"],
+  ["Mikasa Ackerman", "Shingeki no Kyojin"],
+  ["Zero Two", "DARLING in the FRANXX"],
+  ["Nezuko Kamado", "Kimetsu no Yaiba"],
+  ["Kurisu Makise", "Steins;Gate"],
+  ["Violet Evergarden", "Violet Evergarden"],
+  ["Satoru Gojou", "Jujutsu Kaisen"],
+  ["Levi", "Shingeki no Kyojin"],
+  ["Holo", "Ookami to Koushinryou"],
+  ["Yuki Nagato", "Suzumiya Haruhi"],
+  ["Power", "Chainsaw Man"],
+  ["Anya Forger", "Spy x Family"],
+  ["Hinata Hyuuga", "Naruto"],
+  ["Asuna Yuuki", "Sword Art Online"],
+  ["Kaguya Shinomiya", "Kaguya-sama"],
+  ["Mai Sakurajima", "Seishun Buta Yarou"],
+  ["Fern", "Sousou no Frieren"],
+  ["Killua Zoldyck", "Hunter x Hunter"],
+  ["Hitori Gotou", "Bocchi the Rock!"],
+  ["Asuka Langley Soryu", "Evangelion"],
+  ["Rei Ayanami", "Evangelion"],
+  ["Lelouch Lamperouge", "Code Geass"],
+  ["C.C.", "Code Geass"],
+  ["Edward Elric", "Fullmetal Alchemist"],
+  ["Light Yagami", "Death Note"],
+  ["L", "Death Note"],
+  ["Spike Spiegel", "Cowboy Bebop"],
+  ["Faye Valentine", "Cowboy Bebop"],
+  ["Rin Tohsaka", "Fate/stay night"],
+  ["Taiga Aisaka", "Toradora!"],
+  ["Hatsune Miku", "VOCALOID"],
+  ["Chika Fujiwara", "Kaguya-sama"],
+  ["Mitsuri Kanroji", "Kimetsu no Yaiba"],
+  ["Shinobu Kochou", "Kimetsu no Yaiba"],
+  ["Tanjirou Kamado", "Kimetsu no Yaiba"],
+  ["Emilia", "Re:Zero"],
+  ["Yukino Yukinoshita", "Oregairu"],
+  ["Chitoge Kirisaki", "Nisekoi"],
+  ["Raphtalia", "Tate no Yuusha"],
+  ["Shiro", "No Game No Life"],
+  ["Nami", "One Piece"],
+  ["Nico Robin", "One Piece"],
+  ["Monkey D. Luffy", "One Piece"],
+  ["Roronoa Zoro", "One Piece"],
+  ["Erza Scarlet", "Fairy Tail"],
+  ["Kirito", "Sword Art Online"],
+  ["Akame", "Akame ga Kill!"],
+  ["Ryuuko Matoi", "Kill la Kill"],
+  ["Nobara Kugisaki", "Jujutsu Kaisen"],
+  ["Megumi Fushiguro", "Jujutsu Kaisen"],
+  ["Yuji Itadori", "Jujutsu Kaisen"],
+  ["Denji", "Chainsaw Man"],
+  ["Loid Forger", "Spy x Family"],
+  ["Ai Hoshino", "Oshi no Ko"],
+  ["Kaori Miyazono", "Shigatsu wa Kimi no Uso"],
+  ["Mitsuha Miyamizu", "Kimi no Na wa."],
+  ["Kanna Kamui", "Maid Dragon"],
+  ["Ochako Uraraka", "Boku no Hero Academia"],
+  ["Izuku Midoriya", "Boku no Hero Academia"],
+  ["Shoto Todoroki", "Boku no Hero Academia"],
+  ["Eren Jaeger", "Shingeki no Kyojin"],
+  ["Ryou Yamada", "Bocchi the Rock!"],
+  ["Nijika Ijichi", "Bocchi the Rock!"],
+  ["Marcille Donato", "Dungeon Meshi"],
+  ["Himmel", "Sousou no Frieren"],
+  ["Chisato Nishikigi", "Lycoris Recoil"],
+  ["Miku Nakano", "5-toubun no Hanayome"],
 ];
 
 const OWNERS: ReadonlyArray<string> = ["nelly", "aki", "ren", "momo", "sora", "kei"];
@@ -82,22 +110,46 @@ function random(seed: number) {
   };
 }
 
-function characterAt(index: number) {
-  const character = CHARACTERS[index % CHARACTERS.length];
-  if (!character) {
-    throw new Error("The roll wall needs at least one character");
-  }
-  return character;
+export function slug(name: string) {
+  return name
+    .toLowerCase()
+    .replaceAll(/[^a-z\d]+/g, "-")
+    .replaceAll(/^-|-$/g, "");
+}
+
+function shuffled<T>(items: ReadonlyArray<T>, next: () => number) {
+  return items
+    .map((item) => ({ item, key: next() }))
+    .toSorted((a, b) => a.key - b.key)
+    .map(({ item }) => item);
+}
+
+function cast() {
+  // Built once per page load, so the cards move between visits but every copy of the wall agrees.
+  const order = shuffled(CHARACTERS, Math.random);
+  return (id: number) => {
+    const character = order[id];
+    if (!character) {
+      throw new Error(`The roll wall needs a character for card ${id}`);
+    }
+    const [name, series] = character;
+    const image = COVERS.get(slug(name));
+    if (!image) {
+      throw new Error(`Missing the cover of ${name}`);
+    }
+    return { name, series, image };
+  };
 }
 
 function createRolls(): Array<RollColumn> {
   const next = random(20_190_401);
+  const characterAt = cast();
   const columns: Array<RollColumn> = [];
   for (let column = 0; column < ROLL_COLUMNS; column++) {
     const rolls: Array<Roll> = [];
     for (let row = 0; row < ROLL_ROWS; row++) {
       const id = column * ROLL_ROWS + row;
-      const character = characterAt(id * 7 + column);
+      const character = characterAt(id);
       // Rolls ripple outwards from the logo in the middle of the wall.
       const fromCenter = Math.hypot(
         column - (ROLL_COLUMNS - 1) / 2,

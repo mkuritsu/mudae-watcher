@@ -143,6 +143,9 @@ rather than code that fights them:
 - The intro's animations are never removed once it ends: CSS ones stay applied (`played` status,
   `.landing--animated`) and Web Animations use `fill: "both"`. Removing them drops their GPU layers,
   which redraws the page a fraction of a pixel off.
+- Each roll card is a different character, shuffled onto the wall on every page load. Covers come
+  from mudae.net and live in `src/assets/characters/<slug>.avif` (225×350, see `slug` in
+  `rolls.ts`), and `rolls.ts` needs at least one character per card.
 - The wall of rolls is grayscale and hides its text; both show through the glass and in
   `spotlight.tsx`, a copy of the wall in a circle that follows the mouse. It moves by `translate`
   only, so it never repaints.
