@@ -151,6 +151,8 @@ rather than code that fights them:
 - The wall of rolls is grayscale and hides its text; both show through the glass and in
   `spotlight.tsx`, a copy of the wall in a circle that follows the mouse. It moves by `translate`
   only, so it never repaints.
+- Hovering a roll card scales it; `use-roll-hover.ts` marks it with `data-hover` in every copy of
+  the wall (page, glass and spotlight), since `:hover` would only reach the page.
 - JSX text uses typographic apostrophes (`’`): `react/no-unescaped-entities` rejects `'`.
 
 ## Testing

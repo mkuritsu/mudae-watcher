@@ -443,6 +443,7 @@ code {
   --stripe: var(--accent);
 
   position: relative;
+  transition: scale 220ms var(--ease);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -552,6 +553,15 @@ code {
 }
 .roll-card--wave-7 {
   --wave: 7;
+}
+
+.roll-field__slot[data-hover] > .roll-card {
+  scale: 1.06;
+}
+
+/* Kept on a layer of their own, so a hover that ends never redraws the card a fraction of a pixel off. */
+:is(.roll-field--ghost, .roll-field--spotlight) .roll-card {
+  will-change: scale;
 }
 
 /* Outside the glass the rolls are faded; the wall itself shows only shapes, no names or values. */

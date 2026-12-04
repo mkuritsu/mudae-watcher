@@ -10,6 +10,7 @@ import { Magnifier } from "../landing/magnifier.tsx";
 import { RollField } from "../landing/roll-field.tsx";
 import { Spotlight } from "../landing/spotlight.tsx";
 import { useLandingIntro } from "../landing/use-landing-intro.ts";
+import { useRollHover } from "../landing/use-roll-hover.ts";
 
 const loginErrorMessages: Record<LoginError, string> = {
   cancelled: "Login was cancelled. You can try again whenever you’re ready.",
@@ -21,6 +22,7 @@ export function LandingPage() {
   const loginError = LoginError.safeParse(searchParams.get("loginError")).data;
   const intro = useLandingIntro(loginError === undefined);
   const { refs } = intro;
+  useRollHover(refs.root);
   const animated = intro.status === "playing" || intro.status === "played";
 
   return (
