@@ -1,0 +1,33 @@
+{
+  "name": "mudae-watcher",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Friendlier web view of Mudae collections for our Discord server.",
+  "type": "module",
+  "scripts": {
+    "ready": "vp check && vp run -r cf-typegen:check && vp run -r test && vp run -r build",
+    "dev": "vp run -r --parallel dev",
+    "cf-typegen": "vp run @mudae-watcher/worker#cf-typegen"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.2.0",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.26.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "26.14.0",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}
