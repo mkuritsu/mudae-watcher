@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { createApiService } from "../src/api-service.ts";
+
+const guildId = "123456789012345678";
+const registration = { guildId, registeredAt: "2026-12-04T12:00:00.000Z" };
+
+type RecordedRequest = { method: string; url: string; headers: Headers; body: string | null };
+
+function fakeFetch(status: number, body: unknown) {
+  const requests: Array<RecordedRequest> = [];
+  const fetchFn: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    requests.push({
+      method: request.method,
+      url: request.url,
+      headers: request.headers,
+      body: await request.text().then((text) => text || null),
+    });
+    return Response.json(body, { status });
+  };
+  const api = createApiService({ baseUrl: "https://worker.test", token: "secret", fetch: fetchFn });
+  return { api, requests };
+}
+
+describe("createApiService", () => {
+  it("lists registrations with the bearer token", async () => {
+    const { api, requests } = fakeFetch(200, { registrations: [registration] });
+
+    await expect(api.listRegistrations()).resolves.toEqual([registration]);
+    expect(requests[0]?.method).toBe("GET");
+    expect(requests[0]?.url).toBe("https://worker.test/bot/registrations");
+    expect(requests[0]?.headers.get("authorization")).toBe("Bearer secret");
+  });
+
+  it("adds a registration", async () => {
+    const { api, requests } = fakeFetch(201, { registration, created: true });
+
+    await expect(api.addRegistration(guildId)).resolves.toEqual({ registration, created: true });
+    expect(requests[0]?.method).toBe("POST");
+    expect(requests[0]?.headers.get("content-type")).toBe("application/json");
+    expect(requests[0]?.body).toBe(JSON.stringify({ guildId }));
+  });
+
+  it("removes a registration", async () => {
+    const { api, requests } = fakeFetch(200, { removed: true });
+
+    await expect(api.removeRegistration(guildId)).resolves.toBe(true);
+    expect(requests[0]?.method).toBe("DELETE");
+    expect(requests[0]?.url).toBe(`https://worker.test/bot/registrations/${guildId}`);
+  });
+
+  it("surfaces the worker's error message", async () => {
+    const { api } = fakeFetch(401, { error: "Unauthorized" });
+
+    await expect(api.listRegistrations()).rejects.toThrow(
+      "GET /bot/registrations failed with 401: Unauthorized",
+    );
+  });
+
+  it("rejects responses that do not match the contract", async () => {
+    const { api } = fakeFetch(200, { registrations: [{ guildId: "nope" }] });
+
+    await expect(api.listRegistrations()).rejects.toThrow();
+  });
+});

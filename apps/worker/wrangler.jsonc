@@ -1,9 +1,42 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "mudae-watcher",
+  "name": "mudae-watcher-local",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": {
     "enabled": true,
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "REGISTRATIONS", "class_name": "Registrations" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Registrations"] }],
+  "vars": {
+    "ENVIRONMENT": "local",
+  },
+  "env": {
+    "production": {
+      "name": "mudae-watcher",
+      "durable_objects": {
+        "bindings": [{ "name": "REGISTRATIONS", "class_name": "Registrations" }],
+      },
+      "vars": {
+        "ENVIRONMENT": "production",
+      },
+      "secrets": {
+        "required": ["API_TOKEN"],
+      },
+    },
+    "dev": {
+      "name": "mudae-watcher-dev",
+      "durable_objects": {
+        "bindings": [{ "name": "REGISTRATIONS", "class_name": "Registrations" }],
+      },
+      "vars": {
+        "ENVIRONMENT": "dev",
+      },
+      "secrets": {
+        "required": ["API_TOKEN"],
+      },
+    },
   },
 }

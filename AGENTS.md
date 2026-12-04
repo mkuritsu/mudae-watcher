@@ -14,13 +14,26 @@ It has two deployables:
 | ----------- | ------------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
 | Discord bot | `apps/bot`    | Node.js 26 (long-running)       | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker |
 | Worker      | `apps/worker` | Cloudflare Workers (`wrangler`) | HTTP API + (later) the website that renders collections                                    |
-| Shared code | `packages/*`  | Runtime-agnostic TypeScript     | Types, schemas and parsers shared by the apps (none yet)                                   |
+| Shared code | `packages/*`  | Runtime-agnostic TypeScript     | Types, schemas and parsers shared by the apps (`service-contract`: worker API zod schemas) |
 
 The bot cannot run on Workers because it needs a persistent gateway WebSocket; the worker is stateless
 HTTP. Anything both sides need (Mudae data types, validation schemas, API contracts) belongs in a
 `packages/*` workspace package, never copy-pasted between apps.
 
-Current state: both apps are hello-world scaffolds. See `README.md` for the roadmap.
+Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
+them in the `Registrations` Durable Object (SQLite). The worker's Hono app is defined in
+`apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
+`/bot` behind a bearer-token middleware. Requests are validated manually with the contract schemas
+(`safeParse`), not with validator middleware. See `README.md` for the roadmap.
+
+### API contract (`packages/service-contract`)
+
+Every request/response the worker serves is a zod schema in `@mudae-watcher/service-contract`; the
+worker validates requests with it and the bot parses responses with it. Wrap each exported schema in
+`z.compile()` **at module top level**: compilation uses `new Function`, which Workers allow only
+during startup (global scope), not while handling a request. Derived schemas (`.extend()` etc.) are
+not compiled, so compile the final schema. The package's tests assert every schema compiles
+(`z.compile` silently falls back to the runtime parser otherwise).
 
 ## Commands
 
@@ -105,9 +118,16 @@ rather than code that fights them:
 
 ## Secrets and config
 
-- Never commit secrets. Bot secrets go in `apps/bot/.env`; worker local secrets go
-  in `apps/worker/.dev.vars`, production secrets via `wrangler secret put`.
+- Never commit secrets. Bot secrets go in `apps/bot/.env.local` (local worker; `dev`, `start:local`),
+  `apps/bot/.env.dev` (remote dev worker; `start:dev`) or `apps/bot/.env` (production; `start`).
+  The local worker needs no secrets (its API token is the literal `undefined`); deployed ones are set
+  via `wrangler secret put <NAME> --env <dev|production>`.
 - Add new worker bindings to `wrangler.jsonc`, then run `vp run cf-typegen` so `Env` stays typed.
+- `wrangler.jsonc`: the top level is the local environment (`wrangler dev`, `ENVIRONMENT=local`);
+  `env.production` (`mudae-watcher`) and `env.dev` (`mudae-watcher-dev`) are the deployed ones, and
+  every deploy must pass `--env`. Bindings, `vars` and `secrets` are not inherited by named
+  environments: add every new one to the top level, `env.production` and `env.dev`. (Durable Object
+  `migrations` are inherited, so only declare them at the top level.)
 
 ## Adding a shared package
 

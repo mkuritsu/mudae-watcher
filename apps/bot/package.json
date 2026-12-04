@@ -5,12 +5,16 @@
   "description": "Discord bot that watches Mudae activity and syncs collections.",
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/index.ts",
+    "dev": "node --env-file=.env.local --watch src/index.ts",
     "start": "node --env-file-if-exists=.env src/index.ts",
+    "start:dev": "node --env-file=.env.dev src/index.ts",
+    "start:local": "node --env-file=.env.local src/index.ts",
     "test": "vp test"
   },
   "dependencies": {
-    "discord.js": "catalog:"
+    "@mudae-watcher/service-contract": "workspace:*",
+    "discord.js": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
