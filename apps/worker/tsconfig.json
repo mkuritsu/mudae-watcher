@@ -8,5 +8,5 @@
     "lib": ["esnext"],
     "types": ["./worker-configuration.d.ts"]
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "vite.config.ts"]
 }

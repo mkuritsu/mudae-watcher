@@ -5,10 +5,10 @@
   "description": "Cloudflare Worker that serves the mudae-watcher API and website.",
   "type": "module",
   "scripts": {
-    "dev": "vp run @mudae-watcher/web#build && wrangler dev",
-    "build": "wrangler deploy --dry-run --env production --outdir dist/production && wrangler deploy --dry-run --env dev --outdir dist/dev",
-    "deploy": "vp run @mudae-watcher/web#build && wrangler deploy --env production",
-    "deploy:dev": "vp run @mudae-watcher/web#build && wrangler deploy --env dev",
+    "dev": "vp run @mudae-watcher/web#build && vp dev",
+    "build": "CLOUDFLARE_ENV=production vp build --outDir dist/production && CLOUDFLARE_ENV=dev vp build --outDir dist/dev",
+    "deploy": "vp run @mudae-watcher/web#build && CLOUDFLARE_ENV=production vp build --outDir dist/production && wrangler deploy",
+    "deploy:dev": "vp run @mudae-watcher/web#build && CLOUDFLARE_ENV=dev vp build --outDir dist/dev && wrangler deploy",
     "cf-typegen": "wrangler types",
     "test": "vp test",
     "cf-typegen:check": "wrangler types --check"
@@ -20,6 +20,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "catalog:",
     "@mudae-watcher/web": "workspace:*",
     "typescript": "catalog:",
     "vite-plus": "catalog:",

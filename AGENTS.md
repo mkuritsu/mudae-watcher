@@ -10,12 +10,12 @@ than running Mudae commands in Discord.
 
 It has two deployables:
 
-| App         | Path          | Runtime                         | Role                                                                                       |
-| ----------- | ------------- | ------------------------------- | ------------------------------------------------------------------------------------------ |
-| Discord bot | `apps/bot`    | Node.js 26 (long-running)       | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker |
-| Worker      | `apps/worker` | Cloudflare Workers (`wrangler`) | HTTP APIs (`/bot`, `/api`) + serves the website's build as static assets                   |
-| Website     | `apps/web`    | Browser (React SPA, Vite)       | Discord login, the user's servers, (later) collections; built into `apps/web/dist`         |
-| Shared code | `packages/*`  | Runtime-agnostic TypeScript     | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)       |
+| App         | Path          | Runtime                     | Role                                                                                       |
+| ----------- | ------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
+| Discord bot | `apps/bot`    | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker |
+| Worker      | `apps/worker` | Cloudflare Workers (Vite)   | HTTP APIs (`/bot`, `/api`) + serves the website's build as static assets                   |
+| Website     | `apps/web`    | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`         |
+| Shared code | `packages/*`  | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)       |
 
 The bot cannot run on Workers because it needs a persistent gateway WebSocket; the worker is stateless
 HTTP. Anything both sides need (Mudae data types, validation schemas, API contracts) belongs in a
@@ -35,9 +35,14 @@ Requests are validated manually with the contract schemas (`safeParse`), not wit
 middleware. Middleware answers errors by returning a response, not by throwing `HTTPException`: the
 app's `onError` turns every thrown error into a 500. See `README.md` for the roadmap.
 
-`wrangler.jsonc` serves `../web/dist` as static assets in single-page-application mode; `/api/*` and
-`/bot/*` always run the worker first. The worker's `dev`/`deploy*` scripts build the website first,
-and the worker devDepends on `@mudae-watcher/web` so `vp run -r build` builds it before the dry runs.
+The worker is built and run by the Cloudflare Vite plugin (`apps/worker/vite.config.ts`): `vp dev`
+runs it in workerd on port 8787 and `vp build` bundles it. The website's build (`../web/dist`) is its
+`publicDir`, which the plugin publishes as static assets; `wrangler.jsonc` serves them in
+single-page-application mode (no `assets.directory`: the plugin sets it), and `/api/*` and `/bot/*`
+always run the worker first. The worker's `dev`/`deploy*` scripts build the website first, and the
+worker devDepends on `@mudae-watcher/web` so `vp run -r build` builds it before the worker. The
+Wrangler environment is picked at build time with `CLOUDFLARE_ENV` (`build` makes both, into
+`dist/production` and `dist/dev`), and `wrangler deploy` (no `--env`) deploys the last build.
 
 ### API contracts (`packages/service-contract`, `packages/api-contract`)
 
@@ -72,7 +77,7 @@ Before you consider a change finished, `vp run ready` must pass. It runs, in ord
 1. `vp check` - oxfmt formatting, oxlint (type-aware) and full TypeScript type checking (tsrs / TS 7).
 2. `wrangler types --check` - generated worker types match `wrangler.jsonc`.
 3. `vp run -r test` - Vitest (via `vp test`) in every package that has tests.
-4. `vp run -r build` - production build / `wrangler deploy --dry-run`.
+4. `vp run -r build` - production builds (the worker's for both deployed environments).
 
 Never silence a failure to make it pass: no `// oxlint-disable`, `@ts-expect-error`, `@ts-ignore`, `any`,
 non-null assertions (`!`) or `as` casts to paper over real type problems. Unused disable directives are
@@ -182,9 +187,9 @@ rather than code that fights them:
   (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`) go in `apps/worker/.dev.vars` (see
   `.dev.vars.example`). Deployed secrets are set via `wrangler secret put <NAME> --env <dev|production>`.
 - Add new worker bindings to `wrangler.jsonc`, then run `vp run cf-typegen` so `Env` stays typed.
-- `wrangler.jsonc`: the top level is the local environment (`wrangler dev`, `ENVIRONMENT=local`);
+- `wrangler.jsonc`: the top level is the local environment (`vp dev`, `ENVIRONMENT=local`);
   `env.production` (`mudae-watcher`) and `env.dev` (`mudae-watcher-dev`) are the deployed ones, and
-  every deploy must pass `--env`. Bindings, `vars` and `secrets` are not inherited by named
+  every deploy builds with `CLOUDFLARE_ENV` set to one of them. Bindings, `vars` and `secrets` are not inherited by named
   environments: add every new one to the top level, `env.production` and `env.dev`. (Durable Object
   `migrations` are inherited, so only declare them at the top level.)
 

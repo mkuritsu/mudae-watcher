@@ -7,9 +7,9 @@
     "enabled": true,
   },
   // The website (apps/web) is a single-page app: unknown paths serve its index.html,
-  // except /api and /bot which always reach the worker.
+  // except /api and /bot which always reach the worker. The Vite plugin publishes its build
+  // (`publicDir` in vite.config.ts) as the assets, so there is no `directory` here.
   "assets": {
-    "directory": "../web/dist",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/bot/*"],
   },
