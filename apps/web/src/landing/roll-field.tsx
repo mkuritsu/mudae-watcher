@@ -16,7 +16,7 @@ type RollFieldProps = {
 const VARIANT_CLASSES: Record<RollFieldVariant, string> = {
   ghost: "roll-field roll-field--ghost",
   detailed: "roll-field roll-field--detailed",
-  spotlight: "roll-field roll-field--ghost roll-field--spotlight",
+  spotlight: "roll-field roll-field--spotlight",
 };
 
 export const RollField = memo(function RollField({ variant, reveals }: RollFieldProps) {

@@ -403,6 +403,9 @@ code {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
   mask-image: radial-gradient(
     ellipse var(--clear-width) var(--clear-height) at var(--clear-x) var(--clear-y),
     transparent 38%,
@@ -422,7 +425,7 @@ code {
 
 /* Its own layer, so the cards are drawn flat and then tilted, as they are while they animate in.
    Drawn straight into the tilted page, they snap, resample and get jagged once the intro ends. */
-.roll-field--ghost .roll-field__wall {
+:is(.roll-field--ghost, .roll-field--spotlight) .roll-field__wall {
   will-change: transform;
 }
 
@@ -555,8 +558,8 @@ code {
   --wave: 7;
 }
 
-/* Outside the glass the rolls are out of focus: shapes only, no names or values. */
-.roll-field--ghost .roll-card {
+/* Outside the glass the rolls are faded; the wall itself shows only shapes, no names or values. */
+:is(.roll-field--ghost, .roll-field--spotlight) .roll-card {
   opacity: 0.42;
 }
 
@@ -580,13 +583,9 @@ code {
   opacity: 0;
 }
 
-/* Colour only shows through the glass or around the mouse. */
+/* Colour, like the text, only shows through the glass or around the mouse. */
 .roll-field--ghost .roll-card__portrait {
   filter: grayscale(1) brightness(0.7);
-}
-
-.roll-field--spotlight .roll-card__portrait {
-  filter: none;
 }
 
 /* Registered without inheritance, so moving the spotlight never restyles the cards inside it. */
