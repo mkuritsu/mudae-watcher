@@ -1,0 +1,76 @@
+import type { APIEmbed } from "discord.js";
+
+export const MUDAE_WEBSITE = "https://mudae.net";
+
+const characterImagePattern = /^https:\/\/mudae\.net\/uploads\/(\d+)\//;
+
+const kakeraPattern = /\*\*([\d,]+)\*\*\s*<a?:kakera\w*:\d+>/;
+
+const claimedFooterPrefix = "Belongs to ";
+
+const infoEmbedMarkers = ["Claim Rank:", "Like Rank:"];
+
+export type CharacterRoll = {
+  characterId: string;
+  characterName: string;
+  kakeraValue: number;
+  claimedBy: string | null;
+};
+
+export type CharacterClaim = CharacterRoll & { claimedBy: string };
+
+export function characterPageUrl(characterId: string): string {
+  return `${MUDAE_WEBSITE}/character/${characterId}`;
+}
+
+export function parseCharacterId(imageUrl: string): string | null {
+  return characterImagePattern.exec(imageUrl)?.[1] ?? null;
+}
+
+export function parseKakera(description: string): number | null {
+  const digits = kakeraPattern.exec(description)?.[1]?.replaceAll(",", "");
+  return digits ? Number(digits) : null;
+}
+
+function parseClaimedBy(footerText: string | undefined): string | null {
+  if (!footerText?.startsWith(claimedFooterPrefix)) {
+    return null;
+  }
+  const owner = footerText.slice(claimedFooterPrefix.length).split("~~")[0]?.trim();
+  return owner ?? null;
+}
+
+export function parseCharacterRoll(embeds: ReadonlyArray<APIEmbed>): CharacterRoll | null {
+  if (embeds.length !== 1) {
+    return null;
+  }
+  const [embed] = embeds;
+  const characterName = embed?.author?.name;
+  const imageUrl = embed?.image?.url;
+  const description = embed?.description;
+  if (!characterName || !imageUrl || !description) {
+    return null;
+  }
+  if (infoEmbedMarkers.some((marker) => description.includes(marker))) {
+    return null;
+  }
+  const characterId = parseCharacterId(imageUrl);
+  const kakeraValue = parseKakera(description);
+  if (!characterId || kakeraValue === null) {
+    return null;
+  }
+  return {
+    characterId,
+    characterName,
+    kakeraValue,
+    claimedBy: parseClaimedBy(embed.footer?.text),
+  };
+}
+
+export function parseCharacterClaim(embeds: ReadonlyArray<APIEmbed>): CharacterClaim | null {
+  const roll = parseCharacterRoll(embeds);
+  if (!roll?.claimedBy) {
+    return null;
+  }
+  return { ...roll, claimedBy: roll.claimedBy };
+}

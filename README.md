@@ -90,9 +90,13 @@ vp run ready          # format check, lint, type-check, tests, builds
 vp run @mudae-watcher/bot#dev   # node --watch, restarts on changes
 ```
 
-Environment variables are loaded from `apps/bot/.env` (git-ignored) when present. To read
-Mudae's messages, the bot application will need the **Message Content** privileged intent
-enabled in the Discord developer portal.
+Environment variables are loaded from `apps/bot/.env` (git-ignored). Copy
+`apps/bot/.env.example` to `apps/bot/.env` and set `DISCORD_TOKEN`; `MUDAE_BOT_ID` is already
+filled in with Mudae's user ID.
+
+In the Discord developer portal, enable the **Message Content** privileged intent for the bot
+application. The bot watches Mudae's roll messages and, when one is claimed, logs the claim and
+replies with the character (linked to its mudae.net page), its kakera value and who claimed it.
 
 ### Worker
 
