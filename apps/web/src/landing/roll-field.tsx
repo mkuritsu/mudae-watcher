@@ -5,17 +5,24 @@ import { ClaimIcon, KakeraIcon, WishIcon } from "./mudae-icons.tsx";
 import type { Roll } from "./rolls.ts";
 import { ROLL_WALL } from "./rolls.ts";
 
+// Ghost is the page itself, detailed is under the glass and spotlight follows the mouse.
+export type RollFieldVariant = "ghost" | "detailed" | "spotlight";
+
 type RollFieldProps = {
-  detailed: boolean;
+  variant: RollFieldVariant;
   reveals: ReadonlyMap<number, RevealKind>;
 };
 
-export const RollField = memo(function RollField({ detailed, reveals }: RollFieldProps) {
+const VARIANT_CLASSES: Record<RollFieldVariant, string> = {
+  ghost: "roll-field roll-field--ghost",
+  detailed: "roll-field roll-field--detailed",
+  spotlight: "roll-field roll-field--ghost roll-field--spotlight",
+};
+
+export const RollField = memo(function RollField({ variant, reveals }: RollFieldProps) {
+  const detailed = variant === "detailed";
   return (
-    <div
-      className={detailed ? "roll-field roll-field--detailed" : "roll-field roll-field--ghost"}
-      aria-hidden="true"
-    >
+    <div className={VARIANT_CLASSES[variant]} aria-hidden="true">
       <div className="roll-field__wall">
         {ROLL_WALL.map((column) => (
           <div className="roll-field__column" key={column.id}>

@@ -15,7 +15,9 @@ import {
   timelineProperties,
 } from "./intro.ts";
 
-export type IntroStatus = "waiting" | "playing" | "finishing" | "done";
+// "played" and "done" both show the settled page; after "played" the intro's animations stay on
+// their last frame, because dropping their layers would redraw everything a fraction of a pixel off.
+export type IntroStatus = "waiting" | "playing" | "finishing" | "played" | "done";
 
 type IntroPlan = {
   reveals: ReadonlyMap<number, RevealKind>;
@@ -281,26 +283,26 @@ export function useLandingIntro(enabled: boolean) {
     const animations = [
       logo.animate(logoKeyframes(plan.logo), {
         duration: TIMELINE.logo.duration,
-        fill: "backwards",
+        fill: "both",
       }),
       magnifier.animate(
         plan.path.map(({ offset, x, y, scale }) => ({
           offset,
           transform: `translate(${x}px, ${y}px) scale(${scale})`,
         })),
-        { ...path, fill: "backwards" },
+        { ...path, fill: "both" },
       ),
       zoom.animate(
         plan.path.map(({ offset, zoom: factor }) => ({ offset, scale: String(factor) })),
-        { ...path, fill: "backwards" },
+        { ...path, fill: "both" },
       ),
       track.animate(
         plan.path.map(({ offset, x, y }) => ({ offset, transform: `translate(${-x}px, ${-y}px)` })),
-        { ...path, fill: "backwards" },
+        { ...path, fill: "both" },
       ),
       frame.animate(
         plan.path.map(({ offset, tilt }) => ({ offset, transform: `rotate(${tilt}deg)` })),
-        { ...path, fill: "backwards" },
+        { ...path, fill: "both" },
       ),
     ];
     // One clock for every animation, so a re-plan (or a reveal moving to another card) stays in step.
@@ -309,9 +311,11 @@ export function useLandingIntro(enabled: boolean) {
         animation.startTime = start;
       }
     }
+    let ended = false;
     const end = setTimeout(
       () => {
-        setStatus("done");
+        ended = true;
+        setStatus("played");
       },
       TIMELINE.end - (timelineNow() - start),
     );
@@ -360,8 +364,10 @@ export function useLandingIntro(enabled: boolean) {
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", onResize);
-      for (const animation of animations) {
-        animation.cancel();
+      if (!ended) {
+        for (const animation of animations) {
+          animation.cancel();
+        }
       }
     };
   }, [status, plan]);
@@ -373,9 +379,11 @@ export function useLandingIntro(enabled: boolean) {
     const animations = finishFrom(frozenRef.current);
     frozenRef.current = [];
     let active = true;
+    let finished = false;
     Promise.all(animations.map((animation) => animation.finished)).then(
       () => {
         if (active) {
+          finished = true;
           setStatus("done");
         }
       },
@@ -383,14 +391,16 @@ export function useLandingIntro(enabled: boolean) {
     );
     return () => {
       active = false;
-      for (const animation of animations) {
-        animation.cancel();
+      if (!finished) {
+        for (const animation of animations) {
+          animation.cancel();
+        }
       }
     };
   }, [status]);
 
   useEffect(() => {
-    if (status === "done") {
+    if (status === "played" || status === "done") {
       introSeen = true;
     }
   }, [status]);

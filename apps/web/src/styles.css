@@ -420,6 +420,12 @@ code {
   transform: translate(-50%, -50%) rotate(-8deg);
 }
 
+/* Its own layer, so the cards are drawn flat and then tilted, as they are while they animate in.
+   Drawn straight into the tilted page, they snap, resample and get jagged once the intro ends. */
+.roll-field--ghost .roll-field__wall {
+  will-change: transform;
+}
+
 .roll-field__column {
   display: flex;
   flex-direction: column;
@@ -574,8 +580,62 @@ code {
   opacity: 0;
 }
 
+/* Colour only shows through the glass or around the mouse. */
 .roll-field--ghost .roll-card__portrait {
-  filter: saturate(0.5) brightness(0.7);
+  filter: grayscale(1) brightness(0.7);
+}
+
+.roll-field--spotlight .roll-card__portrait {
+  filter: none;
+}
+
+/* Registered without inheritance, so moving the spotlight never restyles the cards inside it. */
+@property --spot-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --spot-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.spotlight {
+  --spot: calc(var(--card-width) * 2.6);
+
+  position: absolute;
+  top: calc(var(--spot) / -2);
+  left: calc(var(--spot) / -2);
+  width: var(--spot);
+  height: var(--spot);
+  overflow: clip;
+  pointer-events: none;
+  translate: var(--spot-x) var(--spot-y);
+  mask-image: radial-gradient(closest-side, #000 45%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 320ms ease-out,
+    visibility 0s 320ms;
+  will-change: translate;
+}
+
+.spotlight[data-active] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 320ms ease-out;
+}
+
+.spotlight__track {
+  position: absolute;
+  top: calc(var(--spot) / 2);
+  left: calc(var(--spot) / 2);
+  width: var(--scene-width);
+  height: var(--scene-height);
+  translate: calc(-1 * var(--spot-x)) calc(-1 * var(--spot-y));
+  will-change: translate;
 }
 
 .reveal-frame {
@@ -720,32 +780,33 @@ code {
   filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.45));
 }
 
-/* Intro: the scene stays hidden until fonts and the logo are ready, then plays once. */
+/* Intro: the scene stays hidden until fonts and the logo are ready, then plays once. Its
+   animations stay applied after it plays out (see "played" in use-landing-intro.ts). */
 .landing--waiting :is(.roll-field, .landing__hero, .magnifier) {
   visibility: hidden;
 }
 
-.landing--playing .roll-card {
+.landing--animated .roll-card {
   animation: roll-card-in 480ms var(--ease) both;
   animation-delay: calc(var(--intro-rolls) + var(--wave) * 120ms);
 }
 
-.landing--playing .roll-card__reel {
+.landing--animated .roll-card__reel {
   animation: roll-reel 820ms cubic-bezier(0.15, 0.8, 0.25, 1) both;
   animation-delay: calc(var(--intro-rolls) + var(--wave) * 120ms);
 }
 
-.landing--playing .roll-card__art {
+.landing--animated .roll-card__art {
   animation: fade-in 280ms ease-out both;
   animation-delay: calc(var(--intro-rolls) + var(--wave) * 120ms + 600ms);
 }
 
-.landing--playing .landing__word {
+.landing--animated .landing__word {
   animation: title-focus 900ms var(--ease) both;
   animation-delay: var(--intro-title);
 }
 
-.landing--playing .landing__word + .landing__word {
+.landing--animated .landing__word + .landing__word {
   animation-delay: calc(var(--intro-title) + 160ms);
 }
 
@@ -756,22 +817,22 @@ code {
   initial-value: 125%;
 }
 
-/* Kept while fast-forwarding, so the description finishes its wipe instead of popping in. */
-:is(.landing--playing, .landing--finishing) .landing__description {
+/* Always on, so the description finishes its wipe when fast-forwarded and never redraws after. */
+.landing__description {
   mask-image: linear-gradient(90deg, #000 calc(var(--wipe) - 25%), transparent var(--wipe));
 }
 
-.landing--playing .landing__description {
+.landing--animated .landing__description {
   animation: wipe-in 1000ms var(--ease) both;
   animation-delay: var(--intro-outro);
 }
 
-.landing--playing .landing__login {
+.landing--animated .landing__login {
   animation: login-in 700ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
   animation-delay: calc(var(--intro-outro) + 300ms);
 }
 
-.landing--playing .landing__login::after {
+.landing--animated .landing__login::after {
   animation: sheen 900ms var(--ease) both;
   animation-delay: calc(var(--intro-outro) + 850ms);
 }
@@ -799,46 +860,46 @@ code {
   --reveal-at: calc(var(--click-at) + var(--intro-click-press));
 }
 
-.landing--playing
+.landing--animated
   :is(.roll-card--reveal-claim, .roll-card--reveal-wish, .roll-card--reveal-kakera) {
   animation:
     roll-card-in 480ms var(--ease) calc(var(--intro-rolls) + var(--wave) * 120ms) both,
     card-press var(--intro-click-duration) var(--ease) var(--click-at);
 }
 
-.landing--playing .magnifier__ripple {
+.landing--animated .magnifier__ripple {
   animation:
     click-ripple 700ms ease-out calc(var(--intro-click-1) + var(--intro-click-press)),
     click-ripple 700ms ease-out calc(var(--intro-click-2) + var(--intro-click-press)),
     click-ripple 700ms ease-out calc(var(--intro-click-3) + var(--intro-click-press));
 }
 
-.landing--playing .reveal-frame {
+.landing--animated .reveal-frame {
   animation: fade-in 500ms var(--ease) both;
   animation-delay: calc(var(--reveal-at) + 30ms);
 }
 
-.landing--playing .reveal--claim .mudae-icon {
+.landing--animated .reveal--claim .mudae-icon {
   animation: reveal-claim 900ms var(--ease) both;
   animation-delay: var(--reveal-at);
 }
 
-.landing--playing .reveal--wish .mudae-icon {
+.landing--animated .reveal--wish .mudae-icon {
   animation: reveal-wish 800ms var(--ease) both;
   animation-delay: var(--reveal-at);
 }
 
-.landing--playing .reveal--kakera .mudae-icon {
+.landing--animated .reveal--kakera .mudae-icon {
   animation: reveal-kakera 750ms var(--ease) both;
   animation-delay: var(--reveal-at);
 }
 
-.landing--playing .reveal__burst {
+.landing--animated .reveal__burst {
   animation: reveal-burst 750ms ease-out both;
   animation-delay: calc(var(--reveal-at) + 60ms);
 }
 
-.landing--playing .reveal__label {
+.landing--animated .reveal__label {
   animation: reveal-label 420ms var(--ease) both;
   animation-delay: calc(var(--reveal-at) + 260ms);
 }

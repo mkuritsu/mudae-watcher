@@ -8,6 +8,7 @@ import { DiscordLogo } from "../components/discord-logo.tsx";
 import type { RevealKind } from "../landing/intro.ts";
 import { Magnifier } from "../landing/magnifier.tsx";
 import { RollField } from "../landing/roll-field.tsx";
+import { Spotlight } from "../landing/spotlight.tsx";
 import { useLandingIntro } from "../landing/use-landing-intro.ts";
 
 const loginErrorMessages: Record<LoginError, string> = {
@@ -20,9 +21,13 @@ export function LandingPage() {
   const loginError = LoginError.safeParse(searchParams.get("loginError")).data;
   const intro = useLandingIntro(loginError === undefined);
   const { refs } = intro;
+  const animated = intro.status === "playing" || intro.status === "played";
 
   return (
-    <main className={`landing landing--${intro.status}`} ref={refs.root}>
+    <main
+      className={`landing landing--${intro.status}${animated ? " landing--animated" : ""}`}
+      ref={refs.root}
+    >
       <LandingScene
         loginError={loginError}
         reveals={intro.reveals}
@@ -31,6 +36,7 @@ export function LandingPage() {
         logoRef={refs.logo}
         focusRef={refs.focus}
       />
+      <Spotlight />
       <Magnifier
         ref={refs.magnifier}
         zoomRef={refs.zoom}
@@ -99,7 +105,7 @@ function LandingScene({
   return (
     <div className={lens ? "landing__scene landing__scene--lens" : "landing__scene"} ref={sceneRef}>
       <div className="landing__backdrop" />
-      <RollField detailed={lens} reveals={reveals} />
+      <RollField variant={lens ? "detailed" : "ghost"} reveals={reveals} />
       <div className="landing__hero" ref={heroRef}>
         <img className="landing__logo" ref={logoRef} src={logoUrl} alt="" width={96} height={96} />
         {lens ? (

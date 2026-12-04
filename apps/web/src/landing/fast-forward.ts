@@ -10,9 +10,9 @@ const FINISH_ORDER: ReadonlyArray<readonly [selector: string, delay: number]> = 
   [".landing__description", 150],
   [".landing__login", 240],
 ];
-// The magnified rolls only show through the glass, so they settle at once instead of each
-// adding an animation (and a layer to paint) to the first frame.
-const SETTLE_AT_ONCE = ".roll-field--detailed";
+// The copies of the wall only show through the glass or around the mouse, so they settle at once
+// instead of each adding an animation (and a layer to paint) to the first frame.
+const SETTLE_AT_ONCE = ":is(.roll-field--detailed, .roll-field--spotlight)";
 const TIMING_KEYS = new Set(["offset", "computedOffset", "easing", "composite"]);
 // Chrome leaves custom properties out of `getKeyframes()` for CSS animations.
 const CUSTOM_PROPERTIES = ["--wipe"];
@@ -93,7 +93,7 @@ export function finishFrom(frozen: ReadonlyArray<FrozenStyle>): Array<Animation>
       duration: FINISH_DURATION,
       delay,
       easing: FINISH_EASING,
-      fill: "backwards",
+      fill: "both",
     }),
   );
 }
