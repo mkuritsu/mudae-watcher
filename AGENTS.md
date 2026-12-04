@@ -119,6 +119,8 @@ rather than code that fights them:
 
 ## Website conventions (`apps/web`)
 
+- Design direction (colour, type, layout, motion, interaction) is in `apps/web/AGENTS.md`, distilled
+  from the landing page: read it before building or changing any UI.
 - Routing is React Router in data mode (`src/router.tsx`). Route loaders prefetch with
   `queryClient.query({ ...someQuery, staleTime: "static" })` and handle redirects by returning
   `redirect()`; components read the same data with `useSuspenseQuery`. Never fetch in `useEffect`.
