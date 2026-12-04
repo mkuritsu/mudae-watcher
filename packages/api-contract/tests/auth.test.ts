@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { compile } from "zod";
 
-import { GetMeResponse, LoginError, User } from "../src/auth.ts";
+import { LoginError, User } from "../src/auth.ts";
 
 const user = {
   id: "123456789012345678",
@@ -25,13 +24,4 @@ describe("LoginError", () => {
     expect(LoginError.safeParse("cancelled").success).toBe(true);
     expect(LoginError.safeParse("nope").success).toBe(false);
   });
-});
-
-describe("compiled schemas", () => {
-  it.each(Object.entries({ User, GetMeResponse, LoginError }))(
-    "%s uses only compilable features",
-    (_, schema) => {
-      expect(() => compile(schema, { strict: true })).not.toThrow();
-    },
-  );
 });

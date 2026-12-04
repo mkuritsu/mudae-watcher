@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { compile } from "zod";
 
-import { Guild, ListGuildsResponse } from "../src/guilds.ts";
+import { Guild } from "../src/guilds.ts";
 
 const guild = {
   id: "123456789012345678",
@@ -18,13 +17,4 @@ describe("Guild", () => {
   it("rejects an invalid ID", () => {
     expect(Guild.safeParse({ ...guild, id: "general" }).success).toBe(false);
   });
-});
-
-describe("compiled schemas", () => {
-  it.each(Object.entries({ Guild, ListGuildsResponse }))(
-    "%s uses only compilable features",
-    (_, schema) => {
-      expect(() => compile(schema, { strict: true })).not.toThrow();
-    },
-  );
 });

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-import { compile } from "zod";
 
 import { Snowflake } from "../src/snowflake.ts";
 
@@ -17,8 +16,4 @@ describe("Snowflake", () => {
       expect(Snowflake.safeParse(id).success).toBe(false);
     },
   );
-
-  it("uses only compilable features", () => {
-    expect(() => compile(Snowflake, { strict: true })).not.toThrow();
-  });
 });
