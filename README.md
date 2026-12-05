@@ -121,6 +121,33 @@ application. The bot watches Mudae's roll messages and, when one is claimed, fin
 whose username Mudae shows in "Belongs to …", stores the claim in the worker and replies with the character (linked
 to its mudae.net page), its kakera value and who claimed it.
 
+#### Docker
+
+`vp run @mudae-watcher/bot#build` bundles the bot with `vp pack` into `apps/bot/dist/index.mjs` (the
+workspace packages are inlined; npm dependencies stay external). `apps/bot/Dockerfile` builds that bundle
+with the Vite+ image and runs it on the project's pinned Node.js in a slim Debian image, next to the
+production dependencies only: `vp run @mudae-watcher/bot#docker:build` tags it `mudae-watcher-bot:latest`
+(or run `docker build -f apps/bot/Dockerfile .` from the repository root). Pass the configuration as environment variables, e.g.
+`docker run --init --env-file apps/bot/.env mudae-watcher-bot`.
+
+`vp run @mudae-watcher/bot#deploy` builds that image, copies it to a server over SSH (`docker save | ssh … docker load`)
+and replaces the bot's container there (`--restart unless-stopped`). The server needs Docker, and your SSH
+user runs it with `sudo`: the script asks for the sudo password once, unless sudo needs none. The bot's env
+file is streamed to `docker run` over SSH, so the server keeps no copy of it. Set:
+
+| Variable           | Default                    | Meaning                                                         |
+| ------------------ | -------------------------- | --------------------------------------------------------------- |
+| `DEPLOY_HOST`      | (required)                 | SSH destination, e.g. `pi@192.168.1.10` or `ssh://pi@host:2222` |
+| `DEPLOY_PLATFORM`  | `linux/arm64`              | Image platform, e.g. `linux/amd64` for an x86 server            |
+| `DEPLOY_IMAGE`     | `mudae-watcher-bot:latest` | Image name and tag                                              |
+| `DEPLOY_CONTAINER` | `mudae-watcher-bot`        | Container name on the server                                    |
+| `DEPLOY_ENV_FILE`  | `apps/bot/.env`            | Local bot env file passed to the container                      |
+
+```bash
+DEPLOY_HOST=pi@192.168.1.10 vp run @mudae-watcher/bot#deploy
+ssh pi@192.168.1.10 sudo docker logs --follow mudae-watcher-bot
+```
+
 ### Worker
 
 ```bash

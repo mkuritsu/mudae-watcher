@@ -17,6 +17,11 @@ It has two deployables:
 | Website     | `apps/web`    | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`         |
 | Shared code | `packages/*`  | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)       |
 
+The bot runs its `.ts` sources directly in development (`dev`, `start*`); for production, `vp pack`
+(`apps/bot/vite.config.ts`) bundles it with the workspace packages into `dist/index.mjs`, which
+`apps/bot/Dockerfile` runs on the pinned Node.js with only the production dependencies
+(`scripts/deploy.sh` ships that image to a server over SSH).
+
 The bot cannot run on Workers because it needs a persistent gateway WebSocket; the worker is stateless
 HTTP. Anything both sides need (Mudae data types, validation schemas, API contracts) belongs in a
 `packages/*` workspace package, never copy-pasted between apps.
