@@ -1,9 +1,7 @@
 import { z } from "zod";
 
-import { Snowflake } from "./snowflake.ts";
-
 export const Guild = z.object({
-  id: Snowflake,
+  id: z.string(),
   name: z.string(),
   iconUrl: z.url().nullable(),
   registered: z.boolean(),

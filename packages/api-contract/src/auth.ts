@@ -1,9 +1,7 @@
 import { z } from "zod";
 
-import { Snowflake } from "./snowflake.ts";
-
 export const User = z.object({
-  id: Snowflake,
+  id: z.string(),
   username: z.string(),
   displayName: z.string(),
   avatarUrl: z.url(),

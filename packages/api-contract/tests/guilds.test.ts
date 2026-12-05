@@ -13,8 +13,4 @@ describe("Guild", () => {
   it("accepts a guild without an icon", () => {
     expect(Guild.parse({ ...guild, iconUrl: null })).toStrictEqual({ ...guild, iconUrl: null });
   });
-
-  it("rejects an invalid ID", () => {
-    expect(Guild.safeParse({ ...guild, id: "general" }).success).toBe(false);
-  });
 });
