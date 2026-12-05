@@ -1,9 +1,15 @@
-import { ApiError, GetMeResponse, ListGuildsResponse } from "@mudae-watcher/api-contract";
+import {
+  ApiError,
+  GetCollectionResponse,
+  GetMeResponse,
+  ListGuildsResponse,
+} from "@mudae-watcher/api-contract";
 import type { Registration } from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { sha256Hex } from "../src/crypto.ts";
+import type { Character } from "../src/guild.ts";
 import type { SessionTokens, StoredSession } from "../src/session.ts";
 import { SESSION_TTL_MS } from "../src/session.ts";
 import { webService } from "../src/web-service.ts";
@@ -61,12 +67,16 @@ class MemorySessions {
 const app = new Hono<{ Bindings: Env }>().route("/api", webService);
 
 let registrations: Array<Registration>;
+let characters: Array<Character>;
+let guildNames: Array<string>;
 let sessions: MemorySessions;
 let discord: ReturnType<typeof vi.fn<(request: Request) => Response | Promise<Response>>>;
 
 beforeEach(() => {
   registrations = [{ guildId: registered, registeredAt: "2026-12-04T12:00:00.000Z" }];
   sessions = new MemorySessions();
+  characters = [];
+  guildNames = [];
   discord = vi.fn<(request: Request) => Response | Promise<Response>>(() =>
     Response.json({ message: "unexpected request" }, { status: 500 }),
   );
@@ -86,7 +96,21 @@ function env(overrides: Partial<Env> = {}) {
     ENVIRONMENT: "production",
     DISCORD_CLIENT_ID: clientId,
     DISCORD_CLIENT_SECRET: clientSecret,
-    REGISTRATIONS: { getByName: () => ({ list: () => registrations }) },
+    REGISTRATIONS: {
+      getByName: () => ({
+        list: () => registrations,
+        has: (id: string) => registrations.some(({ guildId }) => guildId === id),
+      }),
+    },
+    GUILDS: {
+      getByName: (name: string) => {
+        guildNames.push(name);
+        return {
+          listCharacters: (ownerId: string) =>
+            characters.filter((character) => character.ownerId === ownerId),
+        };
+      },
+    },
     SESSIONS: { getByName: () => sessions },
     ...overrides,
   };
@@ -659,6 +683,44 @@ describe("GET /api/guilds", () => {
     const response = await request("/api/guilds", withSession());
 
     expect(response.status).toBe(502);
+  });
+});
+
+describe("GET /api/guilds/:guildId/collection", () => {
+  const claimedAt = Date.parse("2026-12-05T12:00:00.000Z");
+
+  it("lists the logged-in user's characters in the guild", async () => {
+    await storeSession();
+    characters = [
+      { characterId: "7097270", name: "Mine", series: "Series", ownerId: userId, claimedAt },
+      { characterId: "1", name: "Theirs", series: "Series", ownerId: "1", claimedAt },
+    ];
+
+    const response = await request(`/api/guilds/${registered}/collection`, withSession());
+
+    expect(response.status).toBe(200);
+    expect(GetCollectionResponse.parse(await response.json())).toEqual({
+      characters: [
+        { id: "7097270", name: "Mine", series: "Series", claimedAt: "2026-12-05T12:00:00.000Z" },
+      ],
+    });
+    expect(guildNames).toEqual([registered]);
+  });
+
+  it("answers 404 for a guild that is not registered, without touching its storage", async () => {
+    await storeSession();
+
+    const response = await request(`/api/guilds/${unregistered}/collection`, withSession());
+
+    expect(response.status).toBe(404);
+    expect(ApiError.parse(await response.json())).toEqual({ error: "Server not found" });
+    expect(guildNames).toEqual([]);
+  });
+
+  it("requires a login", async () => {
+    const response = await request(`/api/guilds/${registered}/collection`);
+
+    expect(response.status).toBe(401);
   });
 });
 

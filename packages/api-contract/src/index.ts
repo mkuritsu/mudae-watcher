@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export * from "./auth.ts";
+export * from "./collection.ts";
 export * from "./guilds.ts";
 
 export const ApiError = z.object({ error: z.string() });

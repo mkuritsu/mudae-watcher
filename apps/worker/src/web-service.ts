@@ -1,5 +1,7 @@
 import type {
   ApiError,
+  CollectionCharacter,
+  GetCollectionResponse,
   GetMeResponse,
   Guild,
   ListGuildsResponse,
@@ -24,9 +26,10 @@ import {
   guildIconUrl,
   userAvatarUrl,
 } from "./discord.ts";
+import type { Character } from "./guild.ts";
 import type { ActiveSession } from "./session.ts";
 import { dropSession, endSession, resumeSession, startSession } from "./session.ts";
-import { registrations } from "./stubs.ts";
+import { guild, registrations } from "./stubs.ts";
 
 type WebEnv = {
   Bindings: Env;
@@ -91,6 +94,15 @@ function toUser(user: DiscordUser): User {
 
 function toGuild(guild: DiscordGuild, registered: boolean): Guild {
   return { id: guild.id, name: guild.name, iconUrl: guildIconUrl(guild), registered };
+}
+
+function toCollectionCharacter(character: Character): CollectionCharacter {
+  return {
+    id: character.characterId,
+    name: character.name,
+    series: character.series,
+    claimedAt: new Date(character.claimedAt).toISOString(),
+  };
 }
 
 function compareGuilds(a: Guild, b: Guild) {
@@ -210,6 +222,18 @@ async function listGuilds(c: Context<WebEnv>) {
   return c.json({ guilds: result } satisfies ListGuildsResponse);
 }
 
+// Only ever the session user's own characters, so it needs no Discord membership check.
+async function getCollection(c: Context<WebEnv, "/guilds/:guildId/collection">) {
+  const guildId = c.req.param("guildId");
+  if (!(await registrations(c.env).has(guildId))) {
+    return c.json({ error: "Server not found" } satisfies ApiError, 404);
+  }
+  const characters = await guild(c.env, guildId).listCharacters(c.var.session.userId);
+  return c.json({
+    characters: characters.map(toCollectionCharacter),
+  } satisfies GetCollectionResponse);
+}
+
 function health(c: Context) {
   return c.text("mudae-watcher worker is running.");
 }
@@ -222,4 +246,5 @@ export const webService = new Hono<WebEnv>()
   .get("/auth/callback", callback)
   .post("/auth/logout", logout)
   .get("/me", requireLogin, getMe)
-  .get("/guilds", requireLogin, listGuilds);
+  .get("/guilds", requireLogin, listGuilds)
+  .get("/guilds/:guildId/collection", requireLogin, getCollection);
