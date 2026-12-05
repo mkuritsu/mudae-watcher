@@ -35,11 +35,6 @@ binding (`@cloudflare/puppeteer`) and stores the page's
 `og:image` cover, which must be one of that character's uploads. A failure is logged and the next
 claim retries. Locally, `browserBinding` hands puppeteer only the binding's `fetch`, since Wrangler's
 local browser has no RPC methods.
-With `DEVELOPMENT_MODE=true` in its env file, the bot's `/debug-claim <character>` slash command
-(`src/debug-claim.ts`, always registered; outside development mode it answers that it is not
-available) records the same claim for the calling member without a Mudae claim: it finds the
-character with mudae.net's search API (`src/mudae/search.ts`) in headless Chrome through puppeteer
-(`src/mudae/browser-search.ts`, a dev dependency imported on first use).
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted

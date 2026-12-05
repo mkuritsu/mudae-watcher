@@ -4,7 +4,6 @@ import { z } from "zod";
 export type Config = {
   discordToken: string;
   mudaeBotId: string;
-  developmentMode: boolean;
   apiService: {
     url: string;
     apiToken: string;
@@ -41,7 +40,6 @@ const EnvSchema = z.object({
     z.url({ protocol: /^https?$/, error: "must be an http:// or https:// URL" }),
   ),
   SERVICE_API_TOKEN: required(),
-  DEVELOPMENT_MODE: z.stringbool({ error: "must be true or false" }).default(false),
 });
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -53,7 +51,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   return {
     discordToken: data.DISCORD_TOKEN,
     mudaeBotId: data.MUDAE_BOT_ID,
-    developmentMode: data.DEVELOPMENT_MODE,
     apiService: { url: data.SERVICE_URL, apiToken: data.SERVICE_API_TOKEN },
   };
 }

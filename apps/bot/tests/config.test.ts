@@ -14,23 +14,11 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...valid, UNRELATED: "ignored" })).toEqual({
       discordToken: "discord-token",
       mudaeBotId: "432610292342587392",
-      developmentMode: false,
       apiService: {
         url: "https://mudae-watcher-dev.example.workers.dev",
         apiToken: "service-token",
       },
     });
-  });
-
-  it("enables development mode with DEVELOPMENT_MODE", () => {
-    expect(loadConfig({ ...valid, DEVELOPMENT_MODE: "true" }).developmentMode).toBe(true);
-    expect(loadConfig({ ...valid, DEVELOPMENT_MODE: "false" }).developmentMode).toBe(false);
-  });
-
-  it("rejects a DEVELOPMENT_MODE that is not a boolean", () => {
-    expect(() => loadConfig({ ...valid, DEVELOPMENT_MODE: "maybe" })).toThrow(
-      "DEVELOPMENT_MODE: must be true or false",
-    );
   });
 
   it("lists every problem in one error", () => {
