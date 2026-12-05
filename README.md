@@ -9,7 +9,7 @@ A Discord bot + website that gives our server a friendlier way to browse everyon
 `$im` and friends in Discord.
 
 > Status: early scaffold. The bot replies to Mudae claims and registers the guilds it is in with the
-> worker. The website lets you log in with Discord and lists your servers; server pages are placeholders.
+> worker. The website lets you log in with Discord and lists your servers; a server's page shows your claimed characters there.
 
 ## Goals
 
@@ -185,14 +185,15 @@ Object) and gives the browser only an `HttpOnly` session cookie; it refreshes th
 it expires and uses it to read the user's profile and server list from Discord. The website API lives
 under `/api`:
 
-| Route                    | Description                                                       |
-| ------------------------ | ----------------------------------------------------------------- |
-| `GET /api/auth/login`    | Redirects to Discord's consent screen                             |
-| `GET /api/auth/callback` | Discord redirects back here; starts a session, opens `/dashboard` |
-| `POST /api/auth/logout`  | Ends the session and revokes the Discord grant                    |
-| `GET /api/me`            | The logged-in user (`401` when logged out)                        |
-| `GET /api/guilds`        | The user's servers, registered (watched) ones first, then by name |
-| `GET /api/health`        | Liveness check                                                    |
+| Route                                 | Description                                                       |
+| ------------------------------------- | ----------------------------------------------------------------- |
+| `GET /api/auth/login`                 | Redirects to Discord's consent screen                             |
+| `GET /api/auth/callback`              | Discord redirects back here; starts a session, opens `/dashboard` |
+| `POST /api/auth/logout`               | Ends the session and revokes the Discord grant                    |
+| `GET /api/me`                         | The logged-in user (`401` when logged out)                        |
+| `GET /api/guilds`                     | The user's servers, registered (watched) ones first, then by name |
+| `GET /api/guilds/:guildId/collection` | The user's claimed characters in a registered server              |
+| `GET /api/health`                     | Liveness check                                                    |
 
 Page navigations to any other path that is not a file of the build get `index.html`, so client-side
 routes such as `/dashboard` and `/servers/:guildId` work on reload.
@@ -221,5 +222,6 @@ vp run dev        # runs every app's dev script in parallel
 - [x] Worker: per-guild storage for users and claimed characters (Durable Object SQLite)
 - [ ] Worker: ingest API for Mudae data
 - [x] Website: Discord login and server list
-- [ ] Website: per-member collection pages, search, filters, server stats
+- [x] Website: your own collection on each server's page (placeholder card art)
+- [ ] Website: other members' collections, search, filters, server stats
 - [ ] Deploy the bot (small VPS / container) and the worker (Cloudflare)

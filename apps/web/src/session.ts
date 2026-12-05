@@ -2,15 +2,28 @@ import type { QueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
 
 import { isUnauthorized } from "./api.ts";
-import { guildsQuery, meQuery } from "./queries.ts";
+import { collectionQuery, guildsQuery, meQuery } from "./queries.ts";
 
 export function loadUser(queryClient: QueryClient) {
   return queryClient.query({ ...meQuery, staleTime: "static" });
 }
 
-export async function loadGuilds(queryClient: QueryClient) {
+export function loadGuilds(queryClient: QueryClient) {
+  return whileLoggedIn(queryClient, () =>
+    queryClient.query({ ...guildsQuery, staleTime: "static" }),
+  );
+}
+
+export function loadCollection(queryClient: QueryClient, guildId: string) {
+  return whileLoggedIn(queryClient, () =>
+    queryClient.query({ ...collectionQuery(guildId), staleTime: "static" }),
+  );
+}
+
+// A request that finds the session gone logs the user out and returns them to the landing page.
+async function whileLoggedIn<T>(queryClient: QueryClient, load: () => Promise<T>): Promise<T> {
   try {
-    return await queryClient.query({ ...guildsQuery, staleTime: "static" });
+    return await load();
   } catch (error) {
     if (isUnauthorized(error)) {
       clearSession(queryClient);

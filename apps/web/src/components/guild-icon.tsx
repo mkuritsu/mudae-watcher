@@ -2,7 +2,7 @@ import type { Guild } from "@mudae-watcher/api-contract";
 import type { RefCallback } from "react";
 import { useState } from "react";
 
-import { guildHue, guildInitials } from "../guilds.ts";
+import { guildHue, nameInitials } from "../guilds.ts";
 
 type GuildIconProps = {
   guild: Guild;
@@ -34,10 +34,10 @@ export function GuildIcon({ guild, size, className, ref }: GuildIconProps) {
   return (
     <span
       ref={ref}
-      className={`${classes} guild-icon--placeholder guild-icon--hue-${guildHue(guild.id)}`}
+      className={`${classes} guild-icon--placeholder hue-${guildHue(guild.id)}`}
       aria-hidden="true"
     >
-      {guildInitials(guild.name)}
+      {nameInitials(guild.name)}
     </span>
   );
 }

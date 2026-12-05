@@ -1,3 +1,5 @@
+import { COVERS, slug } from "../covers.ts";
+
 export type Roll = {
   id: number;
   name: string;
@@ -10,13 +12,6 @@ export type Roll = {
 };
 
 export type RollColumn = { id: number; rolls: Array<Roll> };
-
-// Covers from mudae.net, named after the character (see `slug`).
-const COVERS = new Map(
-  Object.entries(
-    import.meta.glob<string>("../assets/characters/*.avif", { eager: true, import: "default" }),
-  ).map(([path, url]) => [path.replaceAll(/^.*\/|\.avif$/g, ""), url]),
-);
 
 // One per card, so the wall never shows the same character twice. The colour, for the stripe on
 // their card, comes from their cover through `scripts/cover-color.ts`.
@@ -110,13 +105,6 @@ function random(seed: number) {
     mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
   };
-}
-
-export function slug(name: string) {
-  return name
-    .toLowerCase()
-    .replaceAll(/[^a-z\d]+/g, "-")
-    .replaceAll(/^-|-$/g, "");
 }
 
 function shuffled<T>(items: ReadonlyArray<T>, next: () => number) {

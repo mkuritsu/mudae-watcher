@@ -1,5 +1,10 @@
-import type { Guild, User } from "@mudae-watcher/api-contract";
-import { ApiError, GetMeResponse, ListGuildsResponse } from "@mudae-watcher/api-contract";
+import type { CollectionCharacter, Guild, User } from "@mudae-watcher/api-contract";
+import {
+  ApiError,
+  GetCollectionResponse,
+  GetMeResponse,
+  ListGuildsResponse,
+} from "@mudae-watcher/api-contract";
 
 export const LOGIN_URL = "/api/auth/login";
 
@@ -56,6 +61,15 @@ export async function getMe(signal: AbortSignal): Promise<User | null> {
 export async function listGuilds(signal: AbortSignal): Promise<Array<Guild>> {
   const { guilds } = await getJson(ListGuildsResponse, "/api/guilds", signal);
   return guilds;
+}
+
+export async function getCollection(
+  guildId: string,
+  signal: AbortSignal,
+): Promise<Array<CollectionCharacter>> {
+  const path = `/api/guilds/${encodeURIComponent(guildId)}/collection`;
+  const { characters } = await getJson(GetCollectionResponse, path, signal);
+  return characters;
 }
 
 export async function logout(): Promise<void> {

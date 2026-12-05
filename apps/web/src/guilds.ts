@@ -1,6 +1,6 @@
 import type { Guild } from "@mudae-watcher/api-contract";
 
-export const GUILD_HUES = 8;
+export const HUES = 8;
 
 // Watched servers first, each group keeping the API's order.
 export function sortGuilds(guilds: ReadonlyArray<Guild>): Array<Guild> {
@@ -8,7 +8,7 @@ export function sortGuilds(guilds: ReadonlyArray<Guild>): Array<Guild> {
 }
 
 // Like Discord's placeholder for servers without an icon: the first letter of each word.
-export function guildInitials(name: string) {
+export function nameInitials(name: string) {
   return name
     .split(/\s+/u)
     .flatMap((word) => Array.from(word).slice(0, 1))
@@ -17,7 +17,19 @@ export function guildInitials(name: string) {
 }
 
 export function guildHue(guildId: string) {
-  return Number(BigInt(guildId) % BigInt(GUILD_HUES));
+  return Number(BigInt(guildId) % BigInt(HUES));
+}
+
+export function stableHash(text: string) {
+  let hash = 0;
+  for (const char of text) {
+    hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 1_000_003;
+  }
+  return hash;
+}
+
+export function characterHue(characterId: string) {
+  return stableHash(characterId) % HUES;
 }
 
 export const WAVES = 8;

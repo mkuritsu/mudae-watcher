@@ -19,6 +19,7 @@ catalog:
   "@types/react-dom": ^19.3.0
   "@vitejs/plugin-react": ^6.3.0
   discord.js: ^14.28.1
+  fuse.js: ^7.5.0
   happy-dom: ^21.0.4
   hono: ^4.13.23
   react: ^19.3.1

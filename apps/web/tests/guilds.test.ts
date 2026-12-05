@@ -2,11 +2,12 @@ import type { Guild } from "@mudae-watcher/api-contract";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  GUILD_HUES,
+  HUES,
   WAVES,
+  characterHue,
   entranceWave,
   guildHue,
-  guildInitials,
+  nameInitials,
   sortGuilds,
 } from "../src/guilds.ts";
 
@@ -26,7 +27,7 @@ describe("sortGuilds", () => {
   });
 });
 
-describe("guildInitials", () => {
+describe("nameInitials", () => {
   it.each([
     ["Harem Enjoyers", "HE"],
     ["mudae", "m"],
@@ -34,7 +35,7 @@ describe("guildInitials", () => {
     ["🌸 Waifu Wars", "🌸WW"],
     ["", ""],
   ])("%j → %j", (name, initials) => {
-    expect(guildInitials(name)).toBe(initials);
+    expect(nameInitials(name)).toBe(initials);
   });
 });
 
@@ -44,8 +45,19 @@ describe("guildHue", () => {
       const hue = guildHue(id);
       expect(hue).toBe(guildHue(id));
       expect(hue).toBeGreaterThanOrEqual(0);
-      expect(hue).toBeLessThan(GUILD_HUES);
+      expect(hue).toBeLessThan(HUES);
     }
+  });
+});
+
+describe("characterHue", () => {
+  it("is stable, within range and spread across the hues", () => {
+    const ids = Array.from({ length: 200 }, (_, index) => String(7_097_270 + index * 13));
+    const hues = ids.map(characterHue);
+
+    expect(ids.map(characterHue)).toEqual(hues);
+    expect(hues.every((hue) => hue >= 0 && hue < HUES)).toBe(true);
+    expect(new Set(hues).size).toBe(HUES);
   });
 });
 

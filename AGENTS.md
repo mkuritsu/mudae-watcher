@@ -153,6 +153,26 @@ rather than code that fights them:
 - Opening a server morphs its card into the page: links pass `viewTransition` (the browser's View
   Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
   `<ViewTransition>` does not fire, since TanStack Router commits navigations synchronously.
+- A watched server's page shows the logged-in user's collection (`GET /api/guilds/:guildId/collection`)
+  as cards that lean away from the mouse: the part under the pointer sinks back (`src/collection/`:
+  `tilt.ts` is the tested maths, `use-card-tilt.ts` measures the unmoving `.collection-slot` and
+  passes the tilt to the card as custom properties). The card art is a placeholder until character images
+  are stored: one of the landing page's covers (`src/covers.ts`), the character's own when there
+  is one, picked by `placeholderCover` in `src/collection/placeholder-cover.ts`. Mudae covers have
+  a 1px white frame baked in: the card crops it off and draws its own outline, which follows the
+  rounded corners, and on hover a rim light on the edge the tilt raises (`rimLightFor` in `tilt.ts`).
+  Search (Fuse.js, fuzzy over name and series), sort and series filters live in the URL (the
+  route's `validateSearch`); `src/collection/browse.ts` is the tested logic behind them. The search
+  box folds into its icon while empty; one sort menu holds the field and the direction; every series
+  is enabled by default, and the URL stores whichever is shorter, the shown (`series`) or hidden
+  (`hide`) list. The sort (shared by every server) and each server's series filters are also saved in
+  local storage (`src/collection/saved-view.ts`): dashboard links carry them, and the route's
+  `beforeLoad` restores them into a URL that sets neither (a redirect would lose the morph, hence
+  the links). The search text is never saved. Cards play their entrance only on the first visit's first render; after that,
+  sorting and filtering only slide the cards to their new places (`use-flip.ts`, FLIP with
+  `translate` on the slot). As soon as the page is scrolled, a back-to-top button rises into the
+  bottom-right corner (`src/components/back-to-top.tsx`). It is portalled into `<body>`, since a
+  transformed or contained ancestor would pin a `position: fixed` element to itself.
 - All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.
 - Styles live in `src/styles.css` (design tokens on `:root`, BEM-like class names). No inline `style`
   attributes or `style` props: the CSP in `public/_headers` only allows stylesheets. Values measured at
@@ -176,7 +196,7 @@ rather than code that fights them:
   which redraws the page a fraction of a pixel off.
 - Each roll card is a different character, shuffled onto the wall on every page load. Covers come
   from mudae.net and live in `src/assets/characters/<slug>.avif` (225×350, see `slug` in
-  `rolls.ts`), and `rolls.ts` needs at least one character per card. A card's stripe colour is
+  `src/covers.ts`), and `rolls.ts` needs at least one character per card. A card's stripe colour is
   the primary of a dark Material tonal-spot scheme seeded from the cover: run
   `vpx apps/web/scripts/cover-color.ts <cover.png>` on the original PNG.
 - The wall of rolls is grayscale and hides its text; both show through the glass and in
