@@ -29,6 +29,11 @@ a user. Its schema changes are append-only entries of `MIGRATIONS`, applied once
 (tracked in `schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves
 the "Belongs to" username to a guild member (`src/members.ts`) and posts it to
 `POST /bot/guilds/:guildId/claims`, which saves the member and the character in one transaction.
+With `DEVELOPMENT_MODE=true` in its env file, the bot's `/debug-claim <character>` slash command
+(`src/debug-claim.ts`, always registered; outside development mode it answers that it is not
+available) records the same claim for the calling member without a Mudae claim: it finds the
+character with mudae.net's search API (`src/mudae/search.ts`) in headless Chrome through puppeteer
+(`src/mudae/browser-search.ts`, a dev dependency imported on first use).
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted

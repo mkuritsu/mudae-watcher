@@ -3,7 +3,9 @@ import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 
 import { createApiService } from "./api-service.ts";
 import type { Config } from "./config.ts";
+import { debugClaimCommand, handleDebugClaim } from "./debug-claim.ts";
 import { findMemberByUsername, toGuildUser } from "./members.ts";
+import { createBrowserCharacterSearch } from "./mudae/browser-search.ts";
 import type { CharacterClaim } from "./mudae/roll.ts";
 import { characterPageUrl, parseCharacterClaim } from "./mudae/roll.ts";
 import { RegistrationSync } from "./registrations.ts";
@@ -32,6 +34,7 @@ export async function startBot(config: Config) {
     token: config.apiService.apiToken,
   });
   const registrations = new RegistrationSync(api);
+  const characterSearch = createBrowserCharacterSearch();
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -101,6 +104,22 @@ export async function startBot(config: Config) {
       .catch((error: unknown) => {
         console.error("Failed to sync guild registrations:", error);
       });
+    readyClient.application.commands.set([debugClaimCommand.toJSON()]).catch((error: unknown) => {
+      console.error("Failed to register slash commands:", error);
+    });
+  });
+
+  client.on(Events.InteractionCreate, (interaction) => {
+    if (!interaction.isChatInputCommand() || interaction.commandName !== debugClaimCommand.name) {
+      return;
+    }
+    handleDebugClaim(interaction, {
+      developmentMode: config.developmentMode,
+      search: characterSearch,
+      api,
+    }).catch((error: unknown) => {
+      console.error("Failed to handle /debug-claim:", error);
+    });
   });
 
   client.on(Events.GuildCreate, (guild) => {
