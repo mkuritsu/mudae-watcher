@@ -2,13 +2,18 @@ import type {
   AddRegistrationRequest,
   AddRegistrationResponse as AddRegistrationResponseType,
   OwnedCharacter,
+  OwnershipChanges as OwnershipChangesType,
   RecordClaimRequest,
+  RecordDivorceRequest,
+  RecordGiftRequest,
+  RecordTradeRequest,
   Registration,
 } from "@mudae-watcher/service-contract";
 import {
   AddRegistrationResponse,
   ApiError,
   ListRegistrationsResponse,
+  OwnershipChanges,
   RecordClaimResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
@@ -24,6 +29,9 @@ export type ApiService = {
   addRegistration(guildId: string): Promise<AddRegistrationResponseType>;
   removeRegistration(guildId: string): Promise<boolean>;
   recordClaim(guildId: string, claim: RecordClaimRequest): Promise<OwnedCharacter>;
+  recordDivorce(guildId: string, divorce: RecordDivorceRequest): Promise<OwnershipChangesType>;
+  recordGift(guildId: string, gift: RecordGiftRequest): Promise<OwnershipChangesType>;
+  recordTrade(guildId: string, trade: RecordTradeRequest): Promise<OwnershipChangesType>;
 };
 
 export function createApiService({
@@ -80,6 +88,15 @@ export function createApiService({
         claim,
       );
       return character;
+    },
+    recordDivorce(guildId, divorce) {
+      return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/divorces`, divorce);
+    },
+    recordGift(guildId, gift) {
+      return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/gifts`, gift);
+    },
+    recordTrade(guildId, trade) {
+      return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/trades`, trade);
     },
   };
 }

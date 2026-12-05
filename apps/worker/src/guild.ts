@@ -1,6 +1,9 @@
 import type { ClaimedCharacter, GuildUser } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
+import type { OwnershipPlan } from "./ownership.ts";
+import { planDivorce, planGift, planTrade } from "./ownership.ts";
+
 export type GuildUserWithStats = GuildUser & {
   characterCount: number;
 };
@@ -12,6 +15,12 @@ export type CharacterInput = ClaimedCharacter & {
 export type Character = CharacterInput & {
   claimedAt: number;
   imageUrl: string | null;
+};
+
+export type CharacterChanges = {
+  moved: Array<Character>;
+  removed: Array<Character>;
+  unknown: Array<string>;
 };
 
 type UserRow = {
@@ -228,6 +237,59 @@ export class Guild extends DurableObject<Env> {
             ownerId,
           );
     return cursor.toArray().map(toCharacter);
+  }
+
+  findCharactersByName(name: string): Array<Character> {
+    return this.ctx.storage.sql
+      .exec<CharacterRow>(
+        `SELECT ${CHARACTER_COLUMNS} FROM characters WHERE name = ? COLLATE NOCASE`,
+        name,
+      )
+      .toArray()
+      .map(toCharacter);
+  }
+
+  recordDivorce(userId: string, characterName: string): CharacterChanges {
+    return this.ctx.storage.transactionSync(() =>
+      this.applyPlan(planDivorce(userId, characterName, (name) => this.findCharactersByName(name))),
+    );
+  }
+
+  recordGift(recipient: GuildUser, characterNames: ReadonlyArray<string>): CharacterChanges {
+    return this.ctx.storage.transactionSync(() => {
+      this.saveUser(recipient);
+      return this.applyPlan(
+        planGift(recipient.userId, characterNames, (name) => this.findCharactersByName(name)),
+      );
+    });
+  }
+
+  recordTrade(sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>]): CharacterChanges {
+    return this.ctx.storage.transactionSync(() =>
+      this.applyPlan(planTrade(sides, (name) => this.findCharactersByName(name))),
+    );
+  }
+
+  // Call inside a transaction, the one that planned the changes.
+  private applyPlan(plan: OwnershipPlan<Character>): CharacterChanges {
+    const claimedAt = Date.now();
+    const moved = plan.moves.map(({ character, ownerId }) =>
+      toCharacter(
+        this.ctx.storage.sql
+          .exec<CharacterRow>(
+            `UPDATE characters SET owner_id = ?, claimed_at = ? WHERE character_id = ?
+             RETURNING ${CHARACTER_COLUMNS}`,
+            ownerId,
+            claimedAt,
+            character.characterId,
+          )
+          .one(),
+      ),
+    );
+    for (const character of plan.removals) {
+      this.removeCharacter(character.characterId);
+    }
+    return { moved, removed: plan.removals, unknown: plan.unknown };
   }
 
   removeCharacter(characterId: string): boolean {

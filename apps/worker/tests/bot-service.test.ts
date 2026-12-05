@@ -2,6 +2,7 @@ import {
   AddRegistrationResponse,
   ApiError,
   ListRegistrationsResponse,
+  OwnershipChanges,
   RecordClaimResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
@@ -11,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { botService } from "../src/bot-service.ts";
 import { fetchCharacterImage } from "../src/character-image.ts";
+import type { OwnershipPlan } from "../src/ownership.ts";
+import { planDivorce, planGift, planTrade } from "../src/ownership.ts";
 
 vi.mock(import("../src/character-image.ts"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -48,12 +51,43 @@ class MemoryRegistrations {
 
 const claimedAt = Date.parse("2026-12-05T12:00:00.000Z");
 
+type StoredCharacter = ClaimedCharacter & {
+  ownerId: string;
+  claimedAt: number;
+  imageUrl: string | null;
+};
+
 class MemoryGuild {
   readonly users = new Map<string, GuildUser>();
-  readonly characters = new Map<
-    string,
-    ClaimedCharacter & { ownerId: string; claimedAt: number; imageUrl: string | null }
-  >();
+  readonly characters = new Map<string, StoredCharacter>();
+
+  private readonly findByName = (name: string) =>
+    [...this.characters.values()].filter((character) => character.name === name);
+
+  private apply(plan: OwnershipPlan<StoredCharacter>) {
+    const moved = plan.moves.map(({ character, ownerId }) => {
+      const updated = { ...character, ownerId, claimedAt };
+      this.characters.set(character.characterId, updated);
+      return updated;
+    });
+    for (const character of plan.removals) {
+      this.characters.delete(character.characterId);
+    }
+    return { moved, removed: plan.removals, unknown: plan.unknown };
+  }
+
+  recordDivorce(userId: string, characterName: string) {
+    return this.apply(planDivorce(userId, characterName, this.findByName));
+  }
+
+  recordGift(recipient: GuildUser, characterNames: ReadonlyArray<string>) {
+    this.users.set(recipient.userId, recipient);
+    return this.apply(planGift(recipient.userId, characterNames, this.findByName));
+  }
+
+  recordTrade(sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>]) {
+    return this.apply(planTrade(sides, this.findByName));
+  }
 
   recordClaim(user: GuildUser, character: ClaimedCharacter) {
     this.users.set(user.userId, user);
@@ -368,5 +402,122 @@ describe("POST /guilds/:guildId/claims", () => {
     });
 
     expect(response.status).toBe(400);
+  });
+});
+
+const partner: GuildUser = {
+  userId: "323456789012345678",
+  username: "partner",
+  displayName: "Partner",
+  avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
+};
+const partnerCharacter: ClaimedCharacter = {
+  characterId: "7097271",
+  name: "Other Character",
+  series: "Other Series",
+};
+
+function postTo(path: string, body: unknown, id = guildId) {
+  return request(`/bot/guilds/${id}/${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function guildWithBothCollections() {
+  store.add(guildId);
+  vi.mocked(fetchCharacterImage).mockResolvedValue(imageUrl);
+  await postClaim({ user, character });
+  await postClaim({ user: partner, character: partnerCharacter });
+  await Promise.all(background);
+  return guildStub(guildId);
+}
+
+const owned = (stored: ClaimedCharacter, ownerId: string) => ({
+  ...stored,
+  ownerId,
+  claimedAt: "2026-12-05T12:00:00.000Z",
+  imageUrl,
+});
+
+describe("POST /guilds/:guildId/divorces", () => {
+  it("removes the character from the user's collection", async () => {
+    const memory = await guildWithBothCollections();
+
+    const response = await postTo("divorces", {
+      userId: user.userId,
+      characterName: character.name,
+    });
+
+    expect(response.status).toBe(200);
+    expect(OwnershipChanges.parse(await response.json())).toEqual({
+      moved: [],
+      removed: [owned(character, user.userId)],
+      unknown: [],
+    });
+    expect(memory.characters.has(character.characterId)).toBe(false);
+  });
+
+  it("reports a character the user does not own", async () => {
+    await guildWithBothCollections();
+
+    const response = await postTo("divorces", {
+      userId: user.userId,
+      characterName: partnerCharacter.name,
+    });
+
+    expect(OwnershipChanges.parse(await response.json()).unknown).toEqual([partnerCharacter.name]);
+  });
+});
+
+describe("POST /guilds/:guildId/gifts", () => {
+  it("moves the characters to the recipient and saves them", async () => {
+    const memory = await guildWithBothCollections();
+    const recipient = { ...partner, userId: "423456789012345678", username: "recipient" };
+
+    const response = await postTo("gifts", {
+      recipient,
+      characterNames: [character.name, "Unseen Character"],
+    });
+
+    expect(OwnershipChanges.parse(await response.json())).toEqual({
+      moved: [owned(character, recipient.userId)],
+      removed: [],
+      unknown: ["Unseen Character"],
+    });
+    expect(memory.users.get(recipient.userId)).toEqual(recipient);
+  });
+
+  it("rejects a gift of no characters", async () => {
+    await guildWithBothCollections();
+
+    const response = await postTo("gifts", { recipient: partner, characterNames: [] });
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("POST /guilds/:guildId/trades", () => {
+  it("swaps the characters of both sides", async () => {
+    const memory = await guildWithBothCollections();
+
+    const response = await postTo("trades", {
+      sides: [[character.name], [partnerCharacter.name]],
+    });
+
+    expect(OwnershipChanges.parse(await response.json())).toEqual({
+      moved: [owned(character, partner.userId), owned(partnerCharacter, user.userId)],
+      removed: [],
+      unknown: [],
+    });
+    expect(memory.characters.get(character.characterId)?.ownerId).toBe(partner.userId);
+  });
+
+  it("rejects a guild that is not registered", async () => {
+    const response = await postTo("trades", { sides: [[character.name], []] });
+
+    expect(response.status).toBe(404);
+    expect(guilds.size).toBe(0);
   });
 });

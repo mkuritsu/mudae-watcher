@@ -34,6 +34,16 @@ a user. Its schema changes are append-only entries of `MIGRATIONS`, applied once
 (tracked in `schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves
 the "Belongs to" username to a guild member (`src/members.ts`) and posts it to
 `POST /bot/guilds/:guildId/claims`, which saves the member and the character in one transaction.
+The bot also follows characters changing hands (`src/mudae/ownership.ts`): a divorce ("… and
+<username> are now divorced.") removes the character from that member, a gift ("… given to
+<@id>") moves the characters to the recipient and a trade ("The exchange is over: … vs …") swaps
+the two sides. Mudae names characters only by name, so the worker's `planDivorce`/`planGift`/
+`planTrade` (`src/ownership.ts`, pure and tested) match stored characters by name (case-insensitive)
+and leave a name that matches none, or several, alone, reporting it as `unknown`. A trade side's
+characters go to the owner of the other side's; when that owner is unknown (kakera, or characters
+never seen claimed), they only leave their owner. The bot replies to each one like a claim and logs
+any Mudae message that looks like one of them but does not parse. Only the divorce wording comes from
+a real sample so far; check the gift and trade parsers against real messages when you have them.
 A character without an image then gets one in the background (`waitUntil`, after the response):
 `src/character-image.ts` opens `https://mudae.net/character/<id>` through the `BROWSER` Browser Run
 binding (`@cloudflare/puppeteer`) and stores the page's

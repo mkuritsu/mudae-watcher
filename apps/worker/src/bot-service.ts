@@ -2,22 +2,30 @@ import type {
   AddRegistrationResponse,
   ApiError,
   ListRegistrationsResponse,
+  OwnedCharacter,
+  OwnershipChanges,
   RecordClaimResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 import {
   AddRegistrationRequest,
+  GuildParams,
   RecordClaimParams,
   RecordClaimRequest,
+  RecordDivorceRequest,
+  RecordGiftRequest,
+  RecordTradeRequest,
   RemoveRegistrationParams,
 } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { timingSafeEqual } from "hono/utils/buffer";
+import type { z } from "zod";
 import { prettifyError } from "zod";
 
 import { browserBinding, fetchCharacterImage } from "./character-image.ts";
+import type { Character, CharacterChanges } from "./guild.ts";
 import { guild, registrations } from "./stubs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
@@ -110,9 +118,84 @@ async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claim
   if (character.imageUrl === null) {
     c.executionCtx.waitUntil(storeCharacterImage(c.env, guildId, character.characterId));
   }
-  return c.json({
-    character: { ...character, claimedAt: new Date(character.claimedAt).toISOString() },
-  } satisfies RecordClaimResponse);
+  return c.json({ character: toOwnedCharacter(character) } satisfies RecordClaimResponse);
+}
+
+function toOwnedCharacter(character: Character): OwnedCharacter {
+  return { ...character, claimedAt: new Date(character.claimedAt).toISOString() };
+}
+
+function toOwnershipChanges(changes: CharacterChanges): OwnershipChanges {
+  return {
+    moved: changes.moved.map(toOwnedCharacter),
+    removed: changes.removed.map(toOwnedCharacter),
+    unknown: changes.unknown,
+  };
+}
+
+type GuildRequest<T> =
+  | { valid: true; guildId: string; body: T }
+  | { valid: false; response: Response };
+
+async function readGuildRequest<T>(
+  c: Context<{ Bindings: Env }>,
+  schema: { safeParse(data: unknown): z.ZodSafeParseResult<T> },
+): Promise<GuildRequest<T>> {
+  const params = GuildParams.safeParse(c.req.param());
+  if (!params.success) {
+    return {
+      valid: false,
+      response: c.json({ error: prettifyError(params.error) } satisfies ApiError, 400),
+    };
+  }
+  const json = await readJson(c);
+  if (!json.valid) {
+    return { valid: false, response: invalidJson(c) };
+  }
+  const request = schema.safeParse(json.body);
+  if (!request.success) {
+    return {
+      valid: false,
+      response: c.json({ error: prettifyError(request.error) } satisfies ApiError, 400),
+    };
+  }
+  const { guildId } = params.data;
+  if (!(await registrations(c.env).has(guildId))) {
+    return {
+      valid: false,
+      response: c.json({ error: `Guild ${guildId} is not registered` } satisfies ApiError, 404),
+    };
+  }
+  return { valid: true, guildId, body: request.data };
+}
+
+async function recordDivorce(c: Context<{ Bindings: Env }, "/guilds/:guildId/divorces">) {
+  const request = await readGuildRequest(c, RecordDivorceRequest);
+  if (!request.valid) {
+    return request.response;
+  }
+  const { userId, characterName } = request.body;
+  const changes = await guild(c.env, request.guildId).recordDivorce(userId, characterName);
+  return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
+}
+
+async function recordGift(c: Context<{ Bindings: Env }, "/guilds/:guildId/gifts">) {
+  const request = await readGuildRequest(c, RecordGiftRequest);
+  if (!request.valid) {
+    return request.response;
+  }
+  const { recipient, characterNames } = request.body;
+  const changes = await guild(c.env, request.guildId).recordGift(recipient, characterNames);
+  return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
+}
+
+async function recordTrade(c: Context<{ Bindings: Env }, "/guilds/:guildId/trades">) {
+  const request = await readGuildRequest(c, RecordTradeRequest);
+  if (!request.valid) {
+    return request.response;
+  }
+  const changes = await guild(c.env, request.guildId).recordTrade(request.body.sides);
+  return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
 export const botService = new Hono<{ Bindings: Env }>()
@@ -120,4 +203,7 @@ export const botService = new Hono<{ Bindings: Env }>()
   .get("/registrations", listRegistrations)
   .post("/registrations", addRegistration)
   .delete("/registrations/:guildId", removeRegistration)
-  .post("/guilds/:guildId/claims", recordClaim);
+  .post("/guilds/:guildId/claims", recordClaim)
+  .post("/guilds/:guildId/divorces", recordDivorce)
+  .post("/guilds/:guildId/gifts", recordGift)
+  .post("/guilds/:guildId/trades", recordTrade);

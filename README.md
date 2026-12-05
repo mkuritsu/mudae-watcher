@@ -121,6 +121,11 @@ application. The bot watches Mudae's roll messages and, when one is claimed, fin
 whose username Mudae shows in "Belongs to …", stores the claim in the worker and replies with the character (linked
 to its mudae.net page), its kakera value and who claimed it.
 
+It also follows characters that change hands, and replies to each: a `$divorce` removes the
+character from its owner's collection, a `$give` moves the characters to the recipient and a `$trade`
+swaps both sides. Mudae names characters only by name, so only characters the bot has already seen
+claimed are tracked; the reply notes the others.
+
 #### Docker
 
 `vp run @mudae-watcher/bot#build` bundles the bot with `vp pack` into `apps/bot/dist/index.mjs` (the
@@ -182,6 +187,9 @@ The bot service API lives under `/bot`; every route there requires
 | `POST /bot/registrations`            | Register `{ "guildId": "..." }` (idempotent)       |
 | `DELETE /bot/registrations/:guildId` | Unregister a guild (`{ "removed": false }` if not) |
 | `POST /bot/guilds/:guildId/claims`   | Store a claim: the claimer and the character       |
+| `POST /bot/guilds/:guildId/divorces` | Remove a divorced character from its owner         |
+| `POST /bot/guilds/:guildId/gifts`    | Move the given characters to the recipient         |
+| `POST /bot/guilds/:guildId/trades`   | Swap the characters of a trade's two sides         |
 
 Registrations live in the `Registrations` Durable Object's SQLite storage. Each guild also gets its
 own `Guild` Durable Object (named after the guild ID) that stores its Mudae data in SQLite: `users`
@@ -244,6 +252,7 @@ vp run dev        # runs every app's dev script in parallel
 
 - [ ] Shared package with Mudae domain types (character, series, kakera, owner)
 - [x] Bot: record claimed rolls in the worker
+- [x] Bot: follow divorces, gifts and trades
 - [ ] Bot: parse `$mm` / `$im` embeds into structured data
 - [x] Worker: authenticated API + guild registrations (Durable Object SQLite)
 - [x] Worker: per-guild storage for users and claimed characters (Durable Object SQLite)

@@ -1,3 +1,4 @@
+import type { RecordTradeRequest } from "@mudae-watcher/service-contract";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createApiService } from "../src/api-service.ts";
@@ -72,6 +73,44 @@ describe("createApiService", () => {
     expect(requests[0]?.method).toBe("POST");
     expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/claims`);
     expect(requests[0]?.body).toBe(JSON.stringify(claim));
+  });
+
+  describe("ownership changes", () => {
+    const changes = { moved: [], removed: [], unknown: ["Some Character"] };
+
+    it("records a divorce", async () => {
+      const divorce = { userId: "223456789012345678", characterName: "Some Character" };
+      const { api, requests } = fakeFetch(200, changes);
+
+      await expect(api.recordDivorce(guildId, divorce)).resolves.toEqual(changes);
+      expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/divorces`);
+      expect(requests[0]?.body).toBe(JSON.stringify(divorce));
+    });
+
+    it("records a gift", async () => {
+      const gift = {
+        recipient: {
+          userId: "223456789012345678",
+          username: "someone",
+          displayName: "Someone",
+          avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+        },
+        characterNames: ["Some Character"],
+      };
+      const { api, requests } = fakeFetch(200, changes);
+
+      await expect(api.recordGift(guildId, gift)).resolves.toEqual(changes);
+      expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/gifts`);
+    });
+
+    it("records a trade", async () => {
+      const trade: RecordTradeRequest = { sides: [["Some Character"], ["Other Character"]] };
+      const { api, requests } = fakeFetch(200, changes);
+
+      await expect(api.recordTrade(guildId, trade)).resolves.toEqual(changes);
+      expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/trades`);
+      expect(requests[0]?.body).toBe(JSON.stringify(trade));
+    });
   });
 
   it("surfaces the worker's error message", async () => {
