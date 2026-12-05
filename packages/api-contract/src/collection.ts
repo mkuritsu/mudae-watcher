@@ -5,6 +5,7 @@ export const CollectionCharacter = z.object({
   name: z.string(),
   series: z.string(),
   claimedAt: z.iso.datetime(),
+  imageUrl: z.url().nullable(),
 });
 export type CollectionCharacter = z.infer<typeof CollectionCharacter>;
 

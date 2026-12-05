@@ -29,6 +29,12 @@ a user. Its schema changes are append-only entries of `MIGRATIONS`, applied once
 (tracked in `schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves
 the "Belongs to" username to a guild member (`src/members.ts`) and posts it to
 `POST /bot/guilds/:guildId/claims`, which saves the member and the character in one transaction.
+A character without an image then gets one in the background (`waitUntil`, after the response):
+`src/character-image.ts` opens `https://mudae.net/character/<id>` through the `BROWSER` Browser Run
+binding (`@cloudflare/puppeteer`) and stores the page's
+`og:image` cover, which must be one of that character's uploads. A failure is logged and the next
+claim retries. Locally, `browserBinding` hands puppeteer only the binding's `fetch`, since Wrangler's
+local browser has no RPC methods.
 With `DEVELOPMENT_MODE=true` in its env file, the bot's `/debug-claim <character>` slash command
 (`src/debug-claim.ts`, always registered; outside development mode it answers that it is not
 available) records the same claim for the calling member without a Mudae claim: it finds the
@@ -161,8 +167,10 @@ rather than code that fights them:
 - A watched server's page shows the logged-in user's collection (`GET /api/guilds/:guildId/collection`)
   as cards that lean away from the mouse: the part under the pointer sinks back (`src/collection/`:
   `tilt.ts` is the tested maths, `use-card-tilt.ts` measures the unmoving `.collection-slot` and
-  passes the tilt to the card as custom properties). The card art is a placeholder until character images
-  are stored: one of the landing page's covers (`src/covers.ts`), the character's own when there
+  passes the tilt to the card as custom properties). The card art is the character's stored
+  `imageUrl` (a mudae.net upload, loaded with `referrerPolicy="no-referrer"` since mudae.net refuses
+  other sites' referrers; `img-src` in `public/_headers` allows it). Until one is stored, it is a
+  placeholder: one of the landing page's covers (`src/covers.ts`), the character's own when there
   is one, picked by `placeholderCover` in `src/collection/placeholder-cover.ts`. Mudae covers have
   a 1px white frame baked in: the card crops it off and draws its own outline, which follows the
   rounded corners, and on hover a rim light on the edge the tilt raises (`rimLightFor` in `tilt.ts`).

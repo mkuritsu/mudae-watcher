@@ -17,6 +17,7 @@ import { createMiddleware } from "hono/factory";
 import { timingSafeEqual } from "hono/utils/buffer";
 import { prettifyError } from "zod";
 
+import { browserBinding, fetchCharacterImage } from "./character-image.ts";
 import { guild, registrations } from "./stubs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
@@ -72,6 +73,18 @@ async function removeRegistration(c: Context<{ Bindings: Env }, "/registrations/
   return c.json({ removed } satisfies RemoveRegistrationResponse);
 }
 
+async function storeCharacterImage(env: Env, guildId: string, characterId: string) {
+  try {
+    const imageUrl = await fetchCharacterImage(
+      browserBinding(env.ENVIRONMENT, env.BROWSER),
+      characterId,
+    );
+    await guild(env, guildId).setCharacterImage(characterId, imageUrl);
+  } catch (error: unknown) {
+    console.error(`Could not store the image of character ${characterId}:`, error);
+  }
+}
+
 async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claims">) {
   const params = RecordClaimParams.safeParse(c.req.param());
   if (!params.success) {
@@ -93,6 +106,10 @@ async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claim
     request.data.user,
     request.data.character,
   );
+  // Loading the page takes seconds, so the claim is answered first and a later claim retries a failure.
+  if (character.imageUrl === null) {
+    c.executionCtx.waitUntil(storeCharacterImage(c.env, guildId, character.characterId));
+  }
   return c.json({
     character: { ...character, claimedAt: new Date(character.claimedAt).toISOString() },
   } satisfies RecordClaimResponse);

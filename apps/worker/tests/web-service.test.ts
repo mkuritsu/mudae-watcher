@@ -692,8 +692,22 @@ describe("GET /api/guilds/:guildId/collection", () => {
   it("lists the logged-in user's characters in the guild", async () => {
     await storeSession();
     characters = [
-      { characterId: "7097270", name: "Mine", series: "Series", ownerId: userId, claimedAt },
-      { characterId: "1", name: "Theirs", series: "Series", ownerId: "1", claimedAt },
+      {
+        characterId: "7097270",
+        name: "Mine",
+        series: "Series",
+        ownerId: userId,
+        claimedAt,
+        imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
+      },
+      {
+        characterId: "1",
+        name: "Theirs",
+        series: "Series",
+        ownerId: "1",
+        claimedAt,
+        imageUrl: null,
+      },
     ];
 
     const response = await request(`/api/guilds/${registered}/collection`, withSession());
@@ -701,7 +715,13 @@ describe("GET /api/guilds/:guildId/collection", () => {
     expect(response.status).toBe(200);
     expect(GetCollectionResponse.parse(await response.json())).toEqual({
       characters: [
-        { id: "7097270", name: "Mine", series: "Series", claimedAt: "2026-12-05T12:00:00.000Z" },
+        {
+          id: "7097270",
+          name: "Mine",
+          series: "Series",
+          claimedAt: "2026-12-05T12:00:00.000Z",
+          imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
+        },
       ],
     });
     expect(guildNames).toEqual([registered]);

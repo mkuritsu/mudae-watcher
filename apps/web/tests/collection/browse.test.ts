@@ -13,7 +13,13 @@ import {
 } from "../../src/collection/browse.ts";
 
 function character(id: string, name: string, series: string, day: number): CollectionCharacter {
-  return { id, name, series, claimedAt: `2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z` };
+  return {
+    id,
+    name,
+    series,
+    claimedAt: `2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z`,
+    imageUrl: null,
+  };
 }
 
 const frieren = character("1", "Frieren", "Sousou no Frieren", 3);

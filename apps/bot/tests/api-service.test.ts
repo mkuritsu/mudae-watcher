@@ -64,6 +64,7 @@ describe("createApiService", () => {
       ...claim.character,
       ownerId: claim.user.userId,
       claimedAt: "2026-12-05T12:00:00.000Z",
+      imageUrl: null,
     };
     const { api, requests } = fakeFetch(200, { character });
 

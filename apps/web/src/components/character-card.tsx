@@ -24,7 +24,7 @@ const WAVE_STEP_MS = 60;
 export function CharacterCard({ character, wave, entranceRef }: CharacterCardProps) {
   const tilt = useCardTilt();
   const cardRef = useRef<HTMLDivElement>(null);
-  const cover = placeholderCover(character);
+  const cover = character.imageUrl ?? placeholderCover(character);
 
   useLayoutEffect(() => {
     const card = cardRef.current;
@@ -49,6 +49,8 @@ export function CharacterCard({ character, wave, entranceRef }: CharacterCardPro
             alt=""
             loading="lazy"
             decoding="async"
+            // mudae.net refuses images requested with another site's referrer.
+            referrerPolicy="no-referrer"
             draggable={false}
           />
         ) : null}

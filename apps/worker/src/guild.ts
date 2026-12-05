@@ -11,6 +11,7 @@ export type CharacterInput = ClaimedCharacter & {
 
 export type Character = CharacterInput & {
   claimedAt: number;
+  imageUrl: string | null;
 };
 
 type UserRow = {
@@ -30,11 +31,12 @@ type CharacterRow = {
   series: string;
   owner_id: string;
   claimed_at: number;
+  image_url: string | null;
 };
 
 const USER_COLUMNS = "user_id, username, display_name, avatar_url";
 
-const CHARACTER_COLUMNS = "character_id, name, series, owner_id, claimed_at";
+const CHARACTER_COLUMNS = "character_id, name, series, owner_id, claimed_at, image_url";
 
 // Append only: each entry runs once per guild, in order, and its index is the schema version.
 const MIGRATIONS: ReadonlyArray<string> = [
@@ -54,6 +56,7 @@ const MIGRATIONS: ReadonlyArray<string> = [
   ) STRICT;
   CREATE INDEX characters_owner_id ON characters (owner_id);
   `,
+  "ALTER TABLE characters ADD COLUMN image_url TEXT",
 ];
 
 function toUser(row: UserRow): GuildUser {
@@ -76,6 +79,7 @@ function toCharacter(row: CharacterRow): Character {
     series: row.series,
     ownerId: row.owner_id,
     claimedAt: row.claimed_at,
+    imageUrl: row.image_url,
   };
 }
 
@@ -161,11 +165,13 @@ export class Guild extends DurableObject<Env> {
   }
 
   // The owner must have been saved with `saveUser` first. A change of owner resets `claimedAt`.
+  // A known character keeps its image.
   saveCharacter(character: CharacterInput): Character {
     return toCharacter(
       this.ctx.storage.sql
         .exec<CharacterRow>(
-          `INSERT INTO characters (${CHARACTER_COLUMNS}) VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO characters (character_id, name, series, owner_id, claimed_at)
+           VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (character_id) DO UPDATE SET
              name = excluded.name,
              series = excluded.series,
@@ -187,6 +193,17 @@ export class Guild extends DurableObject<Env> {
       this.saveUser(user);
       return this.saveCharacter({ ...character, ownerId: user.userId });
     });
+  }
+
+  setCharacterImage(characterId: string, imageUrl: string): boolean {
+    const updated = this.ctx.storage.sql
+      .exec(
+        "UPDATE characters SET image_url = ? WHERE character_id = ? RETURNING character_id",
+        imageUrl,
+        characterId,
+      )
+      .toArray();
+    return updated.length > 0;
   }
 
   getCharacter(characterId: string): Character | undefined {

@@ -14,6 +14,7 @@
     "cf-typegen:check": "wrangler types --check"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "catalog:",
     "@mudae-watcher/api-contract": "workspace:*",
     "@mudae-watcher/service-contract": "workspace:*",
     "hono": "catalog:",

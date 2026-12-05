@@ -38,12 +38,14 @@ const characters: Array<CollectionCharacter> = [
     name: "Some Character",
     series: "Some Series",
     claimedAt: "2026-12-05T12:00:00.000Z",
+    imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
   },
   {
     id: "1234567",
     name: "Another Character",
     series: "Another Series",
     claimedAt: "2026-12-04T12:00:00.000Z",
+    imageUrl: null,
   },
 ];
 
@@ -300,6 +302,16 @@ describe("server page", () => {
     expect(screen.getByRole("link", { name: /All servers/ }).getAttribute("href")).toBe(
       "/dashboard",
     );
+  });
+
+  it("shows a character's stored image, without sending a referrer", async () => {
+    renderApp(`/servers/${harem.id}`);
+
+    const collection = await screen.findByRole("region", { name: "Your collection" });
+    const [stored, placeholder] = Array.from(collection.querySelectorAll("img"));
+    expect(stored?.getAttribute("src")).toBe(characters[0]?.imageUrl);
+    expect(stored?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(placeholder?.getAttribute("src")).not.toContain("mudae.net");
   });
 
   it("searches characters and series in one box, keeping the search in the URL", async () => {

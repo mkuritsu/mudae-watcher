@@ -102,6 +102,7 @@ function toCollectionCharacter(character: Character): CollectionCharacter {
     name: character.name,
     series: character.series,
     claimedAt: new Date(character.claimedAt).toISOString(),
+    imageUrl: character.imageUrl,
   };
 }
 

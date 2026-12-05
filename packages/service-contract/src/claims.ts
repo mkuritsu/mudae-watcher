@@ -34,6 +34,7 @@ export const OwnedCharacter = z.compile(
     series: z.string(),
     ownerId: z.string(),
     claimedAt: z.iso.datetime(),
+    imageUrl: z.url().nullable(),
   }),
 );
 export type OwnedCharacter = z.infer<typeof OwnedCharacter>;

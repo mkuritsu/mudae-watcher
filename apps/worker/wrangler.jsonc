@@ -22,6 +22,8 @@
       { "name": "GUILDS", "class_name": "Guild" },
     ],
   },
+  // Browser Run: character pages are read in a browser.
+  "browser": { "binding": "BROWSER" },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Registrations"] },
     { "tag": "v2", "new_sqlite_classes": ["Sessions"] },
@@ -40,6 +42,7 @@
           { "name": "GUILDS", "class_name": "Guild" },
         ],
       },
+      "browser": { "binding": "BROWSER" },
       "vars": {
         "ENVIRONMENT": "production",
       },
@@ -56,6 +59,7 @@
           { "name": "GUILDS", "class_name": "Guild" },
         ],
       },
+      "browser": { "binding": "BROWSER" },
       "vars": {
         "ENVIRONMENT": "dev",
       },

@@ -7,9 +7,15 @@ import {
 } from "@mudae-watcher/service-contract";
 import type { ClaimedCharacter, GuildUser, Registration } from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { botService } from "../src/bot-service.ts";
+import { fetchCharacterImage } from "../src/character-image.ts";
+
+vi.mock(import("../src/character-image.ts"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchCharacterImage: vi.fn(),
+}));
 
 const token = "test-token-0123456789";
 const guildId = "123456789012345678";
@@ -46,21 +52,34 @@ class MemoryGuild {
   readonly users = new Map<string, GuildUser>();
   readonly characters = new Map<
     string,
-    ClaimedCharacter & { ownerId: string; claimedAt: number }
+    ClaimedCharacter & { ownerId: string; claimedAt: number; imageUrl: string | null }
   >();
 
   recordClaim(user: GuildUser, character: ClaimedCharacter) {
     this.users.set(user.userId, user);
-    const owned = { ...character, ownerId: user.userId, claimedAt };
+    const imageUrl = this.characters.get(character.characterId)?.imageUrl ?? null;
+    const owned = { ...character, ownerId: user.userId, claimedAt, imageUrl };
     this.characters.set(character.characterId, owned);
     return owned;
+  }
+
+  setCharacterImage(characterId: string, imageUrl: string) {
+    const character = this.characters.get(characterId);
+    if (!character) {
+      return false;
+    }
+    this.characters.set(characterId, { ...character, imageUrl });
+    return true;
   }
 }
 
 const app = new Hono<{ Bindings: Env }>().route("/bot", botService);
 
+const browser = { fetch };
+
 let store: MemoryRegistrations;
 let guilds: Map<string, MemoryGuild>;
+let background: Array<Promise<unknown>>;
 
 function guildStub(id: string) {
   const existing = guilds.get(id);
@@ -75,6 +94,8 @@ function guildStub(id: string) {
 beforeEach(() => {
   store = new MemoryRegistrations();
   guilds = new Map();
+  background = [];
+  vi.mocked(fetchCharacterImage).mockReset();
 });
 
 function request(
@@ -93,6 +114,12 @@ function request(
       API_TOKEN: token,
       REGISTRATIONS: { getByName: () => store },
       GUILDS: { getByName: guildStub },
+      BROWSER: browser,
+    },
+    {
+      waitUntil: (promise) => background.push(promise),
+      passThroughOnException: () => {},
+      props: {},
     },
   );
 }
@@ -244,6 +271,8 @@ const character: ClaimedCharacter = {
   series: "Some Series",
 };
 
+const imageUrl = "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png";
+
 function postClaim(body: unknown, id = guildId) {
   return request(`/bot/guilds/${id}/claims`, {
     method: "POST",
@@ -260,9 +289,51 @@ describe("POST /guilds/:guildId/claims", () => {
 
     expect(response.status).toBe(200);
     expect(RecordClaimResponse.parse(await response.json())).toEqual({
-      character: { ...character, ownerId: user.userId, claimedAt: "2026-12-05T12:00:00.000Z" },
+      character: {
+        ...character,
+        ownerId: user.userId,
+        claimedAt: "2026-12-05T12:00:00.000Z",
+        imageUrl: null,
+      },
     });
     expect(guilds.get(guildId)?.users.get(user.userId)).toEqual(user);
+  });
+
+  it("stores the character's image from mudae.net after answering", async () => {
+    store.add(guildId);
+    vi.mocked(fetchCharacterImage).mockResolvedValue(imageUrl);
+
+    await postClaim({ user, character });
+    await Promise.all(background);
+
+    expect(fetchCharacterImage).toHaveBeenCalledWith(browser, character.characterId);
+    expect(guilds.get(guildId)?.characters.get(character.characterId)?.imageUrl).toBe(imageUrl);
+  });
+
+  it("does not fetch an image the character already has", async () => {
+    store.add(guildId);
+    vi.mocked(fetchCharacterImage).mockResolvedValue(imageUrl);
+    await postClaim({ user, character });
+    await Promise.all(background);
+
+    const response = await postClaim({ user, character });
+
+    expect(RecordClaimResponse.parse(await response.json()).character.imageUrl).toBe(imageUrl);
+    expect(fetchCharacterImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("still records the claim when the image cannot be fetched", async () => {
+    store.add(guildId);
+    vi.mocked(fetchCharacterImage).mockRejectedValue(new Error("blocked"));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await postClaim({ user, character });
+    await Promise.all(background);
+
+    expect(response.status).toBe(200);
+    expect(guilds.get(guildId)?.characters.get(character.characterId)?.imageUrl).toBe(null);
+    expect(consoleError).toHaveBeenCalledOnce();
+    consoleError.mockRestore();
   });
 
   it("rejects a guild that is not registered", async () => {

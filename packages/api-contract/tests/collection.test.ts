@@ -7,12 +7,21 @@ const character = {
   name: "Some Character",
   series: "Some Series",
   claimedAt: "2026-12-05T12:00:00.000Z",
+  imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
 };
 
 describe("GetCollectionResponse", () => {
   it("accepts a collection", () => {
     expect(GetCollectionResponse.parse({ characters: [character] })).toStrictEqual({
       characters: [character],
+    });
+  });
+
+  it("accepts a character without an image", () => {
+    const imageless = { ...character, imageUrl: null };
+
+    expect(GetCollectionResponse.parse({ characters: [imageless] })).toStrictEqual({
+      characters: [imageless],
     });
   });
 

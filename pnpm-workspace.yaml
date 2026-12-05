@@ -5,6 +5,7 @@ packages:
 catalogMode: prefer
 
 catalog:
+  "@cloudflare/puppeteer": ^2.0.1
   "@cloudflare/vite-plugin": ^1.72.0
   "@fontsource/dela-gothic-one": ^5.3.0
   "@fontsource/m-plus-rounded-1c": ^5.3.0
