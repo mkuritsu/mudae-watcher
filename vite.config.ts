@@ -10,7 +10,12 @@ import { defineConfig } from "vite-plus";
  */
 
 /** Generated or vendored files that must never be linted or formatted. */
-const generated = ["**/dist/**", "**/.wrangler/**", "**/worker-configuration.d.ts"];
+const generated = [
+  "**/dist/**",
+  "**/.wrangler/**",
+  "**/worker-configuration.d.ts",
+  "**/routeTree.gen.ts",
+];
 
 export default defineConfig({
   fmt: {
@@ -64,6 +69,31 @@ export default defineConfig({
         files: ["apps/bot/**"],
         rules: {
           "no-console": ["error", { allow: ["info", "warn", "error", "debug"] }],
+        },
+      },
+      {
+        // TanStack Router redirects and not-founds are thrown by design: `throw redirect(...)`.
+        files: ["apps/web/**"],
+        rules: {
+          "typescript/only-throw-error": [
+            "error",
+            {
+              allow: [
+                {
+                  from: "package",
+                  package: "@tanstack/router-core",
+                  name: ["Redirect", "NotFoundError"],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        // Search schemas use zod's `.catch()` fallbacks, which this rule mistakes for promise chains.
+        files: ["apps/web/src/routes/**"],
+        rules: {
+          "unicorn/prefer-top-level-await": "off",
         },
       },
     ],

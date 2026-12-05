@@ -1,11 +1,20 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { CursorTip } from "../components/cursor-tip.tsx";
-import { EmptyState } from "../components/empty-state.tsx";
-import { ServerCard } from "../components/server-card.tsx";
-import { entranceWave, sortGuilds } from "../guilds.ts";
-import { guildsQuery } from "../queries.ts";
+import { CursorTip } from "../../components/cursor-tip.tsx";
+import { EmptyState } from "../../components/empty-state.tsx";
+import { ServerCard } from "../../components/server-card.tsx";
+import { entranceWave, sortGuilds } from "../../guilds.ts";
+import { guildsQuery } from "../../queries.ts";
+import { loadGuilds } from "../../session.ts";
+
+export const Route = createFileRoute("/_authenticated/dashboard")({
+  loader: async ({ context }) => {
+    await loadGuilds(context.queryClient);
+  },
+  component: DashboardPage,
+});
 
 let entrancePlayed = false;
 
@@ -18,7 +27,7 @@ function useFirstVisit() {
   return firstVisit;
 }
 
-export function DashboardPage() {
+function DashboardPage() {
   const { data: guilds } = useSuspenseQuery(guildsQuery);
   const firstVisit = useFirstVisit();
   const gridRef = useRef<HTMLUListElement>(null);

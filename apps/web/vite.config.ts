@@ -1,3 +1,4 @@
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 
@@ -6,7 +7,7 @@ import { defineConfig } from "vite-plus";
 const apiProxy = { "/api": { target: "http://localhost:8787" } };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react()],
   server: {
     // Discord only redirects to registered URLs, so the dev origin must not change.
     port: 5173,

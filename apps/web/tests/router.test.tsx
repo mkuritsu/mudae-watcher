@@ -1,11 +1,10 @@
 import type { Guild, User } from "@mudae-watcher/api-contract";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { createMemoryRouter } from "react-router";
-import { RouterProvider } from "react-router/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createRoutes } from "../src/router.tsx";
+import { createAppRouter } from "../src/router.tsx";
 
 const user: User = {
   id: "80351110224678912",
@@ -72,12 +71,8 @@ function loggedOut() {
 
 function renderApp(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createMemoryRouter(createRoutes(queryClient), { initialEntries: [path] });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: [path] }));
+  render(<RouterProvider router={router} />);
   return router;
 }
 

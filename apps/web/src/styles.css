@@ -1146,9 +1146,8 @@ code {
   animation: menu-in 180ms var(--ease);
 }
 
-.account__menu > form {
-  margin-top: 4px;
-  padding-top: 4px;
+.account__separator {
+  margin: 4px 0;
   border-top: 1px solid var(--border);
 }
 
@@ -1263,8 +1262,11 @@ code {
   animation-timing-function: var(--ease);
 }
 
+/* A server's icon or name without a partner on the other page crossfades with the page. */
 ::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-new(root),
+::view-transition-old(*):only-child,
+::view-transition-new(*):only-child {
   animation-duration: 260ms;
 }
 

@@ -134,9 +134,18 @@ rather than code that fights them:
 
 - Design direction (colour, type, layout, motion, interaction) is in `apps/web/AGENTS.md`, distilled
   from the landing page: read it before building or changing any UI.
-- Routing is React Router in data mode (`src/router.tsx`). Route loaders prefetch with
-  `queryClient.query({ ...someQuery, staleTime: "static" })` and handle redirects by returning
-  `redirect()`; components read the same data with `useSuspenseQuery`. Never fetch in `useEffect`.
+- Routing is TanStack Router with file-based routes in `src/routes/` (`__root.tsx`, `index.tsx`, the
+  `_authenticated` pathless layout that guards logged-in pages). The Vite plugin generates
+  `src/routeTree.gen.ts`: commit it, never edit it. `src/router.tsx` creates the router with the
+  `QueryClient` in its context. Auth checks run in `beforeLoad`; loaders prefetch with
+  `queryClient.query({ ...someQuery, staleTime: "static" })` (helpers in `src/session.ts`) and
+  `throw redirect(...)` or `throw notFound()`; components read the same data with `useSuspenseQuery`.
+  Link with typed paths (`to="/servers/$guildId" params={...}`), never interpolated strings; search
+  params are validated with a zod `validateSearch`; mutations (log out) use `useMutation`, then
+  navigate. Never fetch in `useEffect`.
+- Opening a server morphs its card into the page: links pass `viewTransition` (the browser's View
+  Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
+  `<ViewTransition>` does not fire, since TanStack Router commits navigations synchronously.
 - All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.
 - Styles live in `src/styles.css` (design tokens on `:root`, BEM-like class names). No inline `style`
   attributes or `style` props: the CSP in `public/_headers` only allows stylesheets. Values measured at
@@ -181,7 +190,7 @@ rather than code that fights them:
 - `@cloudflare/vitest-pool-workers` does not support Vitest 5 yet, so worker tests are plain unit tests
   that call the handler directly. Outbound Discord calls are faked with `vi.stubGlobal("fetch", ...)`.
 - Website tests run in happy-dom with `@testing-library/react` (call `cleanup()` in `afterEach`); route
-  tests render `createRoutes()` in a memory router against a stubbed `fetch`.
+  tests render `createAppRouter()` with a memory history against a stubbed `fetch`.
 
 ## Secrets and config
 

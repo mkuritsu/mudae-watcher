@@ -5,13 +5,13 @@ import "@fontsource/m-plus-rounded-1c/latin-500.css";
 import "@fontsource/m-plus-rounded-1c/latin-700.css";
 import "@fontsource/m-plus-rounded-1c/latin-800.css";
 import "./styles.css";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
+import { createBrowserHistory, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { RouterProvider } from "react-router/dom";
 
 import { HttpError } from "./api.ts";
-import { createRouter } from "./router.tsx";
+import { createAppRouter } from "./router.tsx";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,7 +21,7 @@ const queryClient = new QueryClient({
     },
   },
 });
-const router = createRouter(queryClient);
+const router = createAppRouter(queryClient, createBrowserHistory());
 
 const container = document.getElementById("root");
 if (!container) {
@@ -30,8 +30,6 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

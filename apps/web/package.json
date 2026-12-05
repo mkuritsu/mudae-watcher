@@ -15,13 +15,14 @@
     "@fontsource/m-plus-rounded-1c": "catalog:",
     "@mudae-watcher/api-contract": "workspace:*",
     "@tanstack/react-query": "catalog:",
+    "@tanstack/react-router": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-router": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@material/material-color-utilities": "catalog:",
+    "@tanstack/router-plugin": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",

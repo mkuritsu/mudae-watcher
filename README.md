@@ -87,7 +87,7 @@ mudae-watcher/
 - **pnpm 12** workspaces with a dependency catalog.
 - **Node.js 26** for the bot, running `.ts` directly via Node's built-in type stripping.
 - **discord.js 14** and **Wrangler 4**.
-- **React 19**, **React Router 8** (data mode) and **TanStack Query 5** for the website.
+- **React 19**, **TanStack Router** (file-based routing) and **TanStack Query 5** for the website.
 
 ## Getting started
 

@@ -1,6 +1,7 @@
 import { LoginError } from "@mudae-watcher/api-contract";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import type { Ref } from "react";
-import { useSearchParams } from "react-router";
+import { z } from "zod";
 
 import { LOGIN_URL } from "../api.ts";
 import logoUrl from "../assets/logo-large.jpg";
@@ -11,15 +12,25 @@ import { RollField } from "../landing/roll-field.tsx";
 import { Spotlight } from "../landing/spotlight.tsx";
 import { useLandingIntro } from "../landing/use-landing-intro.ts";
 import { useRollHover } from "../landing/use-roll-hover.ts";
+import { loadUser } from "../session.ts";
+
+export const Route = createFileRoute("/")({
+  validateSearch: z.object({ loginError: LoginError.optional().catch(undefined) }),
+  beforeLoad: async ({ context }) => {
+    if (await loadUser(context.queryClient)) {
+      throw redirect({ to: "/dashboard" });
+    }
+  },
+  component: LandingPage,
+});
 
 const loginErrorMessages: Record<LoginError, string> = {
   cancelled: "Login was cancelled. You can try again whenever you’re ready.",
   failed: "We couldn’t log you in with Discord. Please try again.",
 };
 
-export function LandingPage() {
-  const [searchParams] = useSearchParams();
-  const loginError = LoginError.safeParse(searchParams.get("loginError")).data;
+function LandingPage() {
+  const { loginError } = Route.useSearch();
   const intro = useLandingIntro(loginError === undefined);
   const { refs } = intro;
   useRollHover(refs.root);

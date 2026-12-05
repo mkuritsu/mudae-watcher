@@ -1,8 +1,8 @@
 import type { Guild } from "@mudae-watcher/api-contract";
-import { Link } from "react-router";
+import { Link } from "@tanstack/react-router";
 
 import { GuildIcon } from "./guild-icon.tsx";
-import { ServerMorph } from "./server-morph.tsx";
+import { useServerMorph } from "./server-morph.ts";
 
 type ServerCardProps = {
   guild: Guild;
@@ -11,19 +11,19 @@ type ServerCardProps = {
 };
 
 export function ServerCard({ guild, wave, unwatchedHintId }: ServerCardProps) {
+  const iconMorph = useServerMorph(guild.id, "icon");
+  const nameMorph = useServerMorph(guild.id, "name");
   const content = (
     <>
       <span className="server-card__light" aria-hidden="true">
         <GuildIcon key={guild.iconUrl} guild={guild} size="lg" className="server-card__glow" />
       </span>
-      <ServerMorph guildId={guild.id} part="icon">
-        <span className="server-card__portrait">
-          <GuildIcon key={guild.iconUrl} guild={guild} size="lg" className="server-card__art" />
-        </span>
-      </ServerMorph>
-      <ServerMorph guildId={guild.id} part="name">
-        <span className="server-card__name">{guild.name}</span>
-      </ServerMorph>
+      <span className="server-card__portrait" ref={iconMorph}>
+        <GuildIcon key={guild.iconUrl} guild={guild} size="lg" className="server-card__art" />
+      </span>
+      <span className="server-card__name" ref={nameMorph}>
+        {guild.name}
+      </span>
     </>
   );
 
@@ -39,7 +39,12 @@ export function ServerCard({ guild, wave, unwatchedHintId }: ServerCardProps) {
     );
   }
   return (
-    <Link className={`server-card wave-${wave}`} to={`/servers/${guild.id}`}>
+    <Link
+      className={`server-card wave-${wave}`}
+      to="/servers/$guildId"
+      params={{ guildId: guild.id }}
+      viewTransition
+    >
       {content}
     </Link>
   );

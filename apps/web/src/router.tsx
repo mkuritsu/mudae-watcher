@@ -1,83 +1,35 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { RouteObject } from "react-router";
-import { createBrowserRouter, redirect } from "react-router";
+import { QueryClientProvider } from "@tanstack/react-query";
+import type { RouterHistory } from "@tanstack/react-router";
+import { createRouter } from "@tanstack/react-router";
 
-import { isUnauthorized, logout } from "./api.ts";
-import { guildsQuery, meQuery } from "./queries.ts";
-import { AppLayout } from "./routes/app-layout.tsx";
-import { DashboardPage } from "./routes/dashboard.tsx";
-import { LandingPage } from "./routes/landing.tsx";
-import { NotFoundPage } from "./routes/not-found.tsx";
-import { Root, RootFallback } from "./routes/root.tsx";
-import { RouteError } from "./routes/route-error.tsx";
-import { ServerPage } from "./routes/server.tsx";
+import { PageLoading } from "./components/page-loading.tsx";
+import { RouteError } from "./components/route-error.tsx";
+import { routeTree } from "./routeTree.gen.ts";
 
-export function createRoutes(queryClient: QueryClient): Array<RouteObject> {
-  function signOut() {
-    queryClient.removeQueries();
-    queryClient.setQueryData(meQuery.queryKey, null);
-    return redirect("/");
-  }
+export type RouterContext = {
+  queryClient: QueryClient;
+};
 
-  async function redirectIfLoggedIn() {
-    const user = await queryClient.query({ ...meQuery, staleTime: "static" });
-    return user ? redirect("/dashboard") : null;
-  }
-
-  async function requireLogin() {
-    const user = await queryClient.query({ ...meQuery, staleTime: "static" });
-    return user ? null : redirect("/");
-  }
-
-  async function loadGuilds() {
-    try {
-      await queryClient.query({ ...guildsQuery, staleTime: "static" });
-      return null;
-    } catch (error) {
-      if (isUnauthorized(error)) {
-        return signOut();
-      }
-      throw error;
-    }
-  }
-
-  async function logoutAction() {
-    await logout();
-    return signOut();
-  }
-
-  return [
-    {
-      Component: Root,
-      HydrateFallback: RootFallback,
-      ErrorBoundary: RouteError,
-      children: [
-        { index: true, loader: redirectIfLoggedIn, Component: LandingPage },
-        { path: "logout", loader: () => redirect("/"), action: logoutAction },
-        {
-          loader: requireLogin,
-          Component: AppLayout,
-          children: [
-            {
-              path: "dashboard",
-              loader: loadGuilds,
-              Component: DashboardPage,
-              ErrorBoundary: RouteError,
-            },
-            {
-              path: "servers/:guildId",
-              loader: loadGuilds,
-              Component: ServerPage,
-              ErrorBoundary: RouteError,
-            },
-          ],
-        },
-        { path: "*", Component: NotFoundPage },
-      ],
-    },
-  ];
+export function createAppRouter(queryClient: QueryClient, history: RouterHistory) {
+  return createRouter({
+    routeTree,
+    history,
+    context: { queryClient },
+    defaultPreload: "intent",
+    // Loaders read through TanStack Query, which decides what is fresh.
+    defaultPreloadStaleTime: 0,
+    defaultPendingComponent: PageLoading,
+    defaultErrorComponent: RouteError,
+    scrollRestoration: true,
+    Wrap: ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    ),
+  });
 }
 
-export function createRouter(queryClient: QueryClient) {
-  return createBrowserRouter(createRoutes(queryClient));
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>;
+  }
 }

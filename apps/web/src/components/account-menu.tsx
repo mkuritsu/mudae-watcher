@@ -1,7 +1,11 @@
 import type { User } from "@mudae-watcher/api-contract";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type { KeyboardEvent } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { useFetcher } from "react-router";
+
+import { logout } from "../api.ts";
+import { clearSession } from "../session.ts";
 
 type AccountMenuProps = {
   user: User;
@@ -9,7 +13,15 @@ type AccountMenuProps = {
 
 export function AccountMenu({ user }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
-  const logout = useFetcher();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { mutate: logOut, isPending: loggingOut } = useMutation({
+    mutationFn: logout,
+    onSuccess: async () => {
+      clearSession(queryClient);
+      await navigate({ to: "/" });
+    },
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -98,19 +110,21 @@ export function AccountMenu({ user }: AccountMenuProps) {
             </svg>
             Settings
           </button>
-          <logout.Form method="post" action="/logout">
-            <button
-              className="account__item account__item--danger"
-              type="submit"
-              role="menuitem"
-              disabled={logout.state !== "idle"}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
-              </svg>
-              Log out
-            </button>
-          </logout.Form>
+          <div className="account__separator" role="separator" />
+          <button
+            className="account__item account__item--danger"
+            type="button"
+            role="menuitem"
+            disabled={loggingOut}
+            onClick={() => {
+              logOut();
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+            </svg>
+            Log out
+          </button>
         </div>
       ) : null}
     </div>
