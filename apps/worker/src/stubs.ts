@@ -6,3 +6,7 @@ export function registrations(env: Env) {
 export function sessions(env: Env) {
   return env.SESSIONS.getByName("global");
 }
+
+export function guild(env: Env, guildId: string) {
+  return env.GUILDS.getByName(guildId);
+}

@@ -154,7 +154,9 @@ The bot service API lives under `/bot`; every route there requires
 | `POST /bot/registrations`            | Register `{ "guildId": "..." }` (idempotent)       |
 | `DELETE /bot/registrations/:guildId` | Unregister a guild (`{ "removed": false }` if not) |
 
-Registrations live in the `Registrations` Durable Object's SQLite storage.
+Registrations live in the `Registrations` Durable Object's SQLite storage. Each guild also gets its
+own `Guild` Durable Object (named after the guild ID) that stores its Mudae data in SQLite: `users`
+(the members who play Mudae) and `characters` (claimed characters, each owned by a user).
 
 ### Website
 
@@ -213,6 +215,7 @@ vp run dev        # runs every app's dev script in parallel
 - [ ] Shared package with Mudae domain types (character, series, kakera, owner)
 - [ ] Bot: parse Mudae claim messages and `$mm` / `$im` embeds into structured data
 - [x] Worker: authenticated API + guild registrations (Durable Object SQLite)
+- [x] Worker: per-guild storage for users and claimed characters (Durable Object SQLite)
 - [ ] Worker: ingest API for Mudae data
 - [x] Website: Discord login and server list
 - [ ] Website: per-member collection pages, search, filters, server stats

@@ -6,6 +6,7 @@ import { botService } from "./bot-service.ts";
 import { webService } from "./web-service.ts";
 
 export { Registrations } from "./registrations.ts";
+export { Guild } from "./guild.ts";
 export { Sessions } from "./sessions.ts";
 
 function notFound(c: Context) {

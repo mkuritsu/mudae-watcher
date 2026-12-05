@@ -19,11 +19,13 @@
     "bindings": [
       { "name": "REGISTRATIONS", "class_name": "Registrations" },
       { "name": "SESSIONS", "class_name": "Sessions" },
+      { "name": "GUILDS", "class_name": "Guild" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Registrations"] },
     { "tag": "v2", "new_sqlite_classes": ["Sessions"] },
+    { "tag": "v3", "new_sqlite_classes": ["Guild"] },
   ],
   "vars": {
     "ENVIRONMENT": "local",
@@ -35,6 +37,7 @@
         "bindings": [
           { "name": "REGISTRATIONS", "class_name": "Registrations" },
           { "name": "SESSIONS", "class_name": "Sessions" },
+          { "name": "GUILDS", "class_name": "Guild" },
         ],
       },
       "vars": {
@@ -50,6 +53,7 @@
         "bindings": [
           { "name": "REGISTRATIONS", "class_name": "Registrations" },
           { "name": "SESSIONS", "class_name": "Sessions" },
+          { "name": "GUILDS", "class_name": "Guild" },
         ],
       },
       "vars": {

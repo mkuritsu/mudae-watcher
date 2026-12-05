@@ -22,7 +22,12 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 `packages/*` workspace package, never copy-pasted between apps.
 
 Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
-them in the `Registrations` Durable Object (SQLite). The worker's Hono app is defined in
+them in the `Registrations` Durable Object (SQLite). Each guild's Mudae data lives in its own `Guild`
+Durable Object (`src/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users`
+table of the members who play Mudae and a `characters` table of the claimed characters, each owned by
+a user. Its schema changes are append-only entries of `MIGRATIONS`, applied once per guild on startup
+(tracked in `schema_migrations`); never edit an applied one. No route reads or writes it yet.
+The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted
 under `/api`: Discord OAuth2 login, the current user and their guilds (`src/discord.ts` talks to
