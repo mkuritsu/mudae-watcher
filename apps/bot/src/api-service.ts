@@ -1,12 +1,15 @@
 import type {
   AddRegistrationRequest,
   AddRegistrationResponse as AddRegistrationResponseType,
+  OwnedCharacter,
+  RecordClaimRequest,
   Registration,
 } from "@mudae-watcher/service-contract";
 import {
   AddRegistrationResponse,
   ApiError,
   ListRegistrationsResponse,
+  RecordClaimResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 
@@ -20,6 +23,7 @@ export type ApiService = {
   listRegistrations(): Promise<Array<Registration>>;
   addRegistration(guildId: string): Promise<AddRegistrationResponseType>;
   removeRegistration(guildId: string): Promise<boolean>;
+  recordClaim(guildId: string, claim: RecordClaimRequest): Promise<OwnedCharacter>;
 };
 
 export function createApiService({
@@ -67,6 +71,15 @@ export function createApiService({
         `/bot/registrations/${guildId}`,
       );
       return removed;
+    },
+    async recordClaim(guildId, claim) {
+      const { character } = await call(
+        RecordClaimResponse,
+        "POST",
+        `/bot/guilds/${guildId}/claims`,
+        claim,
+      );
+      return character;
     },
   };
 }

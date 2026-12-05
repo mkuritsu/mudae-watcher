@@ -2,9 +2,10 @@ import {
   AddRegistrationResponse,
   ApiError,
   ListRegistrationsResponse,
+  RecordClaimResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
-import type { Registration } from "@mudae-watcher/service-contract";
+import type { ClaimedCharacter, GuildUser, Registration } from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -18,6 +19,10 @@ class MemoryRegistrations {
 
   list() {
     return [...this.registrations.values()];
+  }
+
+  has(id: string) {
+    return this.registrations.has(id);
   }
 
   add(id: string) {
@@ -35,12 +40,41 @@ class MemoryRegistrations {
   }
 }
 
+const claimedAt = Date.parse("2026-12-05T12:00:00.000Z");
+
+class MemoryGuild {
+  readonly users = new Map<string, GuildUser>();
+  readonly characters = new Map<
+    string,
+    ClaimedCharacter & { ownerId: string; claimedAt: number }
+  >();
+
+  recordClaim(user: GuildUser, character: ClaimedCharacter) {
+    this.users.set(user.userId, user);
+    const owned = { ...character, ownerId: user.userId, claimedAt };
+    this.characters.set(character.characterId, owned);
+    return owned;
+  }
+}
+
 const app = new Hono<{ Bindings: Env }>().route("/bot", botService);
 
 let store: MemoryRegistrations;
+let guilds: Map<string, MemoryGuild>;
+
+function guildStub(id: string) {
+  const existing = guilds.get(id);
+  if (existing) {
+    return existing;
+  }
+  const created = new MemoryGuild();
+  guilds.set(id, created);
+  return created;
+}
 
 beforeEach(() => {
   store = new MemoryRegistrations();
+  guilds = new Map();
 });
 
 function request(
@@ -58,6 +92,7 @@ function request(
       ENVIRONMENT: environment,
       API_TOKEN: token,
       REGISTRATIONS: { getByName: () => store },
+      GUILDS: { getByName: guildStub },
     },
   );
 }
@@ -194,5 +229,73 @@ describe("DELETE /registrations/:guildId", () => {
     const response = await request(`/bot/registrations/${guildId}`, { method: "DELETE" });
 
     expect(RemoveRegistrationResponse.parse(await response.json())).toEqual({ removed: false });
+  });
+});
+
+const user: GuildUser = {
+  userId: "223456789012345678",
+  username: "someone",
+  displayName: "Someone",
+  avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+};
+const character: ClaimedCharacter = {
+  characterId: "7097270",
+  name: "Some Character",
+  series: "Some Series",
+};
+
+function postClaim(body: unknown, id = guildId) {
+  return request(`/bot/guilds/${id}/claims`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("POST /guilds/:guildId/claims", () => {
+  it("stores the claimer and the character in the guild", async () => {
+    store.add(guildId);
+
+    const response = await postClaim({ user, character });
+
+    expect(response.status).toBe(200);
+    expect(RecordClaimResponse.parse(await response.json())).toEqual({
+      character: { ...character, ownerId: user.userId, claimedAt: "2026-12-05T12:00:00.000Z" },
+    });
+    expect(guilds.get(guildId)?.users.get(user.userId)).toEqual(user);
+  });
+
+  it("rejects a guild that is not registered", async () => {
+    const response = await postClaim({ user, character });
+
+    expect(response.status).toBe(404);
+    expect(ApiError.parse(await response.json())).toEqual({
+      error: `Guild ${guildId} is not registered`,
+    });
+    expect(guilds.size).toBe(0);
+  });
+
+  it.each([{}, { user }, { user, character: { ...character, series: "" } }])(
+    "rejects an invalid body %j",
+    async (body) => {
+      store.add(guildId);
+
+      const response = await postClaim(body);
+
+      expect(response.status).toBe(400);
+      expect(ApiError.safeParse(await response.json()).success).toBe(true);
+      expect(guilds.size).toBe(0);
+    },
+  );
+
+  it("rejects a body that is not JSON", async () => {
+    store.add(guildId);
+
+    const response = await request(`/bot/guilds/${guildId}/claims`, {
+      method: "POST",
+      body: "nope",
+    });
+
+    expect(response.status).toBe(400);
   });
 });

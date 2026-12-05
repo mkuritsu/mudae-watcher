@@ -1,8 +1,9 @@
-import type { Message } from "discord.js";
+import type { Guild, GuildMember, Message } from "discord.js";
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 
 import { createApiService } from "./api-service.ts";
 import type { Config } from "./config.ts";
+import { findMemberByUsername, toGuildUser } from "./members.ts";
 import type { CharacterClaim } from "./mudae/roll.ts";
 import { characterPageUrl, parseCharacterClaim } from "./mudae/roll.ts";
 import { RegistrationSync } from "./registrations.ts";
@@ -16,10 +17,21 @@ function formatClaimReply(claim: CharacterClaim): string {
   return `Character ${characterLink} claim of ${kakera} by **${claim.claimedBy}** was been watched 🔍`;
 }
 
+async function findClaimer(guild: Guild, username: string): Promise<GuildMember | null> {
+  const cached = findMemberByUsername(guild.members.cache.values(), username);
+  if (cached) {
+    return cached;
+  }
+  const found = await guild.members.search({ query: username, limit: 10 });
+  return findMemberByUsername(found.values(), username);
+}
+
 export async function startBot(config: Config) {
-  const registrations = new RegistrationSync(
-    createApiService({ baseUrl: config.apiService.url, token: config.apiService.apiToken }),
-  );
+  const api = createApiService({
+    baseUrl: config.apiService.url,
+    token: config.apiService.apiToken,
+  });
+  const registrations = new RegistrationSync(api);
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -42,7 +54,11 @@ export async function startBot(config: Config) {
   }
 
   async function handleMudaeEdit(message: Message) {
-    if (message.author.id !== config.mudaeBotId || reportedClaims.has(message.id)) {
+    if (
+      message.author.id !== config.mudaeBotId ||
+      !message.inGuild() ||
+      reportedClaims.has(message.id)
+    ) {
       return;
     }
     const claim = parseCharacterClaim(message.embeds.map((embed) => embed.data));
@@ -50,12 +66,25 @@ export async function startBot(config: Config) {
       return;
     }
     rememberClaim(message.id);
-    console.info("[claim]", {
+    const source = {
       guildId: message.guildId,
       channelId: message.channelId,
       messageId: message.id,
-      ...claim,
+    };
+    const claimer = await findClaimer(message.guild, claim.claimedBy);
+    if (!claimer) {
+      console.warn("[claim] no member has the claimer's username", { ...source, ...claim });
+      return;
+    }
+    await api.recordClaim(message.guildId, {
+      user: toGuildUser(claimer),
+      character: {
+        characterId: claim.characterId,
+        name: claim.characterName,
+        series: claim.series,
+      },
     });
+    console.info("[claim]", { ...source, ...claim, claimerId: claimer.id });
     await message.reply({
       content: formatClaimReply(claim),
       allowedMentions: { parse: [], repliedUser: false },

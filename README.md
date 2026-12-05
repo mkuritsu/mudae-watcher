@@ -117,8 +117,9 @@ in (registering new ones, removing ones it left), then keeps them up to date as 
 guilds.
 
 In the Discord developer portal, enable the **Message Content** privileged intent for the bot
-application. The bot watches Mudae's roll messages and, when one is claimed, logs the claim and
-replies with the character (linked to its mudae.net page), its kakera value and who claimed it.
+application. The bot watches Mudae's roll messages and, when one is claimed, finds the guild member
+whose username Mudae shows in "Belongs to …", stores the claim in the worker and replies with the character (linked
+to its mudae.net page), its kakera value and who claimed it.
 
 ### Worker
 
@@ -153,6 +154,7 @@ The bot service API lives under `/bot`; every route there requires
 | `GET /bot/registrations`             | List the guilds the bot is registered in           |
 | `POST /bot/registrations`            | Register `{ "guildId": "..." }` (idempotent)       |
 | `DELETE /bot/registrations/:guildId` | Unregister a guild (`{ "removed": false }` if not) |
+| `POST /bot/guilds/:guildId/claims`   | Store a claim: the claimer and the character       |
 
 Registrations live in the `Registrations` Durable Object's SQLite storage. Each guild also gets its
 own `Guild` Durable Object (named after the guild ID) that stores its Mudae data in SQLite: `users`
@@ -213,7 +215,8 @@ vp run dev        # runs every app's dev script in parallel
 ## Roadmap
 
 - [ ] Shared package with Mudae domain types (character, series, kakera, owner)
-- [ ] Bot: parse Mudae claim messages and `$mm` / `$im` embeds into structured data
+- [x] Bot: record claimed rolls in the worker
+- [ ] Bot: parse `$mm` / `$im` embeds into structured data
 - [x] Worker: authenticated API + guild registrations (Durable Object SQLite)
 - [x] Worker: per-guild storage for users and claimed characters (Durable Object SQLite)
 - [ ] Worker: ingest API for Mudae data

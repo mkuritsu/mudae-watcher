@@ -1,7 +1,7 @@
 import type { Registration } from "@mudae-watcher/service-contract";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { ApiService } from "../src/api-service.ts";
+import type { RegistrationApi } from "../src/registrations.ts";
 import { planRegistrationSync, RegistrationSync } from "../src/registrations.ts";
 
 const a = "100000000000000001";
@@ -25,7 +25,7 @@ function registration(guildId: string): Registration {
 function fakeApi(initial: Array<string>) {
   const registered = new Set(initial);
   const calls: Array<string> = [];
-  const api: ApiService = {
+  const api: RegistrationApi = {
     listRegistrations: async () => {
       calls.push("list");
       await Promise.resolve();

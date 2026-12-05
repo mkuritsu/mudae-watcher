@@ -2,16 +2,22 @@ import type {
   AddRegistrationResponse,
   ApiError,
   ListRegistrationsResponse,
+  RecordClaimResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
-import { AddRegistrationRequest, RemoveRegistrationParams } from "@mudae-watcher/service-contract";
+import {
+  AddRegistrationRequest,
+  RecordClaimParams,
+  RecordClaimRequest,
+  RemoveRegistrationParams,
+} from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { timingSafeEqual } from "hono/utils/buffer";
 import { prettifyError } from "zod";
 
-import { registrations } from "./stubs.ts";
+import { guild, registrations } from "./stubs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const apiToken = c.env.ENVIRONMENT === "local" ? "undefined" : c.env.API_TOKEN;
@@ -33,13 +39,21 @@ async function listRegistrations(c: Context<{ Bindings: Env }>) {
   return c.json({ registrations: list } satisfies ListRegistrationsResponse);
 }
 
-async function addRegistration(c: Context<{ Bindings: Env }>) {
-  const json = await c.req.json<unknown>().then(
+function readJson(c: Context): Promise<{ valid: true; body: unknown } | { valid: false }> {
+  return c.req.json<unknown>().then(
     (body) => ({ valid: true, body }) as const,
     () => ({ valid: false }) as const,
   );
+}
+
+function invalidJson(c: Context) {
+  return c.json({ error: "Request body must be valid JSON" } satisfies ApiError, 400);
+}
+
+async function addRegistration(c: Context<{ Bindings: Env }>) {
+  const json = await readJson(c);
   if (!json.valid) {
-    return c.json({ error: "Request body must be valid JSON" } satisfies ApiError, 400);
+    return invalidJson(c);
   }
   const request = AddRegistrationRequest.safeParse(json.body);
   if (!request.success) {
@@ -58,8 +72,35 @@ async function removeRegistration(c: Context<{ Bindings: Env }, "/registrations/
   return c.json({ removed } satisfies RemoveRegistrationResponse);
 }
 
+async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claims">) {
+  const params = RecordClaimParams.safeParse(c.req.param());
+  if (!params.success) {
+    return c.json({ error: prettifyError(params.error) } satisfies ApiError, 400);
+  }
+  const json = await readJson(c);
+  if (!json.valid) {
+    return invalidJson(c);
+  }
+  const request = RecordClaimRequest.safeParse(json.body);
+  if (!request.success) {
+    return c.json({ error: prettifyError(request.error) } satisfies ApiError, 400);
+  }
+  const { guildId } = params.data;
+  if (!(await registrations(c.env).has(guildId))) {
+    return c.json({ error: `Guild ${guildId} is not registered` } satisfies ApiError, 404);
+  }
+  const character = await guild(c.env, guildId).recordClaim(
+    request.data.user,
+    request.data.character,
+  );
+  return c.json({
+    character: { ...character, claimedAt: new Date(character.claimedAt).toISOString() },
+  } satisfies RecordClaimResponse);
+}
+
 export const botService = new Hono<{ Bindings: Env }>()
   .use(authMiddleware)
   .get("/registrations", listRegistrations)
   .post("/registrations", addRegistration)
-  .delete("/registrations/:guildId", removeRegistration);
+  .delete("/registrations/:guildId", removeRegistration)
+  .post("/guilds/:guildId/claims", recordClaim);

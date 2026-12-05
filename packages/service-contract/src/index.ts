@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+export * from "./claims.ts";
 export * from "./registrations.ts";
 
 export const ApiError = z.compile(z.object({ error: z.string() }));

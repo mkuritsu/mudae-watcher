@@ -26,7 +26,9 @@ them in the `Registrations` Durable Object (SQLite). Each guild's Mudae data liv
 Durable Object (`src/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users`
 table of the members who play Mudae and a `characters` table of the claimed characters, each owned by
 a user. Its schema changes are append-only entries of `MIGRATIONS`, applied once per guild on startup
-(tracked in `schema_migrations`); never edit an applied one. No route reads or writes it yet.
+(tracked in `schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves
+the "Belongs to" username to a guild member (`src/members.ts`) and posts it to
+`POST /bot/guilds/:guildId/claims`, which saves the member and the character in one transaction.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted

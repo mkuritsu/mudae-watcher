@@ -30,6 +30,13 @@ export class Registrations extends DurableObject<Env> {
       .map(toRegistration);
   }
 
+  has(guildId: string): boolean {
+    const rows = this.ctx.storage.sql
+      .exec("SELECT 1 FROM registrations WHERE guild_id = ?", guildId)
+      .toArray();
+    return rows.length > 0;
+  }
+
   add(guildId: string): AddRegistrationResponse {
     const inserted = this.ctx.storage.sql
       .exec<RegistrationRow>(

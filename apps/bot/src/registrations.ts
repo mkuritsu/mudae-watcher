@@ -1,5 +1,10 @@
 import type { ApiService } from "./api-service.ts";
 
+export type RegistrationApi = Pick<
+  ApiService,
+  "listRegistrations" | "addRegistration" | "removeRegistration"
+>;
+
 export type RegistrationChanges = {
   toAdd: Array<string>;
   toRemove: Array<string>;
@@ -19,9 +24,9 @@ export function planRegistrationSync(
 
 export class RegistrationSync {
   private queue: Promise<void> = Promise.resolve();
-  private readonly api: ApiService;
+  private readonly api: RegistrationApi;
 
-  constructor(api: ApiService) {
+  constructor(api: RegistrationApi) {
     this.api = api;
   }
 

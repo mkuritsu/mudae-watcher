@@ -13,6 +13,7 @@ const infoEmbedMarkers = ["Claim Rank:", "Like Rank:"];
 export type CharacterRoll = {
   characterId: string;
   characterName: string;
+  series: string;
   kakeraValue: number;
   claimedBy: string | null;
 };
@@ -30,6 +31,18 @@ export function parseCharacterId(imageUrl: string): string | null {
 export function parseKakera(description: string): number | null {
   const digits = kakeraPattern.exec(description)?.[1]?.replaceAll(",", "");
   return digits ? Number(digits) : null;
+}
+
+// The series is everything above the kakera line; a long one can wrap onto several lines.
+export function parseSeries(description: string): string | null {
+  const lines = description.split("\n");
+  const kakeraLine = lines.findIndex((line) => kakeraPattern.test(line));
+  const series = lines
+    .slice(0, Math.max(kakeraLine, 0))
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+  return series || null;
 }
 
 function parseClaimedBy(footerText: string | undefined): string | null {
@@ -56,12 +69,14 @@ export function parseCharacterRoll(embeds: ReadonlyArray<APIEmbed>): CharacterRo
   }
   const characterId = parseCharacterId(imageUrl);
   const kakeraValue = parseKakera(description);
-  if (!characterId || kakeraValue === null) {
+  const series = parseSeries(description);
+  if (!characterId || kakeraValue === null || !series) {
     return null;
   }
   return {
     characterId,
     characterName,
+    series,
     kakeraValue,
     claimedBy: parseClaimedBy(embed.footer?.text),
   };

@@ -50,6 +50,29 @@ describe("createApiService", () => {
     expect(requests[0]?.url).toBe(`https://worker.test/bot/registrations/${guildId}`);
   });
 
+  it("records a claim", async () => {
+    const claim = {
+      user: {
+        userId: "223456789012345678",
+        username: "someone",
+        displayName: "Someone",
+        avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+      },
+      character: { characterId: "7097270", name: "Some Character", series: "Some Series" },
+    };
+    const character = {
+      ...claim.character,
+      ownerId: claim.user.userId,
+      claimedAt: "2026-12-05T12:00:00.000Z",
+    };
+    const { api, requests } = fakeFetch(200, { character });
+
+    await expect(api.recordClaim(guildId, claim)).resolves.toEqual(character);
+    expect(requests[0]?.method).toBe("POST");
+    expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/claims`);
+    expect(requests[0]?.body).toBe(JSON.stringify(claim));
+  });
+
   it("surfaces the worker's error message", async () => {
     const { api } = fakeFetch(401, { error: "Unauthorized" });
 

@@ -1,20 +1,11 @@
+import type { ClaimedCharacter, GuildUser } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
-
-export type GuildUser = {
-  userId: string;
-  username: string;
-  displayName: string;
-  avatarUrl: string;
-};
 
 export type GuildUserWithStats = GuildUser & {
   characterCount: number;
 };
 
-export type CharacterInput = {
-  characterId: string;
-  name: string;
-  series: string;
+export type CharacterInput = ClaimedCharacter & {
   ownerId: string;
 };
 
@@ -189,6 +180,13 @@ export class Guild extends DurableObject<Env> {
         )
         .one(),
     );
+  }
+
+  recordClaim(user: GuildUser, character: ClaimedCharacter): Character {
+    return this.ctx.storage.transactionSync(() => {
+      this.saveUser(user);
+      return this.saveCharacter({ ...character, ownerId: user.userId });
+    });
   }
 
   getCharacter(characterId: string): Character | undefined {
