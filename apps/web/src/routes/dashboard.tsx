@@ -1,6 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { CursorTip } from "../components/cursor-tip.tsx";
 import { EmptyState } from "../components/empty-state.tsx";
 import { ServerCard } from "../components/server-card.tsx";
 import { entranceWave, sortGuilds } from "../guilds.ts";
@@ -20,6 +21,8 @@ function useFirstVisit() {
 export function DashboardPage() {
   const { data: guilds } = useSuspenseQuery(guildsQuery);
   const firstVisit = useFirstVisit();
+  const gridRef = useRef<HTMLUListElement>(null);
+  const unwatchedHintId = useId();
 
   return (
     <section className={`dashboard${firstVisit ? " dashboard--entrance" : ""}`}>
@@ -30,14 +33,21 @@ export function DashboardPage() {
           <p>Join a Discord server that plays Mudae and it will show up here.</p>
         </EmptyState>
       ) : (
-        <ul className="server-grid">
+        <ul className="server-grid" ref={gridRef}>
           {sortGuilds(guilds).map((guild, index) => (
             <li key={guild.id}>
-              <ServerCard guild={guild} wave={entranceWave(index)} />
+              <ServerCard
+                guild={guild}
+                wave={entranceWave(index)}
+                unwatchedHintId={unwatchedHintId}
+              />
             </li>
           ))}
         </ul>
       )}
+      <CursorTip id={unwatchedHintId} areaRef={gridRef} selector=".server-card--unwatched">
+        Mudae Watcher isn’t in this server yet
+      </CursorTip>
     </section>
   );
 }

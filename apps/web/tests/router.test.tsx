@@ -125,8 +125,45 @@ describe("dashboard", () => {
     renderApp("/dashboard");
 
     const banner = within(await screen.findByRole("banner"));
-    expect(banner.getByText("Nelly")).toBeTruthy();
-    expect(banner.getByRole("button", { name: "Log out" })).toBeTruthy();
+    const account = banner.getByRole("button", { name: "Nelly" });
+    expect(account.getAttribute("aria-haspopup")).toBe("menu");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens an account menu with settings and log out", async () => {
+    renderApp("/dashboard");
+
+    const account = await screen.findByRole("button", { name: "Nelly" });
+    fireEvent.click(account);
+
+    const menu = within(screen.getByRole("menu", { name: "Account" }));
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Settings",
+      "Log out",
+    ]);
+    expect(account.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(menu.getByRole("menuitem", { name: "Settings" }));
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(menu.getByRole("menuitem", { name: "Log out" }));
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(account);
+  });
+
+  it("closes the account menu on an outside click or on Settings", async () => {
+    renderApp("/dashboard");
+
+    const account = await screen.findByRole("button", { name: "Nelly" });
+    fireEvent.click(account);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(account);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(requests).not.toContain("POST /api/auth/logout");
   });
 
   it("lists watched servers first, linking to their pages", async () => {
@@ -153,6 +190,8 @@ describe("dashboard", () => {
     expect(card?.classList.contains("server-card--unwatched")).toBe(true);
     expect(card?.getAttribute("aria-disabled")).toBe("true");
     expect(card?.closest("a")).toBeNull();
+    const hint = document.getElementById(card?.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toBe("Mudae Watcher isn’t in this server yet");
   });
 
   it("sorts watched servers first whatever the API order", async () => {
@@ -213,7 +252,8 @@ describe("dashboard", () => {
   it("logs out", async () => {
     const router = renderApp("/dashboard");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nelly" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Log out" }));
 
     await screen.findByRole("link", { name: "Continue with Discord" });
     expect(requests).toContain("POST /api/auth/logout");

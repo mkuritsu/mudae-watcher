@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 
 import { EmptyState } from "../components/empty-state.tsx";
 import { GuildIcon } from "../components/guild-icon.tsx";
+import { ServerMorph } from "../components/server-morph.tsx";
 import { WatchStatus } from "../components/watch-status.tsx";
 import { guildsQuery } from "../queries.ts";
 
@@ -20,9 +21,13 @@ export function ServerPage() {
         <>
           <title>{`${guild.name} · Mudae Watcher`}</title>
           <div className="server__header">
-            <GuildIcon key={guild.iconUrl} guild={guild} size="lg" />
+            <ServerMorph guildId={guild.id} part="icon">
+              <GuildIcon key={guild.iconUrl} guild={guild} size="lg" />
+            </ServerMorph>
             <div className="server__heading">
-              <h1 className="server__name">{guild.name}</h1>
+              <ServerMorph guildId={guild.id} part="name">
+                <h1 className="server__name">{guild.name}</h1>
+              </ServerMorph>
               <WatchStatus registered={guild.registered} />
             </div>
           </div>

@@ -9,6 +9,7 @@
   --surface: rgb(255 255 255 / 0.035);
   --surface-hover: rgb(255 255 255 / 0.065);
   --surface-strong: rgb(13 19 38 / 0.72);
+  --popover: rgb(17 24 46 / 0.96);
   --border: rgb(255 255 255 / 0.07);
   --border-strong: rgb(255 255 255 / 0.13);
 
@@ -1077,18 +1078,168 @@ code {
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 
-.topbar__user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.account {
+  position: relative;
   min-width: 0;
 }
 
-.topbar__name {
-  overflow: hidden;
+.account__trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
   font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease);
+}
+
+.account__trigger:hover,
+.account__trigger[aria-expanded="true"] {
+  border-color: var(--border);
+  background: var(--surface-hover);
+}
+
+.account__name {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.account__caret {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate 180ms var(--ease);
+}
+
+.account__trigger[aria-expanded="true"] .account__caret {
+  rotate: 180deg;
+}
+
+.account__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 184px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--popover);
+  box-shadow: var(--shadow);
+  transform-origin: top right;
+  animation: menu-in 180ms var(--ease);
+}
+
+.account__menu > form {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.account__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease);
+}
+
+.account__item:hover,
+.account__item:focus-visible {
+  background: var(--surface-hover);
+}
+
+.account__item:focus-visible {
+  outline-offset: -2px;
+}
+
+.account__item:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.account__item svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.account__item--danger {
+  color: var(--danger);
+}
+
+.account__item--danger svg {
+  stroke: var(--danger);
+}
+
+.account__item--danger:hover,
+.account__item--danger:focus-visible {
+  background: var(--danger-soft);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 -4px;
+  }
+}
+
+/* Follows the mouse; moved by translate only, from custom properties set per frame. */
+.cursor-tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  padding: 0.45em 0.8em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--popover);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  translate: var(--tip-x, 0) var(--tip-y, 0);
+  will-change: translate, opacity;
+  transition: opacity 150ms var(--ease);
+}
+
+.cursor-tip[data-visible] {
+  opacity: 1;
 }
 
 .avatar {
@@ -1106,8 +1257,15 @@ code {
   padding: 40px 16px 64px;
 }
 
-.app__main > :not(.dashboard) {
-  animation: rise 400ms var(--ease) both;
+/* Navigations morph a server's card into its page (see ServerMorph) and crossfade the rest. */
+::view-transition-group(*) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
 }
 
 /* Dashboard: watched servers in colour, lit by their own icon; the others in grayscale. */
@@ -1133,41 +1291,44 @@ code {
 
 .server-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 38vw, 184px), 1fr));
+  gap: clamp(14px, 2vw, 22px);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.server-card {
-  --icon-size: 56px;
+/* Each card is sized in em from its own width, so it scales as a unit with the grid. */
+.server-grid > li {
+  container-type: inline-size;
+}
 
+.server-card {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 100%;
-  padding: 22px 20px;
+  flex-direction: column;
+  gap: 0.6em;
+  padding: 0.55em 0.55em 0.75em;
   overflow: hidden;
   isolation: isolate;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  font-size: 9cqi;
+  line-height: 1.2;
+  border-radius: 0.8em;
+  background: var(--card);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 1em 2em -1em rgb(0 0 0 / 0.6);
   will-change: transform;
   transition:
-    border-color 200ms var(--ease),
-    box-shadow 200ms var(--ease),
-    translate 200ms var(--ease);
+    scale 220ms var(--ease),
+    box-shadow 220ms var(--ease);
 }
 
 a.server-card:hover {
-  border-color: var(--border-strong);
+  scale: 1.06;
   box-shadow:
-    var(--shadow),
-    inset 0 1px 0 rgb(255 255 255 / 0.06);
-  translate: 0 -3px;
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 1.4em 2.6em -1em rgb(0 0 0 / 0.75);
 }
 
 /* The server's own icon, blurred into the light behind its card. */
@@ -1175,66 +1336,56 @@ a.server-card:hover {
   position: absolute;
   inset: 0;
   z-index: -1;
-  opacity: 0.32;
+  opacity: 0.4;
   pointer-events: none;
   will-change: opacity;
-  transition: opacity 200ms var(--ease);
+  transition: opacity 220ms var(--ease);
 }
 
 a.server-card:hover .server-card__light {
-  opacity: 0.68;
+  opacity: 0.75;
 }
 
 .server-card .server-card__glow {
   position: absolute;
-  top: 50%;
-  left: calc(20px + var(--icon-size) / 2);
-  width: 220px;
-  height: 220px;
+  top: 45%;
+  left: 50%;
+  width: 120%;
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 50%;
   color: transparent;
   text-shadow: none;
   box-shadow: none;
-  filter: blur(44px) saturate(1.4);
+  filter: blur(2.6em) saturate(1.4);
   translate: -50% -50%;
 }
 
-.server-card .server-card__icon {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  border-radius: 17px;
-  font-size: 1.05rem;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.1),
-    0 0 0 4px var(--accent-soft),
-    0 14px 28px -14px rgb(0 0 0 / 0.8);
-  transition: scale 200ms var(--ease);
+.server-card__portrait {
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 0.5em;
+  box-shadow: 0 0.6em 1.2em -0.6em rgb(0 0 0 / 0.7);
 }
 
-a.server-card:hover .server-card__icon {
-  scale: 1.06;
+.server-card .server-card__art {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  font-size: 2.4em;
+  box-shadow: none;
 }
 
 .server-card__name {
-  flex: 1;
-  min-width: 0;
+  display: -webkit-box;
+  min-height: 2.4em;
+  padding: 0 0.2em;
   overflow: hidden;
-  font-size: 1.05rem;
   font-weight: 800;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.server-card__arrow {
-  color: var(--text-faint);
-  transition:
-    color 200ms var(--ease),
-    translate 200ms var(--ease);
-}
-
-a.server-card:hover .server-card__arrow {
-  color: var(--accent);
-  translate: 3px 0;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* Not watched: the same card, in grayscale, with no way in. */
@@ -1243,19 +1394,16 @@ a.server-card:hover .server-card__arrow {
   cursor: not-allowed;
 }
 
-.server-card--unwatched :is(.server-card__light, .server-card__icon) {
+.server-card--unwatched :is(.server-card__light, .server-card__portrait) {
   filter: grayscale(1);
 }
 
 .server-card--unwatched .server-card__light {
-  opacity: 0.18;
+  opacity: 0.2;
 }
 
-.server-card--unwatched .server-card__icon {
-  opacity: 0.6;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.08),
-    0 14px 28px -14px rgb(0 0 0 / 0.8);
+.server-card--unwatched .server-card__portrait {
+  opacity: 0.55;
 }
 
 .wave-0 {
@@ -1287,11 +1435,7 @@ a.server-card:hover .server-card__arrow {
   animation: title-focus 800ms var(--ease) both;
 }
 
-.dashboard:not(.dashboard--entrance) .dashboard__title {
-  animation: rise 400ms var(--ease) both;
-}
-
-.server-card {
+.dashboard--entrance .server-card {
   animation: tile-in 560ms var(--ease) both;
   animation-delay: calc(var(--entrance) + var(--wave) * var(--wave-step));
 }
@@ -1487,7 +1631,7 @@ main.standalone {
 }
 
 @media (max-width: 560px) {
-  .topbar__name {
+  .account__name {
     display: none;
   }
 
@@ -1522,5 +1666,11 @@ main.standalone {
   .dashboard,
   .dashboard * {
     animation-delay: 0s !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
