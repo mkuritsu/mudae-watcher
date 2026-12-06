@@ -10,12 +10,13 @@ than running Mudae commands in Discord.
 
 It has two deployables:
 
-| App         | Path          | Runtime                     | Role                                                                                       |
-| ----------- | ------------- | --------------------------- | ------------------------------------------------------------------------------------------ |
-| Discord bot | `apps/bot`    | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker |
-| Worker      | `apps/worker` | Cloudflare Workers (Vite)   | HTTP APIs (`/bot`, `/api`) + serves the website's build as static assets                   |
-| Website     | `apps/web`    | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`         |
-| Shared code | `packages/*`  | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)       |
+| App         | Path             | Runtime                     | Role                                                                                            |
+| ----------- | ---------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| Discord bot | `apps/bot`       | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker      |
+| Worker      | `apps/worker`    | Cloudflare Workers (Vite)   | HTTP APIs (`/bot`, `/api`) + serves the website's build as static assets                        |
+| Website     | `apps/web`       | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`              |
+| Shared code | `packages/*`     | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)            |
+| Tools       | `packages/tools` | Node.js 26 (CLI)            | Maintenance scripts run with `vp run @mudae-watcher/tools#<script>`; never imported by the apps |
 
 The bot runs its `.ts` sources directly in development (`dev`, `start*`); for production, `vp pack`
 (`apps/bot/vite.config.ts`) bundles it with the workspace packages into `dist/index.mjs`, which
@@ -29,7 +30,10 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
 them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, name, Mudae's unique
 name, series, image URL) live once, for every guild, in the `characters` table of the `MUDAE_DB` D1 database
-(`src/catalog.ts`). We fill it from outside the project; the worker only reads it. Its schema is the
+(`src/catalog.ts`). The worker only reads it; `@mudae-watcher/tools#seed-sql-generator` turns a mudae.net scrape (`--characters`, `--series`)
+into SQL that upserts it (`wrangler d1 execute MUDAE_DB --file <sql>`). The scrape has no unique names: a
+name shared by several characters is stored with the full series name as its tag, which is not Mudae's, and
+the tool warns about each one. The table's schema is the
 Wrangler D1 migrations in `apps/worker/migrations/`: add new files, never edit an applied one.
 `db:migrate:local` applies them to the local database (the worker's `dev` script runs it), and each
 `deploy*` script applies them to its remote database before deploying. Locally the D1 database's
@@ -140,6 +144,7 @@ Always use `vp` (Vite+), run from the repository root unless noted. Do not call 
 | Run one app's script                                      | `vp run @mudae-watcher/bot#dev`, `vp run @mudae-watcher/web#dev` |
 | Add a dependency to an app                                | `vp add <pkg> --filter @mudae-watcher/<app>` (`-D` for dev)      |
 | Regenerate worker types after editing `wrangler.jsonc`    | `vp run cf-typegen`                                              |
+| Turn a mudae.net scrape into catalog SQL                  | `vp run @mudae-watcher/tools#seed-sql-generator -- --help`       |
 
 ## Definition of done
 
@@ -305,7 +310,10 @@ rather than code that fights them:
 Create `packages/<name>/` with a `package.json` named `@mudae-watcher/<name>` (`"private": true`,
 `"type": "module"`, `"exports"` pointing at `./src/index.ts`), a `tsconfig.json` extending
 `../../tsconfig.base.json` with no runtime-specific `types`, and depend on it from apps with
-`"@mudae-watcher/<name>": "workspace:*"`. Keep shared packages runtime-agnostic (no Node or Workers APIs).
+`"@mudae-watcher/<name>": "workspace:*"`. Keep shared packages runtime-agnostic (no Node or Workers APIs). The exception is `packages/tools`: Node.js
+command-line tools, each in its own `src/<tool>/` directory (entry point `index.ts`, tests in `tests/<tool>/`) and run
+through a `package.json` script named after it (`node src/<tool>/index.ts`), with Node types and no `exports`. They
+resolve relative paths from the caller's `PWD`, since `vp run` starts them in the package directory.
 
 <!--VITE PLUS START-->
 
