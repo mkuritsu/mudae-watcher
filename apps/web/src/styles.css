@@ -1555,6 +1555,261 @@ a.server-card:hover .server-card__light {
   overflow-wrap: anywhere;
 }
 
+/* Under the server's name: syncing with Mudae, and adding characters for those who manage it. */
+.server__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  margin: -12px 0 28px;
+}
+
+.button__icon {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sync-button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sync-button__error,
+.dialog__error {
+  padding: 0.5em 0.85em;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* A sync's progress, step by step, streamed from the worker. */
+.sync-cards {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 32px;
+  padding: 0;
+  list-style: none;
+}
+
+.sync-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px 20px;
+  align-items: center;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.04),
+    var(--shadow);
+  animation: rise 380ms var(--ease) both;
+}
+
+.sync-card--active {
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.sync-card--failed {
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.sync-card__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sync-card__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.sync-card--done .sync-card__title {
+  color: var(--accent);
+}
+
+.sync-card--failed .sync-card__title {
+  color: var(--danger);
+}
+
+.sync-card__detail {
+  max-width: 62ch;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.sync-card__actions {
+  display: flex;
+  gap: 8px;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.sync-card__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.sync-card__step {
+  padding: 0.25em 0.8em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-faint);
+  counter-increment: step;
+  transition:
+    color 220ms var(--ease),
+    border-color 220ms var(--ease),
+    background-color 220ms var(--ease);
+}
+
+.sync-card__step::before {
+  content: counter(step) " · ";
+}
+
+.sync-card__step[data-done] {
+  color: var(--text-muted);
+}
+
+.sync-card__step[aria-current="step"] {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--accent-soft);
+}
+
+.sync-card__bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+}
+
+/* Grows by scale only, from the value the page sets in --progress. */
+.sync-card__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  transform-origin: left;
+  scale: var(--progress, 0) 1;
+  transition: scale 420ms var(--ease);
+}
+
+.sync-card--done .sync-card__fill {
+  background: var(--accent);
+}
+
+/* A modal over the page: adding characters to a member's collection. */
+.dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  background: var(--popover);
+  box-shadow: var(--shadow);
+}
+
+.dialog[open] {
+  animation: rise 260ms var(--ease) both;
+}
+
+.dialog::backdrop {
+  background: rgb(5 8 18 / 0.6);
+  backdrop-filter: blur(2px);
+}
+
+.dialog__form {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+
+.dialog__title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.dialog__text {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.field__input {
+  width: 100%;
+  padding: 0.6em 0.85em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  transition: border-color 150ms var(--ease);
+}
+
+.field__input:focus-visible {
+  border-color: var(--accent-ring);
+  outline-offset: 0;
+}
+
+.field__input option {
+  background: var(--card);
+}
+
+.field__input--lines {
+  min-height: 12em;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.field__input::placeholder {
+  color: var(--text-faint);
+}
+
+.field__hint {
+  font-size: 0.8rem;
+  color: var(--text-faint);
+}
+
 /* The user's collection: cards that lean away from the mouse, like holding a trading card. */
 .collection__header {
   display: flex;
@@ -2325,6 +2580,15 @@ main.standalone {
 
   .server__name {
     font-size: 1.6rem;
+  }
+
+  .sync-card {
+    grid-template-columns: 1fr;
+  }
+
+  .sync-card__actions {
+    grid-column: 1;
+    grid-row: auto;
   }
 }
 

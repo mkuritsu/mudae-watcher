@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { HttpError, getMe, isUnauthorized, listGuilds, logout } from "../src/api.ts";
+import {
+  HttpError,
+  getMe,
+  isUnauthorized,
+  listGuilds,
+  logout,
+  parseSyncEvent,
+  syncSocketUrl,
+} from "../src/api.ts";
 
 const user = {
   id: "80351110224678912",
@@ -58,7 +66,9 @@ describe("getMe", () => {
 
 describe("listGuilds", () => {
   it("returns the guilds", async () => {
-    const guilds = [{ id: "100000000000000001", name: "A", iconUrl: null, registered: true }];
+    const guilds = [
+      { id: "100000000000000001", name: "A", iconUrl: null, registered: true, canManage: false },
+    ];
     respond = () => Response.json({ guilds });
 
     await expect(listGuilds(signal)).resolves.toEqual(guilds);
@@ -82,4 +92,31 @@ describe("logout", () => {
 
     expect(calls).toEqual([{ path: "/api/auth/logout", method: "POST" }]);
   });
+});
+
+describe("syncSocketUrl", () => {
+  it("opens the guild's socket on the page's own host", () => {
+    expect(syncSocketUrl("1", "https://watcher.example/servers/1")).toBe(
+      "wss://watcher.example/api/guilds/1/syncs/socket",
+    );
+    expect(syncSocketUrl("1", "http://localhost:5173/servers/1")).toBe(
+      "ws://localhost:5173/api/guilds/1/syncs/socket",
+    );
+  });
+});
+
+describe("parseSyncEvent", () => {
+  it("reads the worker's updates", () => {
+    expect(parseSyncEvent(JSON.stringify({ type: "syncs", syncs: [] }))).toEqual({
+      type: "syncs",
+      syncs: [],
+    });
+  });
+
+  it.each([["not json"], [JSON.stringify({ type: "other" })], [new ArrayBuffer(1)]])(
+    "ignores anything else",
+    (data) => {
+      expect(parseSyncEvent(data)).toBeNull();
+    },
+  );
 });

@@ -113,6 +113,28 @@ describe("createApiService", () => {
     });
   });
 
+  it("records a $mm page", async () => {
+    const page = {
+      user: {
+        userId: "223456789012345678",
+        username: "someone",
+        displayName: "Someone",
+        avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+      },
+      channelId: "1",
+      messageId: "2",
+      page: 1,
+      pageCount: 1,
+      names: ["Rem"],
+    };
+    const { api, requests } = fakeFetch(200, { accepted: true });
+
+    await expect(api.recordHaremPage("sync/1", page)).resolves.toBe(true);
+    expect(requests[0]?.method).toBe("POST");
+    expect(requests[0]?.url).toBe("https://worker.test/bot/syncs/sync%2F1/pages");
+    expect(requests[0]?.body).toBe(JSON.stringify(page));
+  });
+
   it("surfaces the worker's error message", async () => {
     const { api } = fakeFetch(401, { error: "Unauthorized" });
 

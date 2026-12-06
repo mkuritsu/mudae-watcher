@@ -1,7 +1,7 @@
-import type { CollectionCharacter, Guild, User } from "@mudae-watcher/api-contract";
+import type { CollectionCharacter, Guild, Sync, User } from "@mudae-watcher/api-contract";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createAppRouter } from "../src/router.tsx";
@@ -18,18 +18,21 @@ const harem: Guild = {
   name: "Harem Enjoyers",
   iconUrl: null,
   registered: true,
+  canManage: false,
 };
 const kakera: Guild = {
   id: "200000000000000002",
   name: "Kakera Lounge",
   iconUrl: "https://cdn.discordapp.com/icons/200000000000000002/abc.webp?size=256",
   registered: true,
+  canManage: false,
 };
 const books: Guild = {
   id: "300000000000000003",
   name: "Book Club",
   iconUrl: null,
   registered: false,
+  canManage: false,
 };
 
 const characters: Array<CollectionCharacter> = [
@@ -53,9 +56,55 @@ type Handler = () => Response;
 
 let routes: Map<string, Handler>;
 let requests: Array<string>;
+let bodies: Map<string, unknown>;
+
+// Stands in for the sync socket: tests push the worker's updates with `receive`.
+class FakeSocket extends EventTarget {
+  static readonly instances: Array<FakeSocket> = [];
+  readonly url: string;
+
+  constructor(url: string) {
+    super();
+    this.url = url;
+    FakeSocket.instances.push(this);
+  }
+
+  close() {
+    this.dispatchEvent(new Event("close"));
+  }
+
+  receive(syncs: Array<Sync>) {
+    act(() => {
+      this.dispatchEvent(
+        new MessageEvent("message", { data: JSON.stringify({ type: "syncs", syncs }) }),
+      );
+    });
+  }
+}
+
+async function syncSocket() {
+  return vi.waitFor(() => {
+    const socket = FakeSocket.instances.at(-1);
+    if (!socket) {
+      throw new Error("no sync socket yet");
+    }
+    return socket;
+  });
+}
+
+const sync = {
+  id: "sync-1",
+  kind: "harem",
+  userId: user.id,
+  requestedBy: user.id,
+  startedAt: "2026-12-06T12:00:00.000Z",
+} as const;
 
 beforeEach(() => {
   requests = [];
+  bodies = new Map();
+  FakeSocket.instances.length = 0;
+  vi.stubGlobal("WebSocket", FakeSocket);
   routes = new Map([
     ["GET /api/me", () => Response.json({ user })],
     ["GET /api/guilds", () => Response.json({ guilds: [harem, kakera, books] })],
@@ -72,6 +121,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${path}`;
     requests.push(key);
+    if (typeof init?.body === "string") {
+      bodies.set(key, JSON.parse(init.body));
+    }
     const handler = routes.get(key);
     return Promise.resolve(
       handler ? handler() : Response.json({ error: "Not found" }, { status: 404 }),
@@ -531,6 +583,177 @@ describe("server page", () => {
     renderApp("/servers/999999999999999999");
 
     expect(await screen.findByRole("heading", { name: "Server not found" })).toBeTruthy();
+  });
+});
+
+describe("syncing with Mudae", () => {
+  it("opens the server's sync socket", async () => {
+    renderApp(`/servers/${harem.id}`);
+
+    const socket = await syncSocket();
+
+    expect(new URL(socket.url).pathname).toBe(`/api/guilds/${harem.id}/syncs/socket`);
+    expect(new URL(socket.url).protocol).toBe("ws:");
+  });
+
+  it("starts a sync", async () => {
+    routes.set(`POST /api/guilds/${harem.id}/syncs`, () =>
+      Response.json(
+        { sync: { ...sync, status: "waiting", expiresAt: "2026-12-06T12:05:00.000Z" } },
+        { status: 201 },
+      ),
+    );
+    renderApp(`/servers/${harem.id}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
+
+    await vi.waitFor(() => {
+      expect(requests).toContain(`POST /api/guilds/${harem.id}/syncs`);
+    });
+  });
+
+  it("explains why a sync could not start", async () => {
+    routes.set(`POST /api/guilds/${harem.id}/syncs`, () =>
+      Response.json({ error: "A sync of this collection is already running" }, { status: 409 }),
+    );
+    renderApp(`/servers/${harem.id}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "A sync of this collection is already running",
+    );
+  });
+
+  it("follows a sync step by step, and allows one at a time", async () => {
+    renderApp(`/servers/${harem.id}`);
+    const socket = await syncSocket();
+    const button = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Sync with Mudae",
+    });
+
+    socket.receive([{ ...sync, status: "waiting", expiresAt: "2026-12-06T12:05:00.000Z" }]);
+    expect(await screen.findByRole("heading", { name: "Send $mm in Discord" })).toBeTruthy();
+    expect(button.disabled).toBe(true);
+
+    socket.receive([
+      {
+        ...sync,
+        status: "reading",
+        expiresAt: "2026-12-06T12:05:00.000Z",
+        pagesRead: 2,
+        pageCount: 5,
+      },
+    ]);
+    expect(await screen.findByText("Page 2 of 5 read. Keep going to the last one.")).toBeTruthy();
+
+    socket.receive([{ ...sync, status: "resolving", resolved: 3, total: 40, pausedUntil: null }]);
+    expect(await screen.findByText("3 of 40 characters found on mudae.net.")).toBeTruthy();
+  });
+
+  it("cancels a sync that waits for a $mm", async () => {
+    routes.set(
+      `DELETE /api/guilds/${harem.id}/syncs/current`,
+      () => new Response(null, { status: 204 }),
+    );
+    renderApp(`/servers/${harem.id}`);
+    const socket = await syncSocket();
+    socket.receive([{ ...sync, status: "waiting", expiresAt: "2026-12-06T12:05:00.000Z" }]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await vi.waitFor(() => {
+      expect(requests).toContain(`DELETE /api/guilds/${harem.id}/syncs/current`);
+    });
+  });
+
+  it("refreshes the collection once a sync is done, and lets the result be dismissed", async () => {
+    renderApp(`/servers/${harem.id}`);
+    const socket = await syncSocket();
+    await screen.findByRole("region", { name: "Your collection" });
+
+    socket.receive([{ ...sync, status: "done", added: 2, removed: 1, total: 2 }]);
+
+    expect(await screen.findByRole("heading", { name: "Collection synced" })).toBeTruthy();
+    await vi.waitFor(() => {
+      expect(
+        requests.filter((request) => request === `GET /api/guilds/${harem.id}/collection`),
+      ).toHaveLength(2);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("heading", { name: "Collection synced" })).toBeNull();
+  });
+
+  it("lists the names mudae.net doesn’t know", async () => {
+    renderApp(`/servers/${harem.id}`);
+    const socket = await syncSocket();
+
+    socket.receive([
+      { ...sync, status: "failed", reason: "not-found", names: ["Nobody"], nameCount: 1 },
+    ]);
+
+    expect(
+      await screen.findByText(
+        "mudae.net has no character named Nobody. Your collection didn’t change.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("only offers to add characters to those who manage the server", async () => {
+    renderApp(`/servers/${harem.id}`);
+
+    await screen.findByRole("button", { name: "Sync with Mudae" });
+    expect(screen.queryByRole("button", { name: "Add characters" })).toBeNull();
+  });
+
+  it("adds characters to a member's collection", async () => {
+    const managed = { ...harem, canManage: true };
+    const member = {
+      id: "900000000000000009",
+      username: "someone",
+      displayName: "Someone",
+      avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
+    };
+    routes.set("GET /api/guilds", () => Response.json({ guilds: [managed, kakera, books] }));
+    routes.set(`GET /api/guilds/${harem.id}/members`, () => Response.json({ members: [member] }));
+    routes.set(`POST /api/guilds/${harem.id}/imports`, () =>
+      Response.json(
+        {
+          sync: {
+            ...sync,
+            kind: "list",
+            userId: member.id,
+            status: "resolving",
+            resolved: 0,
+            total: 2,
+            pausedUntil: null,
+          },
+        },
+        { status: 201 },
+      ),
+    );
+    renderApp(`/servers/${harem.id}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add characters" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add characters" });
+    const collection = within(dialog).getByRole("combobox", { name: "Collection" });
+    await within(collection).findByRole("option", { name: "Someone" });
+    fireEvent.change(collection, { target: { value: member.id } });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Characters/ }), {
+      target: { value: "Rem\n\n rem \nEmilia\n" },
+    });
+    expect(within(dialog).getByText("2 characters")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add 2" }));
+
+    await vi.waitFor(() => {
+      expect(bodies.get(`POST /api/guilds/${harem.id}/imports`)).toEqual({
+        userId: member.id,
+        names: ["Rem", "Emilia"],
+      });
+    });
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
   });
 });
 

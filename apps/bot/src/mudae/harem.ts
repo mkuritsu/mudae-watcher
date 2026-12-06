@@ -1,0 +1,57 @@
+import type { APIEmbed } from "discord.js";
+
+import { parseCharacterRoll } from "./roll.ts";
+
+export type HaremPage = { page: number; pageCount: number; names: Array<string> };
+
+// Only the bare command: flags and arguments can filter the harem (`$mm Re:Zero`) or show
+// someone else's (`$mm @user`), and a sync must read the user's whole collection.
+const haremCommandPattern = /^\$(?:mm|mymarry|harem)$/i;
+
+const pageCounterPattern = /(\d+)\s*\/\s*(\d+)/;
+
+const customEmojiPattern = /<a?:\w+:\d+>/g;
+const markupPattern = /\*\*|__|~~|\|\||[*`]|​/g;
+const imageLinkPattern = /\s+-\s+<?https?:\/\/\S+>?$/;
+const keysPattern = /\s+·\s+.*$/;
+const kakeraPattern = /\s+\(?[\d,.]+\s*ka\)?$/i;
+const edgeEmojiPattern =
+  /^(?:\p{Extended_Pictographic}️?\s*)+|(?:\s*\p{Extended_Pictographic}️?)+$/gu;
+const summaryPattern = /total value|kakera|^[\d,.]+\s*ka$/i;
+
+export function isHaremCommand(content: string): boolean {
+  return haremCommandPattern.test(content.trim());
+}
+
+// A harem line is a character's name, which flags may follow with keys, kakera or an image link.
+export function parseHaremLine(line: string): string | null {
+  const name = line
+    .replaceAll(customEmojiPattern, "")
+    .replaceAll(markupPattern, "")
+    .replace(imageLinkPattern, "")
+    .replace(keysPattern, "")
+    .replace(kakeraPattern, "")
+    .replaceAll(edgeEmojiPattern, "")
+    .trim();
+  return name && !summaryPattern.test(name) ? name : null;
+}
+
+// Mudae shows one page at a time and edits the message as its owner turns them; the footer counts
+// the pages ("2 / 7") unless there is only one.
+export function parseHaremPage(embeds: ReadonlyArray<APIEmbed>): HaremPage | null {
+  const [embed] = embeds;
+  if (embeds.length !== 1 || !embed?.description || parseCharacterRoll(embeds)) {
+    return null;
+  }
+  const counter = pageCounterPattern.exec(embed.footer?.text ?? "");
+  const page = counter ? Number(counter[1]) : 1;
+  const pageCount = counter ? Number(counter[2]) : 1;
+  if (page < 1 || page > pageCount) {
+    return null;
+  }
+  const names = embed.description.split("\n").flatMap((line) => {
+    const name = parseHaremLine(line);
+    return name ? [name] : [];
+  });
+  return { page, pageCount, names };
+}

@@ -1,0 +1,139 @@
+import type {
+  BotSyncMessage as BotSyncMessageType,
+  ListeningSync,
+} from "@mudae-watcher/service-contract";
+import { BotSyncMessage } from "@mudae-watcher/service-contract";
+
+const PING_INTERVAL_MS = 30_000;
+const PONG_TIMEOUT_MS = 10_000;
+const MIN_RECONNECT_MS = 1000;
+const MAX_RECONNECT_MS = 60_000;
+
+export type LinkSocket = Pick<WebSocket, "addEventListener" | "send" | "close">;
+
+export type SyncLinkOptions = {
+  baseUrl: string;
+  token: string;
+  onListening: (syncs: Array<ListeningSync>) => void;
+  createSocket?: ((url: URL, init: WebSocketInit) => LinkSocket) | undefined;
+};
+
+function createWebSocket(url: URL, init: WebSocketInit): LinkSocket {
+  return new WebSocket(url, init);
+}
+
+export function syncSocketUrl(baseUrl: string): URL {
+  const url = new URL("/bot/syncs/socket", baseUrl);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url;
+}
+
+function parseMessage(data: unknown): BotSyncMessageType | null {
+  try {
+    return typeof data === "string"
+      ? (BotSyncMessage.safeParse(JSON.parse(data)).data ?? null)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function reconnectDelay(failures: number): number {
+  return Math.min(MIN_RECONNECT_MS * 2 ** failures, MAX_RECONNECT_MS);
+}
+
+// Keeps a WebSocket open to the worker, which tells the bot whose `$mm` to read. It reconnects
+// with a growing delay, and pings to notice a connection that died silently.
+export class SyncLink {
+  private readonly options: SyncLinkOptions;
+  private socket: LinkSocket | null = null;
+  private failures = 0;
+  private stopped = false;
+  private reconnectTimer: NodeJS.Timeout | undefined;
+  private pingTimer: NodeJS.Timeout | undefined;
+  private pongTimer: NodeJS.Timeout | undefined;
+
+  constructor(options: SyncLinkOptions) {
+    this.options = options;
+  }
+
+  start(): void {
+    this.stopped = false;
+    this.connect();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearTimeout(this.reconnectTimer);
+    this.stopPinging();
+    this.socket?.close();
+    this.socket = null;
+  }
+
+  private connect() {
+    const { baseUrl, token, createSocket = createWebSocket } = this.options;
+    const socket = createSocket(syncSocketUrl(baseUrl), {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    this.socket = socket;
+    socket.addEventListener("open", () => {
+      this.failures = 0;
+      console.info("[sync] connected to the worker");
+      this.startPinging(socket);
+    });
+    socket.addEventListener("message", (event) => {
+      this.receive(event.data);
+    });
+    socket.addEventListener("close", () => {
+      if (this.socket === socket) {
+        this.reconnect();
+      }
+    });
+    socket.addEventListener("error", () => {
+      socket.close();
+    });
+  }
+
+  private receive(data: unknown) {
+    clearTimeout(this.pongTimer);
+    if (data === "pong") {
+      return;
+    }
+    const message = parseMessage(data);
+    if (message) {
+      this.options.onListening(message.syncs);
+    } else {
+      console.warn("[sync] unexpected message from the worker", { data });
+    }
+  }
+
+  private reconnect() {
+    this.stopPinging();
+    this.socket = null;
+    // Without the worker, nobody can be listened for.
+    this.options.onListening([]);
+    if (this.stopped) {
+      return;
+    }
+    const delay = reconnectDelay(this.failures);
+    this.failures += 1;
+    console.warn(`[sync] disconnected from the worker, reconnecting in ${delay}ms`);
+    this.reconnectTimer = setTimeout(() => {
+      this.connect();
+    }, delay);
+  }
+
+  private startPinging(socket: LinkSocket) {
+    this.pingTimer = setInterval(() => {
+      socket.send("ping");
+      this.pongTimer = setTimeout(() => {
+        socket.close();
+      }, PONG_TIMEOUT_MS);
+    }, PING_INTERVAL_MS);
+  }
+
+  private stopPinging() {
+    clearInterval(this.pingTimer);
+    clearTimeout(this.pongTimer);
+  }
+}

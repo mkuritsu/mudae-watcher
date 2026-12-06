@@ -253,7 +253,9 @@ vp run dev        # runs every app's dev script in parallel
 - [ ] Shared package with Mudae domain types (character, series, kakera, owner)
 - [x] Bot: record claimed rolls in the worker
 - [x] Bot: follow divorces, gifts and trades
-- [ ] Bot: parse `$mm` / `$im` embeds into structured data
+- [x] Bot + website: sync a collection from the user's `$mm`, names matched on mudae.net
+- [x] Website: people who manage a server add characters to a member's collection by name
+- [ ] Bot: check the `$mm` parser against real harems; parse `$im` embeds
 - [x] Worker: authenticated API + guild registrations (Durable Object SQLite)
 - [x] Worker: per-guild storage for users and claimed characters (Durable Object SQLite)
 - [ ] Worker: ingest API for Mudae data

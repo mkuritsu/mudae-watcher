@@ -5,6 +5,7 @@ import type {
   OwnedCharacter,
   OwnershipChanges,
   RecordClaimResponse,
+  RecordHaremPageResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 import {
@@ -14,8 +15,10 @@ import {
   RecordClaimRequest,
   RecordDivorceRequest,
   RecordGiftRequest,
+  RecordHaremPageRequest,
   RecordTradeRequest,
   RemoveRegistrationParams,
+  SyncParams,
 } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -26,7 +29,7 @@ import { prettifyError } from "zod";
 
 import { browserBinding, fetchCharacterImage } from "./character-image.ts";
 import type { Character, CharacterChanges } from "./guild.ts";
-import { guild, registrations } from "./stubs.ts";
+import { guild, registrations, syncs } from "./stubs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const apiToken = c.env.ENVIRONMENT === "local" ? "undefined" : c.env.API_TOKEN;
@@ -198,6 +201,34 @@ async function recordTrade(c: Context<{ Bindings: Env }, "/guilds/:guildId/trade
   return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
+// The bot keeps this socket open to learn whose `$mm` to read (see `Syncs`).
+async function syncSocket(c: Context<{ Bindings: Env }>) {
+  if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
+    return c.json({ error: "Expected a WebSocket upgrade" } satisfies ApiError, 426);
+  }
+  const response = await syncs(c.env).fetch("https://syncs/bot", {
+    headers: { upgrade: "websocket" },
+  });
+  return new Response(null, { status: response.status, webSocket: response.webSocket });
+}
+
+async function recordHaremPage(c: Context<{ Bindings: Env }, "/syncs/:syncId/pages">) {
+  const params = SyncParams.safeParse(c.req.param());
+  if (!params.success) {
+    return c.json({ error: prettifyError(params.error) } satisfies ApiError, 400);
+  }
+  const json = await readJson(c);
+  if (!json.valid) {
+    return invalidJson(c);
+  }
+  const request = RecordHaremPageRequest.safeParse(json.body);
+  if (!request.success) {
+    return c.json({ error: prettifyError(request.error) } satisfies ApiError, 400);
+  }
+  const accepted = await syncs(c.env).recordHaremPage(params.data.syncId, request.data);
+  return c.json({ accepted } satisfies RecordHaremPageResponse);
+}
+
 export const botService = new Hono<{ Bindings: Env }>()
   .use(authMiddleware)
   .get("/registrations", listRegistrations)
@@ -206,4 +237,6 @@ export const botService = new Hono<{ Bindings: Env }>()
   .post("/guilds/:guildId/claims", recordClaim)
   .post("/guilds/:guildId/divorces", recordDivorce)
   .post("/guilds/:guildId/gifts", recordGift)
-  .post("/guilds/:guildId/trades", recordTrade);
+  .post("/guilds/:guildId/trades", recordTrade)
+  .get("/syncs/socket", syncSocket)
+  .post("/syncs/:syncId/pages", recordHaremPage);

@@ -3,7 +3,11 @@ import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 
 import { createApiService } from "./api-service.ts";
 import type { Config } from "./config.ts";
+import type { HaremTarget } from "./harem-tracker.ts";
+import { HaremTracker } from "./harem-tracker.ts";
 import { findMemberByUsername, toGuildUser } from "./members.ts";
+import type { HaremPage } from "./mudae/harem.ts";
+import { parseHaremPage } from "./mudae/harem.ts";
 import type { Divorce, Gift, Trade } from "./mudae/ownership.ts";
 import { mentionsOwnershipChange, parseOwnershipChange } from "./mudae/ownership.ts";
 import { parseCharacterClaim } from "./mudae/roll.ts";
@@ -14,6 +18,7 @@ import {
   formatGiftReply,
   formatTradeReply,
 } from "./replies.ts";
+import { SyncLink } from "./sync-link.ts";
 
 const maxHandledMessages = 1000;
 
@@ -38,6 +43,15 @@ export async function startBot(config: Config) {
     token: config.apiService.apiToken,
   });
   const registrations = new RegistrationSync(api);
+  const harems = new HaremTracker();
+  const syncLink = new SyncLink({
+    baseUrl: config.apiService.url,
+    token: config.apiService.apiToken,
+    onListening: (syncs) => {
+      harems.setListening(syncs);
+      console.info("[sync] listening for $mm", { syncs });
+    },
+  });
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -128,6 +142,83 @@ export async function startBot(config: Config) {
     await reply(message, formatTradeReply(trade, changes));
   }
 
+  async function recordHaremPage(message: GuildMessage, target: HaremTarget, page: HaremPage) {
+    const member = await message.guild.members.fetch(target.userId).catch(() => null);
+    if (!member) {
+      console.warn("[sync] the $mm's owner is not a member", { messageId: message.id, target });
+      return;
+    }
+    const accepted = await api.recordHaremPage(target.syncId, {
+      user: toGuildUser(member),
+      channelId: message.channelId,
+      messageId: message.id,
+      ...page,
+    });
+    console.info("[sync] $mm page", {
+      messageId: message.id,
+      ...target,
+      page: page.page,
+      pageCount: page.pageCount,
+      names: page.names.length,
+      accepted,
+    });
+    if (!accepted) {
+      harems.forget(target.syncId);
+    }
+  }
+
+  async function handleHaremReply(message: Message) {
+    if (message.author.id !== config.mudaeBotId || !message.inGuild() || !harems.isListening()) {
+      return;
+    }
+    const page = parseHaremPage(message.embeds.map((embed) => embed.data));
+    const target =
+      page &&
+      harems.claimReply({
+        guildId: message.guildId,
+        channelId: message.channelId,
+        messageId: message.id,
+        at: message.createdTimestamp,
+      });
+    if (page && target) {
+      // Kept until the $mm parser has been checked against real harems.
+      console.info("[sync] $mm reply", { messageId: message.id, embeds: message.embeds });
+      await recordHaremPage(message, target, page);
+    }
+  }
+
+  async function handleHaremEdit(message: Message) {
+    const target = harems.tracked(message.id);
+    if (!target || !message.inGuild()) {
+      return;
+    }
+    const page = parseHaremPage(message.embeds.map((embed) => embed.data));
+    if (page) {
+      await recordHaremPage(message, target, page);
+    } else {
+      console.warn("[sync] unrecognised $mm page", {
+        messageId: message.id,
+        embeds: message.embeds,
+      });
+    }
+  }
+
+  function noteHaremCommand(message: Message) {
+    if (message.author.bot || !message.inGuild()) {
+      return;
+    }
+    const noted = harems.noteCommand({
+      guildId: message.guildId,
+      channelId: message.channelId,
+      userId: message.author.id,
+      content: message.content,
+      at: message.createdTimestamp,
+    });
+    if (noted) {
+      console.info("[sync] $mm sent", { messageId: message.id, userId: message.author.id });
+    }
+  }
+
   async function handleMudaeMessage(message: Message) {
     if (
       message.author.id !== config.mudaeBotId ||
@@ -187,6 +278,9 @@ export async function startBot(config: Config) {
   });
 
   client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+    handleHaremEdit(newMessage).catch((error: unknown) => {
+      console.error("Failed to read a $mm page:", error);
+    });
     // Mudae may post the end of a divorce, gift or trade by editing its confirmation prompt.
     handleMudaeMessage(newMessage).catch((error: unknown) => {
       console.error("Failed to handle a Mudae divorce, gift or trade:", error);
@@ -200,6 +294,10 @@ export async function startBot(config: Config) {
   });
 
   client.on(Events.MessageCreate, (message) => {
+    noteHaremCommand(message);
+    handleHaremReply(message).catch((error: unknown) => {
+      console.error("Failed to read a $mm:", error);
+    });
     handleMudaeMessage(message).catch((error: unknown) => {
       console.error("Failed to handle a Mudae divorce, gift or trade:", error);
     });
@@ -209,5 +307,6 @@ export async function startBot(config: Config) {
     console.error("Discord client error:", error);
   });
 
+  syncLink.start();
   await client.login(config.discordToken);
 }

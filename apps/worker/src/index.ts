@@ -3,11 +3,13 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 
 import { botService } from "./bot-service.ts";
+import { lookUpBatch, lookUpQueue } from "./lookups.ts";
 import { webService } from "./web-service.ts";
 
 export { Registrations } from "./registrations.ts";
 export { Guild } from "./guild.ts";
 export { Sessions } from "./sessions.ts";
+export { Syncs } from "./syncs.ts";
 
 function notFound(c: Context) {
   return c.json({ error: "Not found" } satisfies ApiError, 404);
@@ -24,4 +26,7 @@ const app = new Hono<{ Bindings: Env }>()
   .notFound(notFound)
   .onError(onError);
 
-export default app;
+export default {
+  fetch: app.fetch,
+  queue: (batch, env) => lookUpBatch(batch, lookUpQueue(env)),
+} satisfies ExportedHandler<Env>;

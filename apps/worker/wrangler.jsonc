@@ -20,14 +20,30 @@
       { "name": "REGISTRATIONS", "class_name": "Registrations" },
       { "name": "SESSIONS", "class_name": "Sessions" },
       { "name": "GUILDS", "class_name": "Guild" },
+      { "name": "SYNCS", "class_name": "Syncs" },
     ],
   },
   // Browser Run: character pages are read in a browser.
   "browser": { "binding": "BROWSER" },
+  // Names from a sync are looked up on mudae.net in batches, one browser session per batch.
+  // One batch at a time: mudae.net rate limits its searches, and the `Syncs` object paces them.
+  "queues": {
+    "producers": [{ "binding": "LOOKUPS", "queue": "mudae-watcher-local-lookups" }],
+    "consumers": [
+      {
+        "queue": "mudae-watcher-local-lookups",
+        "max_batch_size": 20,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "max_concurrency": 1,
+      },
+    ],
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Registrations"] },
     { "tag": "v2", "new_sqlite_classes": ["Sessions"] },
     { "tag": "v3", "new_sqlite_classes": ["Guild"] },
+    { "tag": "v4", "new_sqlite_classes": ["Syncs"] },
   ],
   "vars": {
     "ENVIRONMENT": "local",
@@ -40,9 +56,22 @@
           { "name": "REGISTRATIONS", "class_name": "Registrations" },
           { "name": "SESSIONS", "class_name": "Sessions" },
           { "name": "GUILDS", "class_name": "Guild" },
+          { "name": "SYNCS", "class_name": "Syncs" },
         ],
       },
       "browser": { "binding": "BROWSER" },
+      "queues": {
+        "producers": [{ "binding": "LOOKUPS", "queue": "mudae-watcher-lookups" }],
+        "consumers": [
+          {
+            "queue": "mudae-watcher-lookups",
+            "max_batch_size": 20,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "max_concurrency": 1,
+          },
+        ],
+      },
       "vars": {
         "ENVIRONMENT": "production",
       },
@@ -57,9 +86,22 @@
           { "name": "REGISTRATIONS", "class_name": "Registrations" },
           { "name": "SESSIONS", "class_name": "Sessions" },
           { "name": "GUILDS", "class_name": "Guild" },
+          { "name": "SYNCS", "class_name": "Syncs" },
         ],
       },
       "browser": { "binding": "BROWSER" },
+      "queues": {
+        "producers": [{ "binding": "LOOKUPS", "queue": "mudae-watcher-dev-lookups" }],
+        "consumers": [
+          {
+            "queue": "mudae-watcher-dev-lookups",
+            "max_batch_size": 20,
+            "max_batch_timeout": 5,
+            "max_retries": 3,
+            "max_concurrency": 1,
+          },
+        ],
+      },
       "vars": {
         "ENVIRONMENT": "dev",
       },

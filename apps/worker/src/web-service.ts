@@ -5,9 +5,14 @@ import type {
   GetMeResponse,
   Guild,
   ListGuildsResponse,
+  ListMembersResponse,
   LoginError,
+  Member,
+  StartSyncResponse,
   User,
 } from "@mudae-watcher/api-contract";
+import { AddCharactersRequest } from "@mudae-watcher/api-contract";
+import type { GuildUser } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -20,6 +25,7 @@ import { randomToken } from "./crypto.ts";
 import type { DiscordApplication, DiscordFailure, DiscordGuild, DiscordUser } from "./discord.ts";
 import {
   authorizeUrl,
+  canManageGuild,
   exchangeCode,
   getCurrentUser,
   getCurrentUserGuilds,
@@ -29,7 +35,9 @@ import {
 import type { Character } from "./guild.ts";
 import type { ActiveSession } from "./session.ts";
 import { dropSession, endSession, resumeSession, startSession } from "./session.ts";
-import { guild, registrations } from "./stubs.ts";
+import { guild, registrations, syncs } from "./stubs.ts";
+import { toSync } from "./sync-state.ts";
+import type { StartResult } from "./syncs.ts";
 
 type WebEnv = {
   Bindings: Env;
@@ -93,7 +101,27 @@ function toUser(user: DiscordUser): User {
 }
 
 function toGuild(guild: DiscordGuild, registered: boolean): Guild {
-  return { id: guild.id, name: guild.name, iconUrl: guildIconUrl(guild), registered };
+  return {
+    id: guild.id,
+    name: guild.name,
+    iconUrl: guildIconUrl(guild),
+    registered,
+    canManage: canManageGuild(guild),
+  };
+}
+
+function toGuildUser(user: DiscordUser): GuildUser {
+  const { id, username, displayName, avatarUrl } = toUser(user);
+  return { userId: id, username, displayName, avatarUrl };
+}
+
+function toMember(user: GuildUser): Member {
+  return {
+    id: user.userId,
+    username: user.username,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
+  };
 }
 
 function toCollectionCharacter(character: Character): CollectionCharacter {
@@ -227,7 +255,7 @@ async function listGuilds(c: Context<WebEnv>) {
 async function getCollection(c: Context<WebEnv, "/guilds/:guildId/collection">) {
   const guildId = c.req.param("guildId");
   if (!(await registrations(c.env).has(guildId))) {
-    return c.json({ error: "Server not found" } satisfies ApiError, 404);
+    return serverNotFound(c);
   }
   const characters = await guild(c.env, guildId).listCharacters(c.var.session.userId);
   return c.json({
@@ -235,11 +263,147 @@ async function getCollection(c: Context<WebEnv, "/guilds/:guildId/collection">) 
   } satisfies GetCollectionResponse);
 }
 
+function serverNotFound(c: Context) {
+  return c.json({ error: "Server not found" } satisfies ApiError, 404);
+}
+
+type MemberGuild = { ok: true; guild: DiscordGuild } | { ok: false; response: Response };
+
+// The registered guild, as Discord shows it to the session user, who must be a member.
+async function memberGuild(c: Context<WebEnv>, guildId: string): Promise<MemberGuild> {
+  const [guilds, registered] = await Promise.all([
+    getCurrentUserGuilds(c.var.session.accessToken),
+    registrations(c.env).has(guildId),
+  ]);
+  if (!guilds.ok) {
+    return { ok: false, response: await sessionDiscordFailed(c, guilds.error) };
+  }
+  const found = guilds.data.find(({ id }) => id === guildId);
+  return found && registered
+    ? { ok: true, guild: found }
+    : { ok: false, response: serverNotFound(c) };
+}
+
+async function managedGuild(c: Context<WebEnv>, guildId: string): Promise<MemberGuild> {
+  const result = await memberGuild(c, guildId);
+  if (result.ok && !canManageGuild(result.guild)) {
+    return {
+      ok: false,
+      response: c.json(
+        { error: "Only people who can manage this server can do that" } satisfies ApiError,
+        403,
+      ),
+    };
+  }
+  return result;
+}
+
+function started(c: Context, result: StartResult) {
+  if (!result.ok) {
+    return c.json(
+      { error: "A sync of this collection is already running" } satisfies ApiError,
+      409,
+    );
+  }
+  return c.json({ sync: toSync(result.record, null) } satisfies StartSyncResponse, 201);
+}
+
+// Streams the session user's syncs in this guild (see `Syncs`). Cookies come with any site's
+// WebSocket, so the origin must be this one.
+async function syncSocket(c: Context<WebEnv, "/guilds/:guildId/syncs/socket">) {
+  if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
+    return c.json({ error: "Expected a WebSocket upgrade" } satisfies ApiError, 426);
+  }
+  if (c.req.header("origin") !== new URL(c.req.url).origin) {
+    return c.json({ error: "Forbidden" } satisfies ApiError, 403);
+  }
+  const guildId = c.req.param("guildId");
+  if (!(await registrations(c.env).has(guildId))) {
+    return serverNotFound(c);
+  }
+  const url = new URL("https://syncs/viewer");
+  url.search = new URLSearchParams({ guildId, userId: c.var.session.userId }).toString();
+  const response = await syncs(c.env).fetch(url, { headers: { upgrade: "websocket" } });
+  return new Response(null, { status: response.status, webSocket: response.webSocket });
+}
+
+async function startSync(c: Context<WebEnv, "/guilds/:guildId/syncs">) {
+  const guildId = c.req.param("guildId");
+  const member = await memberGuild(c, guildId);
+  if (!member.ok) {
+    return member.response;
+  }
+  return started(c, await syncs(c.env).startHarem(guildId, c.var.session.userId));
+}
+
+async function cancelSync(c: Context<WebEnv, "/guilds/:guildId/syncs/current">) {
+  const guildId = c.req.param("guildId");
+  const { userId } = c.var.session;
+  const cancelled = await syncs(c.env).cancel(guildId, userId, userId);
+  return cancelled
+    ? c.body(null, 204)
+    : c.json({ error: "No sync is running" } satisfies ApiError, 404);
+}
+
+async function listMembers(c: Context<WebEnv, "/guilds/:guildId/members">) {
+  const guildId = c.req.param("guildId");
+  const managed = await managedGuild(c, guildId);
+  if (!managed.ok) {
+    return managed.response;
+  }
+  const users = await guild(c.env, guildId).listUsers();
+  return c.json({ members: users.map(toMember) } satisfies ListMembersResponse);
+}
+
+// Someone new to the guild can only be given characters by themselves, since only then is
+// their Discord profile known.
+async function targetUser(c: Context<WebEnv>, guildId: string, userId: string) {
+  const known = await guild(c.env, guildId).getUser(userId);
+  if (known || userId !== c.var.session.userId) {
+    return known ? ({ ok: true, user: known } as const) : ({ ok: false, user: null } as const);
+  }
+  const me = await getCurrentUser(c.var.session.accessToken);
+  return me.ok
+    ? ({ ok: true, user: toGuildUser(me.data) } as const)
+    : ({ ok: false, failure: me.error } as const);
+}
+
+async function addCharacters(c: Context<WebEnv, "/guilds/:guildId/imports">) {
+  const guildId = c.req.param("guildId");
+  const body: unknown = await c.req.json<unknown>().catch(() => undefined);
+  const request = AddCharactersRequest.safeParse(body);
+  if (!request.success) {
+    return c.json(
+      { error: "Send a member and at least one character name" } satisfies ApiError,
+      400,
+    );
+  }
+  const managed = await managedGuild(c, guildId);
+  if (!managed.ok) {
+    return managed.response;
+  }
+  const target = await targetUser(c, guildId, request.data.userId);
+  if (!target.ok) {
+    return "failure" in target
+      ? sessionDiscordFailed(c, target.failure)
+      : c.json({ error: "That member doesn’t play Mudae here" } satisfies ApiError, 404);
+  }
+  const result = await syncs(c.env).startList(
+    guildId,
+    target.user,
+    c.var.session.userId,
+    request.data.names,
+  );
+  return started(c, result);
+}
+
 function health(c: Context) {
   return c.text("mudae-watcher worker is running.");
 }
 
 export const webService = new Hono<WebEnv>()
+  // Before the middleware that changes response headers: a WebSocket upgrade must pass unchanged.
+  .get("/guilds/:guildId/syncs/socket", requireLogin, syncSocket)
   .use(noStore)
   .use(csrf())
   .get("/health", health)
@@ -248,4 +412,8 @@ export const webService = new Hono<WebEnv>()
   .post("/auth/logout", logout)
   .get("/me", requireLogin, getMe)
   .get("/guilds", requireLogin, listGuilds)
-  .get("/guilds/:guildId/collection", requireLogin, getCollection);
+  .get("/guilds/:guildId/collection", requireLogin, getCollection)
+  .post("/guilds/:guildId/syncs", requireLogin, startSync)
+  .delete("/guilds/:guildId/syncs/current", requireLogin, cancelSync)
+  .get("/guilds/:guildId/members", requireLogin, listMembers)
+  .post("/guilds/:guildId/imports", requireLogin, addCharacters);

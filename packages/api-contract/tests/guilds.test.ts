@@ -7,6 +7,7 @@ const guild = {
   name: "Harem Enjoyers",
   iconUrl: "https://cdn.discordapp.com/icons/123456789012345678/abc.webp?size=256",
   registered: true,
+  canManage: false,
 };
 
 describe("Guild", () => {

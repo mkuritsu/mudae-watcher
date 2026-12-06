@@ -12,7 +12,7 @@ import {
 } from "../src/guilds.ts";
 
 function guild(id: string, name: string, registered: boolean): Guild {
-  return { id, name, iconUrl: null, registered };
+  return { id, name, iconUrl: null, registered, canManage: false };
 }
 
 const harem = guild("100000000000000001", "Harem Enjoyers", true);

@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+import { GuildUser } from "./claims.ts";
+
+// A user who asked the website to sync their collection: the bot reads their next `$mm`.
+export const ListeningSync = z.compile(
+  z.object({ syncId: z.string(), guildId: z.string(), userId: z.string() }),
+);
+export type ListeningSync = z.infer<typeof ListeningSync>;
+
+// Sent to the bot over `GET /bot/syncs/socket` on connect and whenever the list changes.
+export const BotSyncMessage = z.compile(
+  z.object({ type: z.literal("listening"), syncs: z.array(ListeningSync) }),
+);
+export type BotSyncMessage = z.infer<typeof BotSyncMessage>;
+
+export const SyncParams = z.compile(z.object({ syncId: z.string() }));
+export type SyncParams = z.infer<typeof SyncParams>;
+
+// One page of a `$mm`: Mudae edits the same message as the user turns its pages.
+export const RecordHaremPageRequest = z.compile(
+  z.object({
+    user: GuildUser,
+    channelId: z.string(),
+    messageId: z.string(),
+    page: z.int().min(1),
+    pageCount: z.int().min(1),
+    names: z.array(z.string().min(1)),
+  }),
+);
+export type RecordHaremPageRequest = z.infer<typeof RecordHaremPageRequest>;
+
+// `accepted` is false once the sync no longer listens (finished, cancelled or expired).
+export const RecordHaremPageResponse = z.compile(z.object({ accepted: z.boolean() }));
+export type RecordHaremPageResponse = z.infer<typeof RecordHaremPageResponse>;

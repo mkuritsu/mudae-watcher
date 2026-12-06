@@ -9,6 +9,7 @@ const guild: Guild = {
   name: "Harem Enjoyers",
   iconUrl: "https://cdn.discordapp.com/icons/100000000000000001/abc.webp?size=256",
   registered: true,
+  canManage: false,
 };
 
 afterEach(() => {

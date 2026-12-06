@@ -4,9 +4,15 @@ import {
   ListRegistrationsResponse,
   OwnershipChanges,
   RecordClaimResponse,
+  RecordHaremPageResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
-import type { ClaimedCharacter, GuildUser, Registration } from "@mudae-watcher/service-contract";
+import type {
+  ClaimedCharacter,
+  GuildUser,
+  RecordHaremPageRequest,
+  Registration,
+} from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -114,6 +120,14 @@ const browser = { fetch };
 let store: MemoryRegistrations;
 let guilds: Map<string, MemoryGuild>;
 let background: Array<Promise<unknown>>;
+let haremPages: Array<{ syncId: string; page: RecordHaremPageRequest }>;
+
+const syncsStub = {
+  recordHaremPage: (syncId: string, page: RecordHaremPageRequest) => {
+    haremPages.push({ syncId, page });
+    return syncId === "listening";
+  },
+};
 
 function guildStub(id: string) {
   const existing = guilds.get(id);
@@ -129,6 +143,7 @@ beforeEach(() => {
   store = new MemoryRegistrations();
   guilds = new Map();
   background = [];
+  haremPages = [];
   vi.mocked(fetchCharacterImage).mockReset();
 });
 
@@ -148,6 +163,7 @@ function request(
       API_TOKEN: token,
       REGISTRATIONS: { getByName: () => store },
       GUILDS: { getByName: guildStub },
+      SYNCS: { getByName: () => syncsStub },
       BROWSER: browser,
     },
     {
@@ -519,5 +535,58 @@ describe("POST /guilds/:guildId/trades", () => {
 
     expect(response.status).toBe(404);
     expect(guilds.size).toBe(0);
+  });
+});
+
+function postPage(syncId: string, body: unknown) {
+  return request(`/bot/syncs/${syncId}/pages`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("POST /syncs/:syncId/pages", () => {
+  const page = {
+    user: {
+      userId: "123456789012345678",
+      username: "someone",
+      displayName: "Someone",
+      avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+    },
+    channelId: "200000000000000002",
+    messageId: "300000000000000003",
+    page: 1,
+    pageCount: 2,
+    names: ["Rem", "Emilia"],
+  };
+
+  it("hands the page to the sync", async () => {
+    const response = await postPage("listening", page);
+
+    expect(response.status).toBe(200);
+    expect(RecordHaremPageResponse.parse(await response.json())).toEqual({ accepted: true });
+    expect(haremPages).toEqual([{ syncId: "listening", page }]);
+  });
+
+  it("tells the bot when the sync stopped listening", async () => {
+    const response = await postPage("finished", page);
+
+    expect(RecordHaremPageResponse.parse(await response.json())).toEqual({ accepted: false });
+  });
+
+  it("rejects a malformed page", async () => {
+    const response = await postPage("listening", { ...page, page: 0 });
+
+    expect(response.status).toBe(400);
+    expect(haremPages).toEqual([]);
+  });
+});
+
+describe("GET /syncs/socket", () => {
+  it("expects a WebSocket upgrade", async () => {
+    const response = await request("/bot/syncs/socket");
+
+    expect(response.status).toBe(426);
   });
 });

@@ -44,7 +44,13 @@ const DiscordUser = z.compile(
 export type DiscordUser = z.infer<typeof DiscordUser>;
 
 const DiscordGuild = z.compile(
-  z.object({ id: z.string(), name: z.string(), icon: z.string().nullable() }),
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    icon: z.string().nullable(),
+    owner: z.boolean(),
+    permissions: z.string().regex(/^\d+$/),
+  }),
 );
 export type DiscordGuild = z.infer<typeof DiscordGuild>;
 
@@ -127,6 +133,14 @@ export function userAvatarUrl(user: DiscordUser): string {
       ? Number((BigInt(user.id) >> 22n) % 6n)
       : Number(user.discriminator) % 5;
   return `${CDN_URL}/embed/avatars/${index}.png`;
+}
+
+const ADMINISTRATOR = 1n << 3n;
+const MANAGE_GUILD = 1n << 5n;
+
+// `permissions` are the user's in that guild, overwrites excluded.
+export function canManageGuild(guild: DiscordGuild): boolean {
+  return guild.owner || (BigInt(guild.permissions) & (ADMINISTRATOR | MANAGE_GUILD)) !== 0n;
 }
 
 export function guildIconUrl(guild: DiscordGuild): string | null {

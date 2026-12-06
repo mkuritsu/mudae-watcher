@@ -50,6 +50,46 @@ binding (`@cloudflare/puppeteer`) and stores the page's
 `og:image` cover, which must be one of that character's uploads. A failure is logged and the next
 claim retries. Locally, `browserBinding` hands puppeteer only the binding's `fetch`, since Wrangler's
 local browser has no RPC methods.
+Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
+(`src/syncs.ts`) coordinates. Its pure, tested logic is `src/sync-state.ts` (each sync's phases and
+deadlines) and `src/lookup-state.ts` (lookup retries and pacing). A sync's record stays small in the
+DO's KV storage; anything that grows with its size (`$mm` pages, one row per name, the month-long
+cache of names mudae.net answered) is in its SQL tables (`src/sync-tables.ts`, append-only
+`MIGRATIONS` through `src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can
+hibernate between events. A member's "Sync with Mudae" (`POST /api/guilds/:guildId/syncs`) is the
+only thing that makes the bot listen: the bot keeps a hibernating WebSocket to the DO
+(`GET /bot/syncs/socket`, `src/sync-link.ts`; its pings are auto-answered without waking the DO),
+which pushes the syncs waiting for or reading a `$mm` after every change. A sync waits five minutes
+for a bare `$mm` (then fails as `not-sent`, and the bot is told at once), and three minutes between
+pages. The bot matches Mudae's reply to the oldest pending `$mm` in that channel from a user still
+listened for (`src/harem-tracker.ts`) and posts each page as the user turns it
+(`POST /bot/syncs/:syncId/pages`; Mudae edits one message). Once every page is in, names the user
+already owns (unique by name) or that mudae.net answered within a month skip the lookup. The DO
+feeds the rest to the `LOOKUPS` Cloudflare Queue at most `IN_FLIGHT` names at a time, the syncs
+taking turns, so the queue never holds a big backlog and a sync of thousands of names does not hold
+up the others. The consumer (`src/lookups.ts`, one batch at a time) asks the DO for the pace, then
+searches mudae.net in one Browser Run session per batch (`src/character-search.ts`), a page every
+`intervalMs`. It reads `/search?type=character&name=…&exactMatch=true` (its results come from the
+JSON in `#table-wrapper[data-data]`, which keeps the adult characters the table hides from
+logged-out visitors; a search with a single result redirects to that character's page, read as the
+only row, from its `og:title` when the page is behind the adult content gate; a `$mm` series tag in parentheses, "Kokoro (OP)", is searched in
+mudae.net's braces, "Kokoro {OP}", first): Mudae's unique name ("Rem {DN}")
+wins, and otherwise the most claimed character with that shown name. mudae.net rate
+limits its searches: a 429 stops the batch, and the DO pauses every lookup (its `Retry-After`, or a
+backoff, up to 15 minutes) and spaces pages further apart afterwards; clean batches ease the pace
+back. The consumer always acknowledges its messages and reports every name to the DO, which owns
+the retries: deferred names (paused, or no browser free) are queued again for free, a failed search
+is retried `MAX_FAILURES` times with a growing delay, and a name the queue lost is sent again after
+`LOST_MS`. A resolving sync has half an hour between answers and twelve hours in all. No partial
+syncs: one name that is not found, or cannot be searched, fails the whole sync. Otherwise
+`Guild.replaceCollection` makes the user's collection exactly their `$mm`, in one transaction.
+Members with Manage Server (`canManage` on the guild) can instead send names, one per line
+(`POST /api/guilds/:guildId/imports`); those are added to a member's collection
+(`Guild.addCharacters`) through the same lookups. There is one active sync per member and guild.
+The website follows its syncs over `GET /api/guilds/:guildId/syncs/socket`, which only accepts its
+own origin (cookies come with any site's WebSocket). The `$mm` parser (`src/mudae/harem.ts`) is
+not checked against a real harem yet: the bot logs the first page of every `$mm` it reads, so take
+samples from those logs and turn them into tests.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted
@@ -196,6 +236,11 @@ rather than code that fights them:
   `translate` on the slot). As soon as the page is scrolled, a back-to-top button rises into the
   bottom-right corner (`src/components/back-to-top.tsx`). It is portalled into `<body>`, since a
   transformed or contained ancestor would pin a `position: fixed` element to itself.
+- A watched server's page also hosts syncs: `useSyncs` (`src/sync/use-syncs.ts`) keeps the sync
+  socket open and refreshes the collection when a sync is done. `src/sync/progress.ts` (tested)
+  turns each sync into the copy and progress of its card (`src/components/sync-panel.tsx`). Progress
+  bars grow by `scale`, from a `--progress` custom property. People who manage the server get an
+  "Add characters" `<dialog>` (`src/components/add-characters-dialog.tsx`).
 - All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.
 - Styles live in `src/styles.css` (design tokens on `:root`, BEM-like class names). No inline `style`
   attributes or `style` props: the CSP in `public/_headers` only allows stylesheets. Values measured at

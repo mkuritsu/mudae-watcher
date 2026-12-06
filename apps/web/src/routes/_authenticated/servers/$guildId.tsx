@@ -13,16 +13,19 @@ import {
 } from "../../../collection/browse.ts";
 import { isEmptyView, restoreView, saveView } from "../../../collection/saved-view.ts";
 import { useFlip } from "../../../collection/use-flip.ts";
+import { AddCharacters } from "../../../components/add-characters-dialog.tsx";
 import { BackToTop } from "../../../components/back-to-top.tsx";
 import { CharacterCard } from "../../../components/character-card.tsx";
 import { CollectionToolbar } from "../../../components/collection-toolbar.tsx";
 import { EmptyState } from "../../../components/empty-state.tsx";
 import { GuildIcon } from "../../../components/guild-icon.tsx";
 import { useServerMorph } from "../../../components/server-morph.ts";
+import { SyncButton, SyncCards } from "../../../components/sync-panel.tsx";
 import { useFirstVisit } from "../../../first-visit.ts";
 import { entranceWave } from "../../../guilds.ts";
 import { collectionQuery, guildsQuery } from "../../../queries.ts";
 import { loadCollection, loadGuilds } from "../../../session.ts";
+import { useSyncs } from "../../../sync/use-syncs.ts";
 
 // The collection's search, sort and series filters, kept in the URL. The sort and filters are also
 // saved in local storage and restored on the next visit (`saved-view.ts`).
@@ -108,13 +111,29 @@ function ServerPage() {
         </h1>
       </div>
       {guild.registered ? (
-        <Collection guildId={guildId} />
+        <WatchedServer guildId={guildId} canManage={guild.canManage} />
       ) : (
         <EmptyState title="Mudae Watcher isn’t in this server yet">
           <p>Once the bot joins this server, its collections will show up here.</p>
         </EmptyState>
       )}
     </ServerSection>
+  );
+}
+
+function WatchedServer({ guildId, canManage }: { guildId: string; canManage: boolean }) {
+  const { user } = Route.useRouteContext();
+  const syncs = useSyncs(guildId);
+
+  return (
+    <>
+      <div className="server__actions">
+        <SyncButton guildId={guildId} syncs={syncs} viewerId={user.id} />
+        {canManage ? <AddCharacters guildId={guildId} viewer={user} /> : null}
+      </div>
+      <SyncCards guildId={guildId} syncs={syncs} viewerId={user.id} canManage={canManage} />
+      <Collection guildId={guildId} />
+    </>
   );
 }
 
@@ -167,7 +186,10 @@ function Collection({ guildId }: { guildId: string }) {
   if (characters.length === 0) {
     return (
       <EmptyState title="You haven’t claimed anyone here yet">
-        <p>Claim a character in this server and they’ll show up here.</p>
+        <p>
+          Claim a character in this server and they’ll show up here, or sync the ones you already
+          have with Mudae.
+        </p>
       </EmptyState>
     );
   }

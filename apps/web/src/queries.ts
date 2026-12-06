@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { getCollection, getMe, listGuilds } from "./api.ts";
+import { getCollection, getMe, listGuilds, listMembers } from "./api.ts";
 
 export const meQuery = queryOptions({
   queryKey: ["me"],
@@ -18,6 +18,14 @@ export function collectionQuery(guildId: string) {
   return queryOptions({
     queryKey: ["collection", guildId],
     queryFn: ({ signal }) => getCollection(guildId, signal),
+    staleTime: 60_000,
+  });
+}
+
+export function membersQuery(guildId: string) {
+  return queryOptions({
+    queryKey: ["members", guildId],
+    queryFn: ({ signal }) => listMembers(guildId, signal),
     staleTime: 60_000,
   });
 }

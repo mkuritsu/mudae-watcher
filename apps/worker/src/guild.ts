@@ -1,6 +1,7 @@
 import type { ClaimedCharacter, GuildUser } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
+import { migrate } from "./migrations.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planTrade } from "./ownership.ts";
 
@@ -15,6 +16,16 @@ export type CharacterInput = ClaimedCharacter & {
 export type Character = CharacterInput & {
   claimedAt: number;
   imageUrl: string | null;
+};
+
+export type CatalogCharacter = ClaimedCharacter & {
+  imageUrl: string | null;
+};
+
+export type CollectionChanges = {
+  added: number;
+  removed: number;
+  total: number;
 };
 
 export type CharacterChanges = {
@@ -47,7 +58,7 @@ const USER_COLUMNS = "user_id, username, display_name, avatar_url";
 
 const CHARACTER_COLUMNS = "character_id, name, series, owner_id, claimed_at, image_url";
 
-// Append only: each entry runs once per guild, in order, and its index is the schema version.
+// Append only (see `migrate`).
 const MIGRATIONS: ReadonlyArray<string> = [
   `
   CREATE TABLE users (
@@ -92,37 +103,11 @@ function toCharacter(row: CharacterRow): Character {
   };
 }
 
-function migrate(storage: DurableObjectStorage) {
-  storage.sql.exec(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      version INTEGER PRIMARY KEY,
-      applied_at INTEGER NOT NULL
-    ) STRICT
-  `);
-  const current =
-    storage.sql
-      .exec<{ version: number | null }>("SELECT MAX(version) AS version FROM schema_migrations")
-      .one().version ?? 0;
-  for (const [index, migration] of MIGRATIONS.entries()) {
-    const version = index + 1;
-    if (version > current) {
-      storage.transactionSync(() => {
-        storage.sql.exec(migration);
-        storage.sql.exec(
-          "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-          version,
-          Date.now(),
-        );
-      });
-    }
-  }
-}
-
 // One instance per Discord guild, addressed by the guild ID (see `guild` in stubs.ts).
 export class Guild extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    migrate(this.ctx.storage);
+    migrate(this.ctx.storage, MIGRATIONS);
   }
 
   saveUser(user: GuildUser): GuildUser {
@@ -175,26 +160,63 @@ export class Guild extends DurableObject<Env> {
 
   // The owner must have been saved with `saveUser` first. A change of owner resets `claimedAt`.
   // A known character keeps its image.
-  saveCharacter(character: CharacterInput): Character {
+  saveCharacter(character: CharacterInput, imageUrl: string | null = null): Character {
     return toCharacter(
       this.ctx.storage.sql
         .exec<CharacterRow>(
-          `INSERT INTO characters (character_id, name, series, owner_id, claimed_at)
-           VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO characters (character_id, name, series, owner_id, claimed_at, image_url)
+           VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (character_id) DO UPDATE SET
              name = excluded.name,
              series = excluded.series,
              claimed_at = CASE WHEN owner_id = excluded.owner_id THEN claimed_at ELSE excluded.claimed_at END,
-             owner_id = excluded.owner_id
+             owner_id = excluded.owner_id,
+             image_url = COALESCE(image_url, excluded.image_url)
            RETURNING ${CHARACTER_COLUMNS}`,
           character.characterId,
           character.name,
           character.series,
           character.ownerId,
           Date.now(),
+          imageUrl,
         )
         .one(),
     );
+  }
+
+  // Gives the user these characters, taking them from whoever had them; returns how many are new.
+  private giveCharacters(user: GuildUser, characters: ReadonlyArray<CatalogCharacter>): number {
+    this.saveUser(user);
+    const owned = new Set(this.listCharacters(user.userId).map((owned) => owned.characterId));
+    for (const { imageUrl, ...character } of characters) {
+      this.saveCharacter({ ...character, ownerId: user.userId }, imageUrl);
+    }
+    return characters.filter(({ characterId }) => !owned.has(characterId)).length;
+  }
+
+  // The user's collection becomes exactly these characters, as their `$mm` lists them.
+  replaceCollection(
+    user: GuildUser,
+    characters: ReadonlyArray<CatalogCharacter>,
+  ): CollectionChanges {
+    return this.ctx.storage.transactionSync(() => {
+      const added = this.giveCharacters(user, characters);
+      const kept = new Set(characters.map(({ characterId }) => characterId));
+      const removed = this.listCharacters(user.userId).filter(
+        ({ characterId }) => !kept.has(characterId),
+      );
+      for (const { characterId } of removed) {
+        this.removeCharacter(characterId);
+      }
+      return { added, removed: removed.length, total: kept.size };
+    });
+  }
+
+  addCharacters(user: GuildUser, characters: ReadonlyArray<CatalogCharacter>): CollectionChanges {
+    return this.ctx.storage.transactionSync(() => {
+      const added = this.giveCharacters(user, characters);
+      return { added, removed: 0, total: this.listCharacters(user.userId).length };
+    });
   }
 
   recordClaim(user: GuildUser, character: ClaimedCharacter): Character {

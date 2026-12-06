@@ -10,3 +10,7 @@ export function sessions(env: Env) {
 export function guild(env: Env, guildId: string) {
   return env.GUILDS.getByName(guildId);
 }
+
+export function syncs(env: Env) {
+  return env.SYNCS.getByName("global");
+}

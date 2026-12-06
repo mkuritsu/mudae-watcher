@@ -6,6 +6,7 @@ import type {
   RecordClaimRequest,
   RecordDivorceRequest,
   RecordGiftRequest,
+  RecordHaremPageRequest,
   RecordTradeRequest,
   Registration,
 } from "@mudae-watcher/service-contract";
@@ -15,6 +16,7 @@ import {
   ListRegistrationsResponse,
   OwnershipChanges,
   RecordClaimResponse,
+  RecordHaremPageResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 
@@ -32,6 +34,8 @@ export type ApiService = {
   recordDivorce(guildId: string, divorce: RecordDivorceRequest): Promise<OwnershipChangesType>;
   recordGift(guildId: string, gift: RecordGiftRequest): Promise<OwnershipChangesType>;
   recordTrade(guildId: string, trade: RecordTradeRequest): Promise<OwnershipChangesType>;
+  // False once the sync stopped listening.
+  recordHaremPage(syncId: string, page: RecordHaremPageRequest): Promise<boolean>;
 };
 
 export function createApiService({
@@ -97,6 +101,15 @@ export function createApiService({
     },
     recordTrade(guildId, trade) {
       return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/trades`, trade);
+    },
+    async recordHaremPage(syncId, page) {
+      const { accepted } = await call(
+        RecordHaremPageResponse,
+        "POST",
+        `/bot/syncs/${encodeURIComponent(syncId)}/pages`,
+        page,
+      );
+      return accepted;
     },
   };
 }
