@@ -896,6 +896,17 @@ describe("other members' collections", () => {
     expect(screen.queryByRole("dialog", { name: "Collections" })).toBeNull();
   });
 
+  it("marks only the member whose collection is shown", async () => {
+    renderApp(`/servers/${harem.id}?member=${rem.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Showing Rem’s collection" }));
+    const picker = within(screen.getByRole("dialog", { name: "Collections" }));
+
+    const current = picker
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.textContent)).toEqual(["Rem1 claimed"]);
+  });
+
   it("keeps each member's sort and filters on their own", async () => {
     localStorage.setItem(viewKey(rem.id), JSON.stringify({ sort: "name", order: "desc" }));
     const router = renderApp(`/servers/${harem.id}`);

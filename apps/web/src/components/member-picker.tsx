@@ -122,6 +122,8 @@ export function MemberPicker({ guildId, members, viewerId, selected }: MemberPic
                       ...restoreView(guildId, member.id, {}),
                     })}
                     aria-current={member.id === selected.id ? "page" : undefined}
+                    // Else the viewer's `member: undefined` matches any URL and the router marks it current.
+                    activeOptions={{ explicitUndefined: true }}
                     onClick={toggle}
                   >
                     <img

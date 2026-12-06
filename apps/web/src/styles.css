@@ -2846,10 +2846,11 @@ a.server-card:hover .server-card__light {
   transform-origin: top left;
 }
 
+/* Reaches into the panel's padding so the scrollbar keeps clear of the claim counts. */
 .member-picker__list {
   max-height: min(360px, 50dvh);
-  margin: 0;
-  padding: 0;
+  margin: 0 -6px 0 0;
+  padding: 0 12px 0 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   list-style: none;
