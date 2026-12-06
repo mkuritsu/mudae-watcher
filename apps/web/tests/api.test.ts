@@ -95,12 +95,12 @@ describe("logout", () => {
 });
 
 describe("syncSocketUrl", () => {
-  it("opens the guild's socket on the page's own host", () => {
-    expect(syncSocketUrl("1", "https://watcher.example/servers/1")).toBe(
-      "wss://watcher.example/api/guilds/1/syncs/socket",
+  it("opens the member's socket on the page's own host", () => {
+    expect(syncSocketUrl("1", "2", "https://watcher.example/servers/1")).toBe(
+      "wss://watcher.example/api/guilds/1/members/2/syncs/socket",
     );
-    expect(syncSocketUrl("1", "http://localhost:5173/servers/1")).toBe(
-      "ws://localhost:5173/api/guilds/1/syncs/socket",
+    expect(syncSocketUrl("1", "2", "http://localhost:5173/servers/1")).toBe(
+      "ws://localhost:5173/api/guilds/1/members/2/syncs/socket",
     );
   });
 });

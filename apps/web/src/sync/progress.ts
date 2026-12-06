@@ -79,9 +79,15 @@ export type SyncResult = {
   tone: "done" | "failed";
 };
 
-const UNCHANGED = "Your collection didn’t change.";
+// "your", or "Nelly’s" for the collection of another member, named by `owner`.
+export function possessive(owner: string | null): string {
+  return owner === null ? "your" : `${owner}’s`;
+}
 
-export function describeResult(sync: FinishedSync): SyncResult {
+// `owner`: the display name of the member whose collection it is, null for the viewer's own.
+export function describeResult(sync: FinishedSync, owner: string | null = null): SyncResult {
+  const whose = possessive(owner);
+  const unchanged = `${owner === null ? "Your" : whose} collection didn’t change.`;
   if (sync.status === "done") {
     const changes = [
       `${sync.added.toLocaleString("en")} new`,
@@ -89,7 +95,7 @@ export function describeResult(sync: FinishedSync): SyncResult {
     ];
     return {
       title: sync.missing.length > 0 ? "Collection partly synced" : "Collection synced",
-      detail: `${plural(sync.total, "character")} in your collection: ${changes.join(", ")}.`,
+      detail: `${plural(sync.total, "character")} in ${whose} collection: ${changes.join(", ")}.`,
       tone: "done",
     };
   }
@@ -97,25 +103,25 @@ export function describeResult(sync: FinishedSync): SyncResult {
     case "not-sent":
       return {
         title: "No $mm arrived",
-        detail: `Mudae Watcher stopped waiting for your $mm after five minutes. ${UNCHANGED}`,
+        detail: `Mudae Watcher stopped waiting for ${whose} $mm after five minutes. ${unchanged}`,
         tone: "failed",
       };
     case "expired":
       return {
         title: "The sync timed out",
-        detail: `Mudae Watcher didn’t see every page of your $mm in time. ${UNCHANGED}`,
+        detail: `Mudae Watcher didn’t see every page of ${whose} $mm in time. ${unchanged}`,
         tone: "failed",
       };
     case "not-found":
       return {
         title: "No character was found",
-        detail: `None of the names in your $mm are in Mudae Watcher’s database. ${UNCHANGED}`,
+        detail: `None of the names in ${whose} $mm are in Mudae Watcher’s database. ${unchanged}`,
         tone: "failed",
       };
     case "error":
       return {
         title: "The sync failed",
-        detail: `Something went wrong while saving your characters. Try again in a moment.`,
+        detail: `Something went wrong while saving ${whose} characters. Try again in a moment.`,
         tone: "failed",
       };
   }

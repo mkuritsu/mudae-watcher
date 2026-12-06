@@ -25,6 +25,8 @@ export type SyncRecord = {
   guildId: string;
   // Whose collection it changes.
   userId: string;
+  // Who sends the `$mm`: the owner, or another member with `$mm @owner`.
+  requesterId: string;
   // Saved with the characters; the bot sends it with the `$mm`.
   user: GuildUser | null;
   // The thumbnail of the `$mm` page read last.
@@ -58,23 +60,31 @@ export function isListening(record: SyncRecord): boolean {
 export function listeningSyncs(records: Iterable<SyncRecord>): Array<ListeningSync> {
   return [...records].flatMap((record) =>
     isListening(record)
-      ? [{ syncId: record.id, guildId: record.guildId, userId: record.userId }]
+      ? [
+          {
+            syncId: record.id,
+            guildId: record.guildId,
+            userId: record.userId,
+            requesterId: record.requesterId,
+          },
+        ]
       : [],
   );
 }
 
-export function visibleSyncs(
+// The syncs of one member's collection.
+export function collectionSyncs(
   records: Iterable<SyncRecord>,
   guildId: string,
-  viewerId: string,
+  userId: string,
 ): Array<SyncRecord> {
   return [...records]
-    .filter((record) => record.guildId === guildId && record.userId === viewerId)
+    .filter((record) => record.guildId === guildId && record.userId === userId)
     .toSorted((a, b) => a.createdAt - b.createdAt);
 }
 
 export function newSync(
-  fields: Pick<SyncRecord, "id" | "guildId" | "userId" | "user">,
+  fields: Pick<SyncRecord, "id" | "guildId" | "userId" | "requesterId" | "user">,
   now: number,
 ): SyncRecord {
   return {
@@ -189,7 +199,12 @@ function iso(time: number): string {
 
 // `missing`: the names a finished sync could not match.
 export function toSync(record: SyncRecord, missing: ReadonlyArray<string> = []): Sync {
-  const common = { id: record.id, userId: record.userId, startedAt: iso(record.createdAt) };
+  const common = {
+    id: record.id,
+    userId: record.userId,
+    requesterId: record.requesterId,
+    startedAt: iso(record.createdAt),
+  };
   const { phase } = record;
   switch (phase.status) {
     case "waiting":

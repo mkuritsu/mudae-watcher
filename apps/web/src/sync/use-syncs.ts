@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { parseSyncEvent, syncSocketUrl } from "../api.ts";
-import { collectionQuery } from "../queries.ts";
+import { collectionQuery, membersQuery } from "../queries.ts";
 import { addToCollection } from "./progress.ts";
 
 const MIN_RETRY_MS = 1000;
@@ -19,16 +19,16 @@ export function retryDelay(failures: number) {
 }
 
 export type SyncFeed = {
-  // The viewer's syncs in this server; null until the first update.
+  // The syncs of the collection; null until the first update.
   syncs: Array<Sync> | null;
   // The characters each sync added last, newest last.
   recent: ReadonlyMap<string, ReadonlyArray<CollectionCharacter>>;
 };
 
-// The viewer's syncs in this server, streamed by the worker as they progress. The characters a
+// The syncs of a member's collection, streamed by the worker as they progress. The characters a
 // sync saves go straight into the collection; once it is done, the collection is fetched again
 // for what it took away.
-export function useSyncs(guildId: string): SyncFeed {
+export function useSyncs(guildId: string, userId: string): SyncFeed {
   const [syncs, setSyncs] = useState<Array<Sync> | null>(null);
   const [recent, setRecent] = useState<ReadonlyMap<string, ReadonlyArray<CollectionCharacter>>>(
     new Map(),
@@ -51,7 +51,7 @@ export function useSyncs(guildId: string): SyncFeed {
       const batches = pending.splice(0);
       const characters = batches.flatMap((batch) => batch.characters);
       queryClient.setQueryData(
-        collectionQuery(guildId).queryKey,
+        collectionQuery(guildId, userId).queryKey,
         (collection) => collection && addToCollection(collection, characters),
       );
       setRecent((previous) => {
@@ -64,7 +64,7 @@ export function useSyncs(guildId: string): SyncFeed {
     }
 
     function connect() {
-      const current = new WebSocket(syncSocketUrl(guildId, location.href));
+      const current = new WebSocket(syncSocketUrl(guildId, userId, location.href));
       socket = current;
       current.addEventListener("message", (event) => {
         const update = parseSyncEvent(event.data);
@@ -96,7 +96,7 @@ export function useSyncs(guildId: string): SyncFeed {
       setSyncs(null);
       setRecent(new Map());
     };
-  }, [guildId, queryClient]);
+  }, [guildId, userId, queryClient]);
 
   useEffect(() => {
     const done = syncs?.filter((sync) => sync.status === "done" && !finished.current.has(sync.id));
@@ -106,10 +106,13 @@ export function useSyncs(guildId: string): SyncFeed {
     for (const sync of done) {
       finished.current.add(sync.id);
     }
-    queryClient.invalidateQueries(collectionQuery(guildId)).catch((error: unknown) => {
+    Promise.all([
+      queryClient.invalidateQueries(collectionQuery(guildId, userId)),
+      queryClient.invalidateQueries(membersQuery(guildId)),
+    ]).catch((error: unknown) => {
       console.error("Could not refresh the collection:", error);
     });
-  }, [guildId, queryClient, syncs]);
+  }, [guildId, userId, queryClient, syncs]);
 
   return { syncs, recent };
 }

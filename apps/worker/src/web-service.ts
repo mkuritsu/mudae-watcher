@@ -4,7 +4,9 @@ import type {
   GetMeResponse,
   Guild,
   ListGuildsResponse,
+  ListMembersResponse,
   LoginError,
+  Member,
   StartSyncResponse,
   User,
 } from "@mudae-watcher/api-contract";
@@ -24,12 +26,19 @@ import {
   canManageGuild,
   exchangeCode,
   getCurrentUser,
-  getCurrentUserGuilds,
   guildIconUrl,
   userAvatarUrl,
 } from "./discord.ts";
+import type { GuildUserWithStats } from "./guild.ts";
 import type { ActiveSession, SessionResult } from "./session.ts";
-import { dropSession, endSession, resumeSession, startSession } from "./session.ts";
+import {
+  dropSession,
+  endSession,
+  isGuildMember,
+  resumeSession,
+  sessionGuilds,
+  startSession,
+} from "./session.ts";
 import { guild, registrations, syncs } from "./stubs.ts";
 import { toSync } from "./sync-state.ts";
 import type { StartResult } from "./syncs.ts";
@@ -102,6 +111,16 @@ function toGuild(guild: DiscordGuild, registered: boolean): Guild {
     iconUrl: guildIconUrl(guild),
     registered,
     canManage: canManageGuild(guild),
+  };
+}
+
+function toMember(user: GuildUserWithStats): Member {
+  return {
+    id: user.userId,
+    username: user.username,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
+    characterCount: user.characterCount,
   };
 }
 
@@ -220,7 +239,7 @@ async function getMe(c: Context<WebEnv>) {
 
 async function listGuilds(c: Context<WebEnv>) {
   const [guilds, registered] = await Promise.all([
-    getCurrentUserGuilds(c.var.session.accessToken),
+    sessionGuilds(c.env, c.var.session),
     registrations(c.env).list(),
   ]);
   if (!guilds.ok) {
@@ -233,37 +252,58 @@ async function listGuilds(c: Context<WebEnv>) {
   return c.json({ guilds: result } satisfies ListGuildsResponse);
 }
 
-// Only ever the session user's own characters, so it needs no Discord membership check.
-async function getCollection(c: Context<WebEnv, "/guilds/:guildId/collection">) {
-  const guildId = c.req.param("guildId");
-  if (!(await registrations(c.env).has(guildId))) {
-    return serverNotFound(c);
-  }
-  const characters = await guild(c.env, guildId).listCollection(c.var.session.userId);
-  return c.json({
-    characters: characters.map(toCollectionCharacter),
-  } satisfies GetCollectionResponse);
-}
-
 function serverNotFound(c: Context) {
   return c.json({ error: "Server not found" } satisfies ApiError, 404);
 }
 
-type MemberGuild = { ok: true; guild: DiscordGuild } | { ok: false; response: Response };
+type Access = { ok: true } | { ok: false; response: Response };
 
-// The registered guild, as Discord shows it to the session user, who must be a member.
-async function memberGuild(c: Context<WebEnv>, guildId: string): Promise<MemberGuild> {
-  const [guilds, registered] = await Promise.all([
-    getCurrentUserGuilds(c.var.session.accessToken),
+// The guild must be registered and the session user one of its members.
+async function requireMember(c: Context<WebEnv>, guildId: string): Promise<Access> {
+  const [member, registered] = await Promise.all([
+    isGuildMember(c.env, c.var.session, guildId),
     registrations(c.env).has(guildId),
   ]);
-  if (!guilds.ok) {
-    return { ok: false, response: await sessionDiscordFailed(c, guilds.error) };
+  if (!member.ok) {
+    return { ok: false, response: await sessionDiscordFailed(c, member.error) };
   }
-  const found = guilds.data.find(({ id }) => id === guildId);
-  return found && registered
-    ? { ok: true, guild: found }
+  return member.data && registered ? { ok: true } : { ok: false, response: serverNotFound(c) };
+}
+
+// Anyone in the guild can see a member's collection; seeing one's own needs no Discord check.
+async function canSeeCollection(
+  c: Context<WebEnv>,
+  guildId: string,
+  userId: string,
+): Promise<Access> {
+  if (userId !== c.var.session.userId) {
+    return requireMember(c, guildId);
+  }
+  return (await registrations(c.env).has(guildId))
+    ? { ok: true }
     : { ok: false, response: serverNotFound(c) };
+}
+
+async function listMembers(c: Context<WebEnv, "/guilds/:guildId/members">) {
+  const guildId = c.req.param("guildId");
+  const access = await requireMember(c, guildId);
+  if (!access.ok) {
+    return access.response;
+  }
+  const users = await guild(c.env, guildId).listUsers();
+  return c.json({ members: users.map(toMember) } satisfies ListMembersResponse);
+}
+
+async function getCollection(c: Context<WebEnv, "/guilds/:guildId/members/:userId/collection">) {
+  const { guildId, userId } = c.req.param();
+  const access = await canSeeCollection(c, guildId, userId);
+  if (!access.ok) {
+    return access.response;
+  }
+  const characters = await guild(c.env, guildId).listCollection(userId);
+  return c.json({
+    characters: characters.map(toCollectionCharacter),
+  } satisfies GetCollectionResponse);
 }
 
 function started(c: Context, result: StartResult) {
@@ -276,37 +316,44 @@ function started(c: Context, result: StartResult) {
   return c.json({ sync: toSync(result.record) } satisfies StartSyncResponse, 201);
 }
 
-// Streams the session user's syncs in this guild (see `Syncs`). Cookies come with any site's
-// WebSocket, so the origin must be this one.
-async function syncSocket(c: Context<WebEnv, "/guilds/:guildId/syncs/socket">) {
+// Streams the syncs of a member's collection (see `Syncs`). Cookies come with any site's WebSocket,
+// so the origin must be this one.
+async function syncSocket(c: Context<WebEnv, "/guilds/:guildId/members/:userId/syncs/socket">) {
   if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
     return c.json({ error: "Expected a WebSocket upgrade" } satisfies ApiError, 426);
   }
   if (c.req.header("origin") !== new URL(c.req.url).origin) {
     return c.json({ error: "Forbidden" } satisfies ApiError, 403);
   }
-  const guildId = c.req.param("guildId");
-  if (!(await registrations(c.env).has(guildId))) {
-    return serverNotFound(c);
+  const { guildId, userId } = c.req.param();
+  const access = await canSeeCollection(c, guildId, userId);
+  if (!access.ok) {
+    return access.response;
   }
   const url = new URL("https://syncs/viewer");
-  url.search = new URLSearchParams({ guildId, userId: c.var.session.userId }).toString();
+  url.search = new URLSearchParams({ guildId, userId }).toString();
   const response = await syncs(c.env).fetch(url, { headers: { upgrade: "websocket" } });
   return new Response(null, { status: response.status, webSocket: response.webSocket });
 }
 
-async function startSync(c: Context<WebEnv, "/guilds/:guildId/syncs">) {
-  const guildId = c.req.param("guildId");
-  const member = await memberGuild(c, guildId);
-  if (!member.ok) {
-    return member.response;
+// Any member can sync anyone's collection: the bot only trusts what Mudae lists. Someone else's
+// must be a member the bot has seen play, which the website lists.
+async function startSync(c: Context<WebEnv, "/guilds/:guildId/members/:userId/syncs">) {
+  const { guildId, userId } = c.req.param();
+  const { userId: requesterId } = c.var.session;
+  const access = await requireMember(c, guildId);
+  if (!access.ok) {
+    return access.response;
   }
-  return started(c, await syncs(c.env).startHarem(guildId, c.var.session.userId));
+  if (userId !== requesterId && !(await guild(c.env, guildId).getUser(userId))) {
+    return c.json({ error: "Member not found" } satisfies ApiError, 404);
+  }
+  return started(c, await syncs(c.env).startHarem(guildId, userId, requesterId));
 }
 
-async function cancelSync(c: Context<WebEnv, "/guilds/:guildId/syncs/current">) {
-  const guildId = c.req.param("guildId");
-  const cancelled = await syncs(c.env).cancel(guildId, c.var.session.userId);
+async function cancelSync(c: Context<WebEnv, "/guilds/:guildId/members/:userId/syncs/current">) {
+  const { guildId, userId } = c.req.param();
+  const cancelled = await syncs(c.env).cancel(guildId, userId, c.var.session.userId);
   return cancelled
     ? c.body(null, 204)
     : c.json({ error: "No sync is running" } satisfies ApiError, 404);
@@ -318,7 +365,7 @@ function health(c: Context) {
 
 export const webService = new Hono<WebEnv>()
   // Before the middleware that changes response headers: a WebSocket upgrade must pass unchanged.
-  .get("/guilds/:guildId/syncs/socket", requireLogin, syncSocket)
+  .get("/guilds/:guildId/members/:userId/syncs/socket", requireLogin, syncSocket)
   .use(noStore)
   .use(csrf())
   .get("/health", health)
@@ -327,6 +374,7 @@ export const webService = new Hono<WebEnv>()
   .post("/auth/logout", logout)
   .get("/me", requireLogin, getMe)
   .get("/guilds", requireLogin, listGuilds)
-  .get("/guilds/:guildId/collection", requireLogin, getCollection)
-  .post("/guilds/:guildId/syncs", requireLogin, startSync)
-  .delete("/guilds/:guildId/syncs/current", requireLogin, cancelSync);
+  .get("/guilds/:guildId/members", requireLogin, listMembers)
+  .get("/guilds/:guildId/members/:userId/collection", requireLogin, getCollection)
+  .post("/guilds/:guildId/members/:userId/syncs", requireLogin, startSync)
+  .delete("/guilds/:guildId/members/:userId/syncs/current", requireLogin, cancelSync);

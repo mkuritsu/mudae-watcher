@@ -5,7 +5,8 @@ import { COMMAND_WINDOW_MS, HaremTracker } from "../src/harem-tracker.ts";
 const guildId = "100000000000000001";
 const channelId = "200000000000000002";
 const userId = "300000000000000003";
-const target = { syncId: "sync-1", guildId, userId };
+const requesterId = "400000000000000004";
+const target = { syncId: "sync-1", guildId, userId, requesterId: userId };
 
 let tracker: HaremTracker;
 
@@ -99,6 +100,29 @@ describe("HaremTracker", () => {
     tracker.setListening([{ ...target, syncId: "sync-2" }]);
 
     expect(reply()).toBeNull();
+  });
+
+  it("matches the $mm @owner of a member syncing someone else's harem", () => {
+    const theirs = { syncId: "sync-2", guildId, userId, requesterId };
+    tracker.setListening([theirs]);
+
+    expect(command("$mm", 0, requesterId)).toBe(false);
+    expect(command("$mm", 0, userId)).toBe(false);
+    expect(command(`$mm <@${userId}>`, 0, userId)).toBe(false);
+    expect(command(`$mm <@${userId}>`, 100, requesterId)).toBe(true);
+    expect(reply()).toEqual({ target: theirs, commandId: "command-100" });
+  });
+
+  it("tells apart the syncs of one requester by whose harem they read", () => {
+    const own = { syncId: "own", guildId, userId: requesterId, requesterId };
+    const theirs = { syncId: "theirs", guildId, userId, requesterId };
+    tracker.setListening([own, theirs]);
+
+    command(`$mm <@!${userId}>`, 0, requesterId);
+    command("$mm", 500, requesterId);
+
+    expect(reply("m1", 1000)?.target).toEqual(theirs);
+    expect(reply("m2", 1200)?.target).toEqual(own);
   });
 
   it("forgets a sync the worker refused", () => {

@@ -7,11 +7,13 @@ import { useServerMorph } from "./server-morph.ts";
 
 type ServerCardProps = {
   guild: Guild;
+  // Opens the viewer's own collection, with its saved view.
+  viewerId: string;
   wave: number;
   unwatchedHintId: string;
 };
 
-export function ServerCard({ guild, wave, unwatchedHintId }: ServerCardProps) {
+export function ServerCard({ guild, viewerId, wave, unwatchedHintId }: ServerCardProps) {
   const iconMorph = useServerMorph(guild.id, "icon");
   const nameMorph = useServerMorph(guild.id, "name");
   const content = (
@@ -44,7 +46,7 @@ export function ServerCard({ guild, wave, unwatchedHintId }: ServerCardProps) {
       className={`server-card wave-${wave}`}
       to="/servers/$guildId"
       params={{ guildId: guild.id }}
-      search={() => restoreView(guild.id, {})}
+      search={() => restoreView(guild.id, viewerId, {})}
       viewTransition
     >
       {content}

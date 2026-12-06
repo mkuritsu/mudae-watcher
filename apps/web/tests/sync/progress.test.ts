@@ -18,7 +18,12 @@ import {
   switchDelay,
 } from "../../src/sync/progress.ts";
 
-const common = { id: "sync-1", userId: "1", startedAt: "2026-12-06T12:00:00.000Z" } as const;
+const common = {
+  id: "sync-1",
+  userId: "1",
+  requesterId: "1",
+  startedAt: "2026-12-06T12:00:00.000Z",
+} as const;
 const expiresAt = "2026-12-06T12:05:00.000Z";
 
 const waiting = Sync.parse({ ...common, status: "waiting", expiresAt });
@@ -144,6 +149,15 @@ describe("describeResult", () => {
       detail: "1,200 characters in your collection: 3 new, 1 gone.",
       tone: "done",
     });
+  });
+
+  it("names the owner of someone else's collection", () => {
+    expect(describeResult(done(), "Nelly").detail).toBe(
+      "1,200 characters in Nelly’s collection: 3 new, 1 gone.",
+    );
+    expect(describeResult(failed("not-sent"), "Nelly").detail).toBe(
+      "Mudae Watcher stopped waiting for Nelly’s $mm after five minutes. Nelly’s collection didn’t change.",
+    );
   });
 
   it("says so when some names were left out", () => {

@@ -73,12 +73,15 @@ Collections are also filled in bulk, through syncs that the global `Syncs` Durab
 deadlines). A sync's record stays small in the DO's KV storage; the `$mm` pages and the names it
 could not match, which grow with the harem, are in its SQL tables (`src/sync-tables.ts`, append-only `MIGRATIONS` through
 `src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can hibernate between events.
-A member's "Sync with Mudae" (`POST /api/guilds/:guildId/syncs`) is the only thing that makes the bot
-listen: the bot keeps a hibernating WebSocket to the DO (`GET /bot/syncs/socket`, `src/sync-link.ts`;
+A "Sync with Mudae" of a member's collection (`POST /api/guilds/:guildId/members/:userId/syncs`) is
+the only thing that makes the bot listen. Any member of the guild can sync anyone's collection the bot
+has seen play (Mudae's reply is the only thing trusted): the sync's `requesterId` sends a bare `$mm`
+for their own harem or `$mm @owner` for someone else's (`haremCommandOwner` in `src/mudae/harem.ts`),
+and the bot matches that exact pair. The bot keeps a hibernating WebSocket to the DO (`GET /bot/syncs/socket`, `src/sync-link.ts`;
 its pings are auto-answered without waking the DO), which pushes the syncs waiting for or reading a
 `$mm` after every change. A sync waits five minutes for a bare `$mm` (then fails as `not-sent`, and
 the bot is told at once), and three minutes between pages. The bot matches Mudae's reply to the
-oldest pending `$mm` in that channel from a user still listened for (`src/harem-tracker.ts`) and posts
+oldest pending `$mm` in that channel from a requester still listened for (`src/harem-tracker.ts`) and posts
 each page as the user turns it (`POST /bot/syncs/:syncId/pages`; Mudae edits one message), with
 the embed's thumbnail (`imageUrl`), which the website shows on its stack of `$mm` pages. Once the
 worker takes the first page, the bot reacts to the user's `$mm` with 🔍 (it needs the Add Reactions
@@ -90,17 +93,22 @@ finished sync's `missing`; only when not one name matches does the sync fail as 
 changing anything. After the last batch, `Guild.keepOnly` takes away the characters the `$mm` did
 not list. A save that stops for over five minutes (an evicted DO) fails as `error`, having saved the
 batches before it, and only a sync still waiting or reading can be cancelled. There is one active
-sync per member and guild. The website follows its syncs over
-`GET /api/guilds/:guildId/syncs/socket`, which only accepts its own origin (cookies come with any
-site's WebSocket): a `syncs` event with the viewer's syncs after every change, and a `characters`
-event with the characters each batch added to their collection. The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
+sync per collection (member and guild), cancelled only by its requester or the owner. The website
+follows the syncs of the collection it shows over
+`GET /api/guilds/:guildId/members/:userId/syncs/socket`, which only accepts its own origin (cookies
+come with any site's WebSocket): a `syncs` event with that collection's syncs after every change, and
+a `characters` event with the characters each batch added to it. The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
 the bot logs the first page of every `$mm` it reads, so take samples from those logs and turn them
 into tests.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted
 under `/api`: Discord OAuth2 login, the current user and their guilds (`src/discord.ts` talks to
-Discord). Logins are server-side sessions (`src/session.ts`): the `HttpOnly` cookie (`__Host-session`
+Discord), and per guild its members (`/members`, the `Guild`'s users) and each member's collection
+and syncs (`/members/:userId/...`). Seeing one's own collection only needs the guild registered;
+anything about another member needs the session user in the guild, which `isGuildMember`
+(`src/session.ts`) answers from the guild IDs the `Sessions` DO caches for five minutes, since
+Discord rate limits `/users/@me/guilds` tightly (`GET /api/guilds` refreshes the cache). Logins are server-side sessions (`src/session.ts`): the `HttpOnly` cookie (`__Host-session`
 over https) holds only a random session ID, and the `Sessions` Durable Object stores its SHA-256 hash
 with the user's Discord access and refresh tokens. `requireLogin` refreshes a token that expires within
 a day and extends the session (30 days since the last refresh); logout deletes the session and clears
@@ -222,8 +230,12 @@ rather than code that fights them:
 - Opening a server morphs its card into the page: links pass `viewTransition` (the browser's View
   Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
   `<ViewTransition>` does not fire, since TanStack Router commits navigations synchronously.
-- A watched server's page shows the logged-in user's collection (`GET /api/guilds/:guildId/collection`)
-  as cards that lean away from the mouse: the part under the pointer sinks back (`src/collection/`:
+- A watched server's page shows one member's collection
+  (`GET /api/guilds/:guildId/members/:userId/collection`): the viewer's own, or the one the `member`
+  search param names, picked from every member the bot has seen play in the member picker
+  (`src/components/member-picker.tsx`, the viewer first, each one a link carrying that collection's
+  saved view). Discord IDs in the URL stay strings: the router's search parser leaves digit-only
+  values unparsed (`src/router.tsx`). The collection shows as cards that lean away from the mouse: the part under the pointer sinks back (`src/collection/`:
   `tilt.ts` is the tested maths, `use-card-tilt.ts` measures the unmoving `.collection-slot` and
   passes the tilt to the card as custom properties). The card art is the character's stored
   `imageUrl` (a mudae.net upload, loaded with `referrerPolicy="no-referrer"` since mudae.net refuses
@@ -236,21 +248,22 @@ rather than code that fights them:
   route's `validateSearch`); `src/collection/browse.ts` is the tested logic behind them. The search
   box folds into its icon while empty; one sort menu holds the field and the direction; every series
   is enabled by default, and the URL stores whichever is shorter, the shown (`series`) or hidden
-  (`hide`) list. The sort (shared by every server) and each server's series filters are also saved in
-  local storage (`src/collection/saved-view.ts`): dashboard links carry them, and the route's
+  (`hide`) list. The sort and series filters are also saved in local storage for each collection (server and
+  member) on its own (`src/collection/saved-view.ts`): dashboard and member picker links carry them, and the route's
   `beforeLoad` restores them into a URL that sets neither (a redirect would lose the morph, hence
   the links). The search text is never saved. Cards play their entrance only on the first visit's first render; after that,
   sorting and filtering only slide the cards to their new places (`use-flip.ts`, FLIP with
   `translate` on the slot). As soon as the page is scrolled, a back-to-top button rises into the
   bottom-right corner (`src/components/back-to-top.tsx`). It is portalled into `<body>`, since a
   transformed or contained ancestor would pin a `position: fixed` element to itself.
-- A watched server's page also hosts syncs: `useSyncs` (`src/sync/use-syncs.ts`) keeps the sync
-  socket open, puts the characters a sync saves straight into the collection's query data (at most
+- A watched server's page also hosts syncs of the collection shown: `useSyncs`
+  (`src/sync/use-syncs.ts`) keeps that collection's sync socket open, puts the characters a sync saves straight into the collection's query data (at most
   every 300ms, so a large collection re-sorts smoothly) and refetches the collection when a sync is
   done, for what it took away. Cards that join the collection while it is on screen pop into their
   slot in waves (`src/collection/use-arrivals.ts`, scaling the slot, since the card's own `scale` is
-  its hover). "Sync with Mudae" opens a modal `<dialog>` (`src/components/sync-dialog.tsx`) with a
-  page per step (send `$mm`, turn its pages, add characters, result), sliding from one to the next.
+  its hover). "Sync with Mudae" opens a modal `<dialog>` (`src/components/sync-dialog.tsx`), which asks for
+  `$mm` or, on someone else's collection, `$mm @owner` (and names whoever else started a running
+  sync), with a page per step (send `$mm`, turn its pages, add characters, result), sliding from one to the next.
   The pure, tested `src/sync/progress.ts` decides the pages: one step at a time, each up for at
   least `PAGE_DWELL_MS` and held `PAGE_HOLD_MS` after its step ends so its last change (the 🔍
   reaction landing, the last page turning) is seen; failures go straight to the result. Every page

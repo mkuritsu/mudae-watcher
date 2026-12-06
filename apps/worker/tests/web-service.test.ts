@@ -3,14 +3,15 @@ import {
   GetCollectionResponse,
   GetMeResponse,
   ListGuildsResponse,
+  ListMembersResponse,
   StartSyncResponse,
 } from "@mudae-watcher/api-contract";
-import type { Registration } from "@mudae-watcher/service-contract";
+import type { GuildUser, Registration } from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { sha256Hex } from "../src/crypto.ts";
-import type { OwnedCharacter } from "../src/guild.ts";
+import type { GuildUserWithStats, OwnedCharacter } from "../src/guild.ts";
 import type { SessionTokens, StoredSession } from "../src/session.ts";
 import { SESSION_TTL_MS } from "../src/session.ts";
 import type { SyncRecord } from "../src/sync-state.ts";
@@ -41,6 +42,16 @@ const discordUser = {
 
 class MemorySessions {
   readonly sessions = new Map<string, StoredSession>();
+  readonly memberships = new Map<string, { guildIds: Array<string>; checkedAt: number }>();
+
+  guildIds(idHash: string, checkedAfter: number) {
+    const membership = this.memberships.get(idHash);
+    return membership && membership.checkedAt > checkedAfter ? membership.guildIds : undefined;
+  }
+
+  saveGuildIds(idHash: string, guildIds: Array<string>) {
+    this.memberships.set(idHash, { guildIds: [...guildIds], checkedAt: Date.now() });
+  }
 
   create(idHash: string, session: StoredSession) {
     this.sessions.set(idHash, session);
@@ -72,22 +83,25 @@ class MemorySyncs {
     return this.records.find((record) => record.guildId === guildId && record.userId === userId);
   }
 
-  startHarem(guildId: string, forUser: string) {
+  startHarem(guildId: string, forUser: string, requesterId: string) {
     const existing = this.active(guildId, forUser);
     if (existing) {
       return { ok: false, record: existing };
     }
     const record = newSync(
-      { id: `sync-${this.records.length}`, guildId, userId: forUser, user: null },
+      { id: `sync-${this.records.length}`, guildId, userId: forUser, requesterId, user: null },
       Date.now(),
     );
     this.records.push(record);
     return { ok: true, record };
   }
 
-  cancel(guildId: string, forUser: string) {
+  cancel(guildId: string, forUser: string, cancelledBy: string) {
     const index = this.records.findIndex(
-      (record) => record.guildId === guildId && record.userId === forUser,
+      (record) =>
+        record.guildId === guildId &&
+        record.userId === forUser &&
+        (record.requesterId === cancelledBy || record.userId === cancelledBy),
     );
     return index !== -1 && this.records.splice(index, 1).length > 0;
   }
@@ -97,6 +111,7 @@ const app = new Hono<{ Bindings: Env }>().route("/api", webService);
 
 let registrations: Array<Registration>;
 let characters: Array<OwnedCharacter>;
+let users: Array<GuildUserWithStats>;
 let syncs: MemorySyncs;
 let guildNames: Array<string>;
 let sessions: MemorySessions;
@@ -106,6 +121,7 @@ beforeEach(() => {
   registrations = [{ guildId: registered, registeredAt: "2026-12-04T12:00:00.000Z" }];
   sessions = new MemorySessions();
   characters = [];
+  users = [];
   syncs = new MemorySyncs();
   guildNames = [];
   discord = vi.fn<(request: Request) => Response | Promise<Response>>(() =>
@@ -139,6 +155,8 @@ function env(overrides: Partial<Env> = {}) {
         return {
           listCollection: (ownerId: string) =>
             characters.filter((character) => character.ownerId === ownerId),
+          listUsers: () => users,
+          getUser: (id: string): GuildUser | undefined => users.find((user) => user.userId === id),
         };
       },
     },
@@ -743,10 +761,14 @@ describe("GET /api/guilds", () => {
   });
 });
 
-describe("GET /api/guilds/:guildId/collection", () => {
+const otherId = "90000000000000009";
+const collectionPath = (userIdInPath: string, guildId = registered) =>
+  `/api/guilds/${guildId}/members/${userIdInPath}/collection`;
+
+describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
   const claimedAt = Date.parse("2026-12-05T12:00:00.000Z");
 
-  it("lists the logged-in user's characters in the guild", async () => {
+  it("lists the logged-in user's characters in the guild, without asking Discord", async () => {
     await storeSession();
     characters = [
       {
@@ -769,7 +791,7 @@ describe("GET /api/guilds/:guildId/collection", () => {
       },
     ];
 
-    const response = await request(`/api/guilds/${registered}/collection`, withSession());
+    const response = await request(collectionPath(userId), withSession());
 
     expect(response.status).toBe(200);
     expect(GetCollectionResponse.parse(await response.json())).toEqual({
@@ -784,12 +806,46 @@ describe("GET /api/guilds/:guildId/collection", () => {
       ],
     });
     expect(guildNames).toEqual([registered]);
+    expect(discord).not.toHaveBeenCalled();
+  });
+
+  it("lists another member's characters to a member of the guild", async () => {
+    await storeSession();
+    memberOf();
+    characters = [
+      {
+        characterId: "1",
+        name: "Theirs",
+        uniqueName: "Theirs",
+        series: "Series",
+        ownerId: otherId,
+        claimedAt,
+        imageUrl: null,
+      },
+    ];
+
+    const response = await request(collectionPath(otherId), withSession());
+
+    expect(response.status).toBe(200);
+    expect(GetCollectionResponse.parse(await response.json()).characters).toMatchObject([
+      { id: "1", name: "Theirs" },
+    ]);
+  });
+
+  it("hides another member's characters from someone outside the guild", async () => {
+    await storeSession();
+    onDiscord({ "/users/@me/guilds": () => Response.json([]) });
+
+    const response = await request(collectionPath(otherId), withSession());
+
+    expect(response.status).toBe(404);
+    expect(guildNames).toEqual([]);
   });
 
   it("answers 404 for a guild that is not registered, without touching its storage", async () => {
     await storeSession();
 
-    const response = await request(`/api/guilds/${unregistered}/collection`, withSession());
+    const response = await request(collectionPath(userId, unregistered), withSession());
 
     expect(response.status).toBe(404);
     expect(ApiError.parse(await response.json())).toEqual({ error: "Server not found" });
@@ -797,7 +853,7 @@ describe("GET /api/guilds/:guildId/collection", () => {
   });
 
   it("requires a login", async () => {
-    const response = await request(`/api/guilds/${registered}/collection`);
+    const response = await request(collectionPath(userId));
 
     expect(response.status).toBe(401);
   });
@@ -816,27 +872,125 @@ function sameSite(method: string): RequestInit {
   return { method, headers: { cookie: sessionCookie, origin } };
 }
 
-describe("POST /api/guilds/:guildId/syncs", () => {
+const syncsPath = (userIdInPath: string, guildId = registered) =>
+  `/api/guilds/${guildId}/members/${userIdInPath}/syncs`;
+
+const otherUser: GuildUserWithStats = {
+  userId: otherId,
+  username: "rem",
+  displayName: "Rem",
+  avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
+  characterCount: 3,
+};
+
+describe("GET /api/guilds/:guildId/members", () => {
+  it("lists the members the bot has seen play", async () => {
+    await storeSession();
+    memberOf();
+    users = [otherUser];
+
+    const response = await request(`/api/guilds/${registered}/members`, withSession());
+
+    expect(response.status).toBe(200);
+    expect(ListMembersResponse.parse(await response.json())).toEqual({
+      members: [
+        {
+          id: otherId,
+          username: "rem",
+          displayName: "Rem",
+          avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
+          characterCount: 3,
+        },
+      ],
+    });
+  });
+
+  it("asks Discord about the user's guilds once every few minutes", async () => {
+    await storeSession();
+    memberOf();
+
+    await request(`/api/guilds/${registered}/members`, withSession());
+    await request(collectionPath(otherId), withSession());
+    expect(discordRequests("/users/@me/guilds")).toHaveLength(1);
+
+    vi.useFakeTimers({ now: Date.now() + 6 * 60_000, toFake: ["Date"] });
+    try {
+      await request(`/api/guilds/${registered}/members`, withSession());
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(discordRequests("/users/@me/guilds")).toHaveLength(2);
+  });
+
+  it("reuses the guilds the dashboard just listed", async () => {
+    await storeSession();
+    memberOf();
+
+    await request("/api/guilds", withSession());
+    const response = await request(`/api/guilds/${registered}/members`, withSession());
+
+    expect(response.status).toBe(200);
+    expect(discordRequests("/users/@me/guilds")).toHaveLength(1);
+  });
+
+  it("answers 404 when the user is not in the guild", async () => {
+    await storeSession();
+    onDiscord({ "/users/@me/guilds": () => Response.json([]) });
+
+    const response = await request(`/api/guilds/${registered}/members`, withSession());
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("POST /api/guilds/:guildId/members/:userId/syncs", () => {
   it("starts listening for the user's $mm", async () => {
     await storeSession();
     memberOf();
 
-    const response = await request(`/api/guilds/${registered}/syncs`, sameSite("POST"));
+    const response = await request(syncsPath(userId), sameSite("POST"));
 
     expect(response.status).toBe(201);
     expect(StartSyncResponse.parse(await response.json()).sync).toMatchObject({
       status: "waiting",
       userId,
+      requesterId: userId,
     });
+  });
+
+  it("starts listening for the user's $mm of another member's harem", async () => {
+    await storeSession();
+    memberOf();
+    users = [otherUser];
+
+    const response = await request(syncsPath(otherId), sameSite("POST"));
+
+    expect(response.status).toBe(201);
+    expect(StartSyncResponse.parse(await response.json()).sync).toMatchObject({
+      status: "waiting",
+      userId: otherId,
+      requesterId: userId,
+    });
+  });
+
+  it("answers 404 for someone the bot never saw play", async () => {
+    await storeSession();
+    memberOf();
+
+    const response = await request(syncsPath(otherId), sameSite("POST"));
+
+    expect(response.status).toBe(404);
+    expect(ApiError.parse(await response.json())).toEqual({ error: "Member not found" });
+    expect(syncs.records).toEqual([]);
   });
 
   it("answers 409 while a sync is running", async () => {
     await storeSession();
     memberOf();
     const init = sameSite("POST");
-    await request(`/api/guilds/${registered}/syncs`, init);
+    await request(syncsPath(userId), init);
 
-    const response = await request(`/api/guilds/${registered}/syncs`, init);
+    const response = await request(syncsPath(userId), init);
 
     expect(response.status).toBe(409);
     expect(syncs.records).toHaveLength(1);
@@ -846,7 +1000,7 @@ describe("POST /api/guilds/:guildId/syncs", () => {
     await storeSession();
     onDiscord({ "/users/@me/guilds": () => Response.json([]) });
 
-    const response = await request(`/api/guilds/${registered}/syncs`, sameSite("POST"));
+    const response = await request(syncsPath(userId), sameSite("POST"));
 
     expect(response.status).toBe(404);
     expect(syncs.records).toEqual([]);
@@ -858,37 +1012,57 @@ describe("POST /api/guilds/:guildId/syncs", () => {
       "/users/@me/guilds": () => Response.json([guild(unregistered, "Book Club")]),
     });
 
-    const response = await request(`/api/guilds/${unregistered}/syncs`, sameSite("POST"));
+    const response = await request(syncsPath(userId, unregistered), sameSite("POST"));
 
     expect(response.status).toBe(404);
   });
 });
 
-describe("DELETE /api/guilds/:guildId/syncs/current", () => {
+describe("DELETE /api/guilds/:guildId/members/:userId/syncs/current", () => {
   it("cancels the user's sync", async () => {
     await storeSession();
-    syncs.startHarem(registered, userId);
+    syncs.startHarem(registered, userId, userId);
 
-    const response = await request(`/api/guilds/${registered}/syncs/current`, sameSite("DELETE"));
+    const response = await request(`${syncsPath(userId)}/current`, sameSite("DELETE"));
 
     expect(response.status).toBe(204);
     expect(syncs.records).toEqual([]);
   });
 
+  it("cancels the sync the user started of another member's collection", async () => {
+    await storeSession();
+    syncs.startHarem(registered, otherId, userId);
+
+    const response = await request(`${syncsPath(otherId)}/current`, sameSite("DELETE"));
+
+    expect(response.status).toBe(204);
+    expect(syncs.records).toEqual([]);
+  });
+
+  it("leaves alone a sync someone else started of someone else's collection", async () => {
+    await storeSession();
+    syncs.startHarem(registered, otherId, "70000000000000007");
+
+    const response = await request(`${syncsPath(otherId)}/current`, sameSite("DELETE"));
+
+    expect(response.status).toBe(404);
+    expect(syncs.records).toHaveLength(1);
+  });
+
   it("answers 404 without a sync", async () => {
     await storeSession();
 
-    const response = await request(`/api/guilds/${registered}/syncs/current`, sameSite("DELETE"));
+    const response = await request(`${syncsPath(userId)}/current`, sameSite("DELETE"));
 
     expect(response.status).toBe(404);
   });
 });
 
-describe("GET /api/guilds/:guildId/syncs/socket", () => {
+describe("GET /api/guilds/:guildId/members/:userId/syncs/socket", () => {
   it("expects a WebSocket upgrade", async () => {
     await storeSession();
 
-    const response = await request(`/api/guilds/${registered}/syncs/socket`, withSession());
+    const response = await request(`${syncsPath(userId)}/socket`, withSession());
 
     expect(response.status).toBe(426);
   });
@@ -896,15 +1070,26 @@ describe("GET /api/guilds/:guildId/syncs/socket", () => {
   it("refuses another site's page", async () => {
     await storeSession();
 
-    const response = await request(`/api/guilds/${registered}/syncs/socket`, {
+    const response = await request(`${syncsPath(userId)}/socket`, {
       headers: { cookie: sessionCookie, upgrade: "websocket", origin: "https://evil.example" },
     });
 
     expect(response.status).toBe(403);
   });
 
+  it("hides another member's syncs from someone outside the guild", async () => {
+    await storeSession();
+    onDiscord({ "/users/@me/guilds": () => Response.json([]) });
+
+    const response = await request(`${syncsPath(otherId)}/socket`, {
+      headers: { cookie: sessionCookie, upgrade: "websocket", origin },
+    });
+
+    expect(response.status).toBe(404);
+  });
+
   it("requires a login", async () => {
-    const response = await request(`/api/guilds/${registered}/syncs/socket`, {
+    const response = await request(`${syncsPath(userId)}/socket`, {
       headers: { upgrade: "websocket", origin },
     });
 

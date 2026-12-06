@@ -10,9 +10,9 @@ export type HaremPage = {
   imageUrl: string | null;
 };
 
-// Only the bare command: flags and arguments can filter the harem (`$mm Re:Zero`) or show
-// someone else's (`$mm @user`), and a sync must read the user's whole collection.
-const haremCommandPattern = /^\$(?:mm|mymarry|harem)$/i;
+// The bare command shows the sender's harem and a mention someone else's (`$mm @user`). Anything
+// else can filter the harem (`$mm Re:Zero`), and a sync must read the whole collection.
+const haremCommandPattern = /^\$(?:mm|mymarry|harem)(?:\s+<@!?(\d+)>)?$/i;
 
 const pageCounterPattern = /(\d+)\s*\/\s*(\d+)/;
 
@@ -29,8 +29,10 @@ function httpsUrl(url: string | undefined): string | null {
   return url && URL.canParse(url) && new URL(url).protocol === "https:" ? url : null;
 }
 
-export function isHaremCommand(content: string): boolean {
-  return haremCommandPattern.test(content.trim());
+// Whose whole harem a message asks Mudae for, or null when it is not such a command.
+export function haremCommandOwner(content: string, senderId: string): string | null {
+  const match = haremCommandPattern.exec(content.trim());
+  return match ? (match[1] ?? senderId) : null;
 }
 
 // A harem line is a character's name, which flags may follow with keys, kakera or an image link.

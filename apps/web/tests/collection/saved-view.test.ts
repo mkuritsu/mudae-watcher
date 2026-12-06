@@ -14,46 +14,53 @@ afterEach(() => {
 
 describe("saved collection view", () => {
   it("restores nothing before anything is saved", () => {
-    expect(isEmptyView(restoreView("1", {}))).toBe(true);
+    expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);
   });
 
-  it("restores the sort everywhere and the series filters per server", () => {
-    saveView("1", { sort: "series", order: "desc", hide: ["One Piece"] });
+  it("restores the sort and series filters of each member's collection on its own", () => {
+    saveView("1", "a", { sort: "series", order: "desc", hide: ["One Piece"] });
+    saveView("1", "b", { sort: "name" });
 
-    expect(restoreView("1", {})).toEqual({ sort: "series", order: "desc", hide: ["One Piece"] });
-    expect(restoreView("2", {})).toEqual({ sort: "series", order: "desc" });
+    expect(restoreView("1", "a", {})).toEqual({
+      sort: "series",
+      order: "desc",
+      hide: ["One Piece"],
+    });
+    expect(restoreView("1", "b", {})).toEqual({ sort: "name" });
+    expect(isEmptyView(restoreView("2", "a", {}))).toBe(true);
   });
 
   it("restores only what the URL does not set", () => {
-    saveView("1", { sort: "name", series: ["Bleach"] });
+    saveView("1", "a", { sort: "name", series: ["Bleach"] });
 
-    expect(restoreView("1", { order: "asc" })).toEqual({ series: ["Bleach"] });
-    expect(restoreView("1", { hide: ["Naruto"] })).toEqual({ sort: "name" });
+    expect(restoreView("1", "a", { order: "asc" })).toEqual({ series: ["Bleach"] });
+    expect(restoreView("1", "a", { hide: ["Naruto"] })).toEqual({ sort: "name" });
   });
 
   it("forgets what is back to the default", () => {
-    saveView("1", { sort: "name", hide: ["Bleach"] });
+    saveView("1", "a", { sort: "name", hide: ["Bleach"] });
 
-    saveView("1", {});
+    saveView("1", "a", {});
 
-    expect(isEmptyView(restoreView("1", {}))).toBe(true);
+    expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);
     expect(localStorage).toHaveLength(0);
   });
 
   it("ignores saved values it does not understand", () => {
-    localStorage.setItem("mudae-watcher:collection-sort", JSON.stringify({ sort: "kakera" }));
-    localStorage.setItem("mudae-watcher:collection-series:1", "{not json");
+    localStorage.setItem("mudae-watcher:collection-view:1:a", JSON.stringify({ sort: "kakera" }));
+    localStorage.setItem("mudae-watcher:collection-view:1:b", "{not json");
 
-    expect(isEmptyView(restoreView("1", {}))).toBe(true);
+    expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);
+    expect(isEmptyView(restoreView("1", "b", {}))).toBe(true);
   });
 
   it("keeps working when storage is unavailable", () => {
     vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
-    saveView("1", { sort: "name" });
+    saveView("1", "a", { sort: "name" });
 
-    expect(isEmptyView(restoreView("1", {}))).toBe(true);
+    expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);
     expect(logged).toHaveBeenCalled();
   });
 });

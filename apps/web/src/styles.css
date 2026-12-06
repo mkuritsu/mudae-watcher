@@ -1556,11 +1556,12 @@ a.server-card:hover .server-card__light {
   overflow-wrap: anywhere;
 }
 
-/* Under the server's name: syncing with Mudae. */
+/* Under the server's name: whose collection is shown, and syncing it with Mudae. */
 .server__actions {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
   margin: -12px 0 28px;
 }
@@ -1949,6 +1950,16 @@ a.server-card:hover .server-card__light {
 .discord-message__content {
   font-family: var(--font-mono);
   font-size: 0.95rem;
+}
+
+/* A mention, as Discord tints it. */
+.discord-message__mention {
+  padding: 0 2px;
+  border-radius: 3px;
+  font-family: var(--font);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--discord), white 65%);
+  background: color-mix(in srgb, var(--discord), transparent 70%);
 }
 
 .sync-page[data-state="current"] .discord-message__content {
@@ -2781,6 +2792,125 @@ a.server-card:hover .server-card__light {
 .menu-option[aria-checked="true"] .menu-option__check {
   opacity: 1;
   scale: 1;
+}
+
+/* Whose collection the server page shows: the member's avatar and name, opening everyone's. */
+.member-picker {
+  display: flex;
+}
+
+/* As tall as the small Sync with Mudae button beside it. */
+.member-picker__trigger {
+  height: calc(2em + 2px);
+  max-width: min(100%, 320px);
+  padding: 0 11px 0 4px;
+  font-size: 0.85rem;
+}
+
+.member-picker__avatar,
+.member-option__avatar {
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  user-select: none;
+}
+
+.member-picker__avatar {
+  width: 22px;
+  height: 22px;
+}
+
+.member-picker__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-picker__you {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.toolbar-popover__panel.member-picker__panel {
+  right: auto;
+  left: 0;
+  gap: 6px;
+  width: min(320px, calc(100vw - 32px));
+  transform-origin: top left;
+}
+
+.member-picker__list {
+  max-height: min(360px, 50dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.member-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-decoration: none;
+  transition:
+    color 150ms var(--ease),
+    background-color 150ms var(--ease);
+}
+
+.member-option:hover,
+.member-option:focus-visible {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.member-option:focus-visible {
+  outline-offset: -2px;
+}
+
+.member-option[aria-current="page"] {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+
+.member-option__avatar {
+  width: 30px;
+  height: 30px;
+}
+
+.member-option__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.member-option__count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: var(--claim);
+}
+
+.member-option__count .mudae-icon {
+  width: 1.1em;
+  height: 1.1em;
 }
 
 .series-filter {

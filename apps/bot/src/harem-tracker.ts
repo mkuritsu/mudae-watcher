@@ -1,11 +1,12 @@
 import type { ListeningSync } from "@mudae-watcher/service-contract";
 
-import { isHaremCommand } from "./mudae/harem.ts";
+import { haremCommandOwner } from "./mudae/harem.ts";
 
 // Mudae answers within seconds; an older command is assumed to have gone unanswered.
 export const COMMAND_WINDOW_MS = 15_000;
 
-export type HaremTarget = { syncId: string; guildId: string; userId: string };
+// `userId` owns the harem; `requesterId` sends the `$mm`.
+export type HaremTarget = ListeningSync;
 
 export type UserMessage = {
   guildId: string;
@@ -28,12 +29,13 @@ export type HaremReply = { target: HaremTarget; commandId: string };
 
 type PendingCommand = { target: HaremTarget; messageId: string; at: number };
 
-function userKey(guildId: string, userId: string) {
-  return `${guildId}:${userId}`;
+function commandKey(guildId: string, requesterId: string, ownerId: string) {
+  return `${guildId}:${requesterId}:${ownerId}`;
 }
 
-// Finds the `$mm` replies of the users whose syncs the worker is waiting for. Mudae does not say
-// who a harem belongs to, so a reply is matched to the oldest `$mm` sent before it in its channel.
+// Finds the `$mm` replies of the harems whose syncs the worker is waiting for, each sent by the
+// member who started the sync. Mudae does not say who a harem belongs to, so a reply is matched to
+// the oldest `$mm` sent before it in its channel.
 export class HaremTracker {
   private listening = new Map<string, HaremTarget>();
   private readonly commands = new Map<string, Array<PendingCommand>>();
@@ -41,10 +43,7 @@ export class HaremTracker {
 
   setListening(syncs: ReadonlyArray<ListeningSync>): void {
     this.listening = new Map(
-      syncs.map(({ syncId, guildId, userId }) => [
-        userKey(guildId, userId),
-        { syncId, guildId, userId },
-      ]),
+      syncs.map((sync) => [commandKey(sync.guildId, sync.requesterId, sync.userId), sync]),
     );
     const syncIds = new Set(syncs.map(({ syncId }) => syncId));
     for (const [messageId, target] of this.messages) {
@@ -59,8 +58,12 @@ export class HaremTracker {
   }
 
   noteCommand(message: UserMessage): boolean {
-    const target = this.listening.get(userKey(message.guildId, message.userId));
-    if (!target || !isHaremCommand(message.content)) {
+    const ownerId = haremCommandOwner(message.content, message.userId);
+    const target =
+      ownerId === null
+        ? undefined
+        : this.listening.get(commandKey(message.guildId, message.userId, ownerId));
+    if (!target) {
       return false;
     }
     const pending = this.recentCommands(message.channelId, message.at);
@@ -102,8 +105,8 @@ export class HaremTracker {
     }
   }
 
-  private isListeningTo({ guildId, userId, syncId }: HaremTarget) {
-    return this.listening.get(userKey(guildId, userId))?.syncId === syncId;
+  private isListeningTo({ guildId, requesterId, userId, syncId }: HaremTarget) {
+    return this.listening.get(commandKey(guildId, requesterId, userId))?.syncId === syncId;
   }
 
   private recentCommands(channelId: string, now: number): Array<PendingCommand> {

@@ -17,11 +17,14 @@ export type SyncFailure = z.infer<typeof SyncFailure>;
 
 const progress = {
   id: z.string(),
+  // Whose collection it changes.
   userId: z.string(),
+  // Who sends the `$mm`: the owner (a bare `$mm`) or another member (`$mm @owner`).
+  requesterId: z.string(),
   startedAt: z.iso.datetime(),
 };
 
-// A sync reads the user's `$mm` and makes their collection exactly what it lists. Names that match
+// A sync reads a member's `$mm` and makes their collection exactly what it lists. Names that match
 // no character of the catalog, or several, are left out and listed in `missing`.
 export const Sync = z.discriminatedUnion("status", [
   z.object({ ...progress, status: z.literal("waiting"), expiresAt: z.iso.datetime() }),
@@ -61,9 +64,9 @@ export const Sync = z.discriminatedUnion("status", [
 ]);
 export type Sync = z.infer<typeof Sync>;
 
-// Sent over `GET /api/guilds/:guildId/syncs/socket`. `syncs`: on connect and after every change,
-// the logged-in user's syncs. `characters`: while a sync saves, the characters it just added to
-// their collection.
+// Sent over `GET /api/guilds/:guildId/members/:userId/syncs/socket`. `syncs`: on connect and after
+// every change, the syncs of that member's collection. `characters`: while a sync saves, the
+// characters it just added to the collection.
 export const SyncEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("syncs"), syncs: z.array(Sync) }),
   z.object({

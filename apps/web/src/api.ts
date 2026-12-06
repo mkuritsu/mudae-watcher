@@ -1,6 +1,7 @@
 import type {
   CollectionCharacter,
   Guild,
+  Member,
   Sync,
   SyncEvent as SyncEventType,
   User,
@@ -10,6 +11,7 @@ import {
   GetCollectionResponse,
   GetMeResponse,
   ListGuildsResponse,
+  ListMembersResponse,
   StartSyncResponse,
   SyncEvent,
 } from "@mudae-watcher/api-contract";
@@ -73,30 +75,40 @@ export async function listGuilds(signal: AbortSignal): Promise<Array<Guild>> {
   return guilds;
 }
 
-export async function getCollection(
-  guildId: string,
-  signal: AbortSignal,
-): Promise<Array<CollectionCharacter>> {
-  const path = `/api/guilds/${encodeURIComponent(guildId)}/collection`;
-  const { characters } = await getJson(GetCollectionResponse, path, signal);
-  return characters;
-}
-
 function guildPath(guildId: string, path: string) {
   return `/api/guilds/${encodeURIComponent(guildId)}/${path}`;
 }
 
-export async function startSync(guildId: string): Promise<Sync> {
-  const response = await request(guildPath(guildId, "syncs"), { method: "POST" });
+function memberPath(guildId: string, userId: string, path: string) {
+  return guildPath(guildId, `members/${encodeURIComponent(userId)}/${path}`);
+}
+
+export async function listMembers(guildId: string, signal: AbortSignal): Promise<Array<Member>> {
+  const { members } = await getJson(ListMembersResponse, guildPath(guildId, "members"), signal);
+  return members;
+}
+
+export async function getCollection(
+  guildId: string,
+  userId: string,
+  signal: AbortSignal,
+): Promise<Array<CollectionCharacter>> {
+  const path = memberPath(guildId, userId, "collection");
+  const { characters } = await getJson(GetCollectionResponse, path, signal);
+  return characters;
+}
+
+export async function startSync(guildId: string, userId: string): Promise<Sync> {
+  const response = await request(memberPath(guildId, userId, "syncs"), { method: "POST" });
   return StartSyncResponse.parse(await response.json()).sync;
 }
 
-export async function cancelSync(guildId: string): Promise<void> {
-  await request(guildPath(guildId, "syncs/current"), { method: "DELETE" });
+export async function cancelSync(guildId: string, userId: string): Promise<void> {
+  await request(memberPath(guildId, userId, "syncs/current"), { method: "DELETE" });
 }
 
-export function syncSocketUrl(guildId: string, base: string): string {
-  const url = new URL(guildPath(guildId, "syncs/socket"), base);
+export function syncSocketUrl(guildId: string, userId: string, base: string): string {
+  const url = new URL(memberPath(guildId, userId, "syncs/socket"), base);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 }

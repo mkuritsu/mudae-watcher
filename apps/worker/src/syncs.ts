@@ -11,6 +11,7 @@ import {
   expire,
   finish,
   isActive,
+  collectionSyncs,
   isListening,
   listeningSyncs,
   newSync,
@@ -20,7 +21,6 @@ import {
   saveBatch,
   startSaving,
   toSync,
-  visibleSyncs,
 } from "./sync-state.ts";
 import { SyncTables } from "./sync-tables.ts";
 
@@ -30,6 +30,7 @@ const BOT_TAG = "bot";
 // Names matched and saved at a time: the website shows each batch arrive in the collection.
 const SAVE_BATCH = 25;
 
+// `userId`: whose collection the viewer is looking at.
 const ViewerAttachment = z.compile(z.object({ guildId: z.string(), userId: z.string() }));
 
 export type StartResult = { ok: true; record: SyncRecord } | { ok: false; record: SyncRecord };
@@ -38,7 +39,7 @@ function guildTag(guildId: string) {
   return `guild:${guildId}`;
 }
 
-// The one place that coordinates syncs: it tells the bot whose `$mm` to read, collects its pages,
+// The one place that coordinates syncs: it tells the bot which `$mm` to read, collects its pages,
 // has the guild match the names in the catalog and save them a batch at a time, and streams every
 // step, and every character added, to the website. Its WebSockets hibernate (pings are answered without waking it), and everything it
 // knows is in storage, so it can be evicted between any two events.
@@ -51,8 +52,8 @@ export class Syncs extends DurableObject<Env> {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  // `/bot` for the bot's socket, `/viewer?guildId=&userId=` for a logged-in website visitor's.
-  // The worker authenticates both before forwarding the upgrade here.
+  // `/bot` for the bot's socket, `/viewer?guildId=&userId=` for a logged-in website visitor looking
+  // at `userId`'s collection. The worker authenticates both before forwarding the upgrade here.
   override fetch(request: Request): Response {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected a WebSocket upgrade", { status: 426 });
@@ -93,21 +94,30 @@ export class Syncs extends DurableObject<Env> {
     );
   }
 
-  // The bot listens for the user's `$mm` from now until the sync's first deadline.
-  async startHarem(guildId: string, userId: string): Promise<StartResult> {
+  // The bot listens for the requester's `$mm` of `userId`'s harem from now until the sync's first
+  // deadline.
+  async startHarem(guildId: string, userId: string, requesterId: string): Promise<StartResult> {
     const existing = this.activeSync(guildId, userId);
     if (existing) {
       return { ok: false, record: existing };
     }
-    const record = newSync({ id: crypto.randomUUID(), guildId, userId, user: null }, Date.now());
+    const record = newSync(
+      { id: crypto.randomUUID(), guildId, userId, requesterId, user: null },
+      Date.now(),
+    );
     this.replaceFinished(record);
     await this.changed(guildId);
     return { ok: true, record };
   }
 
-  async cancel(guildId: string, userId: string): Promise<boolean> {
+  // Only the requester or the collection's owner can cancel it.
+  async cancel(guildId: string, userId: string, cancelledBy: string): Promise<boolean> {
     const record = this.activeSync(guildId, userId);
-    if (!record || !isListening(record)) {
+    if (
+      !record ||
+      !isListening(record) ||
+      (cancelledBy !== record.requesterId && cancelledBy !== record.userId)
+    ) {
       return false;
     }
     this.ctx.storage.kv.delete(SYNC_PREFIX + record.id);
@@ -269,7 +279,7 @@ export class Syncs extends DurableObject<Env> {
   private viewerMessage(guildId: string, userId: string): SyncEvent {
     return {
       type: "syncs",
-      syncs: visibleSyncs(this.records(), guildId, userId).map((record) =>
+      syncs: collectionSyncs(this.records(), guildId, userId).map((record) =>
         toSync(record, isActive(record) ? [] : this.tables.missingNames(record.id)),
       ),
     };

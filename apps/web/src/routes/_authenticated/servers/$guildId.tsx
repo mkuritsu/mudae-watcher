@@ -1,3 +1,4 @@
+import type { Member, User } from "@mudae-watcher/api-contract";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, redirect, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -19,17 +20,21 @@ import { CharacterCard } from "../../../components/character-card.tsx";
 import { CollectionToolbar } from "../../../components/collection-toolbar.tsx";
 import { EmptyState } from "../../../components/empty-state.tsx";
 import { GuildIcon } from "../../../components/guild-icon.tsx";
+import { MemberPicker } from "../../../components/member-picker.tsx";
 import { useServerMorph } from "../../../components/server-morph.ts";
 import { SyncWithMudae } from "../../../components/sync-dialog.tsx";
 import { useFirstVisit } from "../../../first-visit.ts";
 import { entranceWave } from "../../../guilds.ts";
-import { collectionQuery, guildsQuery } from "../../../queries.ts";
-import { loadCollection, loadGuilds } from "../../../session.ts";
+import { collectionQuery, guildsQuery, membersQuery } from "../../../queries.ts";
+import { loadCollection, loadGuilds, loadMembers } from "../../../session.ts";
+import { possessive } from "../../../sync/progress.ts";
 import { useSyncs } from "../../../sync/use-syncs.ts";
 
-// The collection's search, sort and series filters, kept in the URL. The sort and filters are also
-// saved in local storage and restored on the next visit (`saved-view.ts`).
+// Whose collection is shown (`member`, the viewer's own without it) and its search, sort and
+// series filters, kept in the URL. The sort and filters are also saved in local storage for each
+// member's collection and restored on the next visit (`saved-view.ts`).
 const CollectionSearch = z.object({
+  member: z.string().regex(/^\d+$/).optional().catch(undefined),
   q: z.string().optional().catch(undefined),
   sort: z.enum(SORT_KEYS).optional().catch(undefined),
   order: z.enum(SORT_ORDERS).optional().catch(undefined),
@@ -48,7 +53,7 @@ function toView(search: CollectionSearch): CollectionView {
   };
 }
 
-function toSearch(view: CollectionView): CollectionSearch {
+function toSearch(view: CollectionView): Omit<CollectionSearch, "member"> {
   return {
     q: view.query.trim() ? view.query : undefined,
     sort: view.sort,
@@ -60,12 +65,13 @@ function toSearch(view: CollectionView): CollectionSearch {
 
 export const Route = createFileRoute("/_authenticated/servers/$guildId")({
   validateSearch: CollectionSearch,
-  // Links from the dashboard carry the saved view already; this covers URLs opened directly.
-  beforeLoad: ({ cause, params, search }) => {
+  // Links from the dashboard and the member picker carry the saved view already; this covers URLs
+  // opened directly.
+  beforeLoad: ({ cause, context, params, search }) => {
     if (cause !== "enter") {
       return;
     }
-    const restored = restoreView(params.guildId, search);
+    const restored = restoreView(params.guildId, search.member ?? context.user.id, search);
     if (!isEmptyView(restored)) {
       throw redirect({
         to: "/servers/$guildId",
@@ -75,14 +81,27 @@ export const Route = createFileRoute("/_authenticated/servers/$guildId")({
       });
     }
   },
-  loader: async ({ context, params: { guildId } }) => {
-    const guilds = await loadGuilds(context.queryClient);
+  loaderDeps: ({ search }) => ({ member: search.member }),
+  loader: async ({ context: { queryClient, user }, deps: { member }, params: { guildId } }) => {
+    const guilds = await loadGuilds(queryClient);
     const guild = guilds.find(({ id }) => id === guildId);
     if (!guild) {
       throw notFound();
     }
-    if (guild.registered) {
-      await loadCollection(context.queryClient, guildId);
+    if (!guild.registered) {
+      return;
+    }
+    const [members] = await Promise.all([
+      loadMembers(queryClient, guildId),
+      loadCollection(queryClient, guildId, member ?? user.id),
+    ]);
+    if (member !== undefined && member !== user.id && !members.some(({ id }) => id === member)) {
+      throw redirect({
+        to: "/servers/$guildId",
+        params: { guildId },
+        search: restoreView(guildId, user.id, {}),
+        replace: true,
+      });
     }
   },
   component: ServerPage,
@@ -121,16 +140,41 @@ function ServerPage() {
   );
 }
 
+// The viewer first, as the server knows them when they play there, then everyone else.
+function pickable(viewer: User, members: ReadonlyArray<Member>): Array<Member> {
+  const own = members.find(({ id }) => id === viewer.id) ?? { ...viewer, characterCount: 0 };
+  return [own, ...members.filter(({ id }) => id !== viewer.id)];
+}
+
 function WatchedServer({ guildId }: { guildId: string }) {
   const { user } = Route.useRouteContext();
-  const feed = useSyncs(guildId);
+  const { member } = Route.useSearch();
+  const { data: members } = useSuspenseQuery(membersQuery(guildId));
+  const people = useMemo(() => pickable(user, members), [user, members]);
+  const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
+  const [viewer = { ...user, characterCount: 0 }] = people;
+  const owner = (member === undefined ? undefined : peopleById.get(member)) ?? viewer;
+  const feed = useSyncs(guildId, owner.id);
 
   return (
     <>
       <div className="server__actions">
-        <SyncWithMudae guildId={guildId} viewer={user} feed={feed} />
+        <MemberPicker guildId={guildId} members={people} viewerId={user.id} selected={owner} />
+        <SyncWithMudae
+          key={owner.id}
+          guildId={guildId}
+          viewer={viewer}
+          owner={owner}
+          people={peopleById}
+          feed={feed}
+        />
       </div>
-      <Collection guildId={guildId} />
+      <Collection
+        key={owner.id}
+        guildId={guildId}
+        ownerId={owner.id}
+        ownerName={owner.id === user.id ? null : owner.displayName}
+      />
     </>
   );
 }
@@ -139,9 +183,16 @@ function logViewError(error: unknown) {
   console.error("Could not update the collection view:", error);
 }
 
-function Collection({ guildId }: { guildId: string }) {
-  const { data: characters } = useSuspenseQuery(collectionQuery(guildId));
-  const firstVisit = useFirstVisit(`collection-${guildId}`);
+type CollectionProps = {
+  guildId: string;
+  ownerId: string;
+  // Null for the viewer's own collection.
+  ownerName: string | null;
+};
+
+function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
+  const { data: characters } = useSuspenseQuery(collectionQuery(guildId, ownerId));
+  const firstVisit = useFirstVisit(`collection-${guildId}-${ownerId}`);
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const view = toView(search);
@@ -165,9 +216,13 @@ function Collection({ guildId }: { guildId: string }) {
   }, []);
 
   function show(next: CollectionView) {
-    const search = toSearch(next);
-    saveView(guildId, search);
-    return navigate({ search, replace: true, resetScroll: false });
+    const view = toSearch(next);
+    saveView(guildId, ownerId, view);
+    return navigate({
+      search: { member: search.member, ...view },
+      replace: true,
+      resetScroll: false,
+    });
   }
 
   function update(patch: Partial<CollectionView>) {
@@ -184,12 +239,16 @@ function Collection({ guildId }: { guildId: string }) {
   }
 
   if (characters.length === 0) {
-    return (
+    return ownerName === null ? (
       <EmptyState title="You haven’t claimed anyone here yet">
         <p>
           Claim a character in this server and they’ll show up here, or sync the ones you already
           have with Mudae.
         </p>
+      </EmptyState>
+    ) : (
+      <EmptyState title={`${ownerName} hasn’t claimed anyone here yet`}>
+        <p>Their claims in this server show up here, or sync the ones they have with Mudae.</p>
       </EmptyState>
     );
   }
@@ -197,7 +256,7 @@ function Collection({ guildId }: { guildId: string }) {
     <section className="collection" aria-labelledby="collection-title">
       <div className="collection__header">
         <h2 className="collection__title" id="collection-title" tabIndex={-1} ref={titleRef}>
-          Your collection
+          {ownerName === null ? "Your collection" : `${possessive(ownerName)} collection`}
         </h2>
         <p className="collection__count">
           {shown.length === characters.length ? "" : `${shown.length} of `}

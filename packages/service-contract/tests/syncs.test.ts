@@ -58,7 +58,7 @@ describe("BotSyncMessage", () => {
   it("accepts the list of syncs to listen for", () => {
     const message = {
       type: "listening",
-      syncs: [{ syncId: "abc", guildId: "1", userId: "2" }],
+      syncs: [{ syncId: "abc", guildId: "1", userId: "2", requesterId: "3" }],
     };
 
     expect(BotSyncMessage.parse(message)).toStrictEqual(message);

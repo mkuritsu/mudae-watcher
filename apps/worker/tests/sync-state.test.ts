@@ -7,6 +7,7 @@ import {
   READ_MS,
   SAVE_MS,
   WAIT_MS,
+  collectionSyncs,
   expire,
   finish,
   listeningSyncs,
@@ -17,12 +18,12 @@ import {
   saveBatch,
   startSaving,
   toSync,
-  visibleSyncs,
 } from "../src/sync-state.ts";
 
 const now = Date.parse("2026-12-06T12:00:00.000Z");
 const guildId = "100000000000000001";
 const userId = "200000000000000002";
+const requesterId = "300000000000000003";
 
 const user = {
   userId,
@@ -33,7 +34,7 @@ const user = {
 
 function harem(overrides: Partial<SyncRecord> = {}): SyncRecord {
   return {
-    ...newSync({ id: "sync-1", guildId, userId, user }, now),
+    ...newSync({ id: "sync-1", guildId, userId, requesterId: userId, user }, now),
     ...overrides,
   };
 }
@@ -173,24 +174,24 @@ describe("expire", () => {
 describe("listeningSyncs", () => {
   it("lists only the syncs that wait for or read a $mm", () => {
     const waiting = harem();
-    const reading = readPages(harem({ id: "sync-2", userId: "2" }), page(1), 1, now);
+    const reading = readPages(harem({ id: "sync-2", userId: "2", requesterId }), page(1), 1, now);
     const saving = startSaving(harem({ id: "sync-3" }), 10, now);
 
     expect(listeningSyncs([waiting, reading, saving])).toEqual([
-      { syncId: "sync-1", guildId, userId },
-      { syncId: "sync-2", guildId, userId: "2" },
+      { syncId: "sync-1", guildId, userId, requesterId: userId },
+      { syncId: "sync-2", guildId, userId: "2", requesterId },
     ]);
   });
 });
 
-describe("visibleSyncs", () => {
-  it("shows only the viewer's own syncs in this guild, oldest first", () => {
+describe("collectionSyncs", () => {
+  it("shows only the syncs of the member's collection in this guild, oldest first", () => {
     const own = harem({ createdAt: now + 1 });
-    const older = harem({ id: "older", createdAt: now });
+    const older = harem({ id: "older", createdAt: now, requesterId });
     const someoneElse = harem({ id: "someone-else", userId: "9" });
     const elsewhere = harem({ id: "other-guild", guildId: "9" });
 
-    expect(visibleSyncs([own, older, someoneElse, elsewhere], guildId, userId)).toEqual([
+    expect(collectionSyncs([own, older, someoneElse, elsewhere], guildId, userId)).toEqual([
       older,
       own,
     ]);
@@ -221,6 +222,10 @@ describe("toSync", () => {
     const done = finish(harem(), { status: "done", added: 1, removed: 0, total: 1 }, now);
 
     expect(toSync(done, names)).toMatchObject({ status: "done", missing: names });
+  });
+
+  it("tells whose collection it changes and who sends the $mm", () => {
+    expect(toSync(harem({ requesterId }))).toMatchObject({ userId, requesterId });
   });
 
   it("counts the pages read", () => {

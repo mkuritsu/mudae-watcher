@@ -2,9 +2,15 @@ import { z } from "zod";
 
 import { GuildUser } from "./claims.ts";
 
-// A user who asked the website to sync their collection: the bot reads their next `$mm`.
+// A collection the website asked to sync: the bot reads the next `$mm` of `userId`'s harem that
+// `requesterId` sends (a bare `$mm` when they are the owner, `$mm @owner` otherwise).
 export const ListeningSync = z.compile(
-  z.object({ syncId: z.string(), guildId: z.string(), userId: z.string() }),
+  z.object({
+    syncId: z.string(),
+    guildId: z.string(),
+    userId: z.string(),
+    requesterId: z.string(),
+  }),
 );
 export type ListeningSync = z.infer<typeof ListeningSync>;
 
@@ -17,7 +23,7 @@ export type BotSyncMessage = z.infer<typeof BotSyncMessage>;
 export const SyncParams = z.compile(z.object({ syncId: z.string() }));
 export type SyncParams = z.infer<typeof SyncParams>;
 
-// One page of a `$mm`: Mudae edits the same message as the user turns its pages. `imageUrl` is the
+// One page of a `$mm`, sent with the harem's owner as `user`: Mudae edits the same message as the user turns its pages. `imageUrl` is the
 // embed's thumbnail, shown on the website while the pages are read.
 export const RecordHaremPageRequest = z.compile(
   z.object({

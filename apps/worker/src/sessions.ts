@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { z } from "zod";
 
 import type { SessionTokens, StoredSession } from "./session.ts";
 
@@ -13,6 +14,8 @@ type SessionRow = {
 };
 
 const SESSION_COLUMNS = "user_id, access_token, refresh_token, access_expires_at, expires_at";
+
+const GuildIds = z.compile(z.array(z.string()));
 
 function toSession(row: SessionRow): StoredSession {
   return {
@@ -37,6 +40,11 @@ export class Sessions extends DurableObject<Env> {
         expires_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS sessions_expires_at ON sessions (expires_at);
+      CREATE TABLE IF NOT EXISTS memberships (
+        id_hash TEXT PRIMARY KEY,
+        guild_ids TEXT NOT NULL,
+        checked_at INTEGER NOT NULL
+      );
     `);
   }
 
@@ -86,10 +94,38 @@ export class Sessions extends DurableObject<Env> {
 
   delete(idHash: string): void {
     this.ctx.storage.sql.exec("DELETE FROM sessions WHERE id_hash = ?", idHash);
+    this.ctx.storage.sql.exec("DELETE FROM memberships WHERE id_hash = ?", idHash);
+  }
+
+  // The IDs of the guilds the session's user was in, if Discord was asked since `checkedAfter`.
+  guildIds(idHash: string, checkedAfter: number): Array<string> | undefined {
+    const row = this.ctx.storage.sql
+      .exec<{ guild_ids: string }>(
+        "SELECT guild_ids FROM memberships WHERE id_hash = ? AND checked_at > ?",
+        idHash,
+        checkedAfter,
+      )
+      .toArray()[0];
+    return row && GuildIds.parse(JSON.parse(row.guild_ids));
+  }
+
+  saveGuildIds(idHash: string, guildIds: ReadonlyArray<string>): void {
+    this.ctx.storage.sql.exec(
+      `INSERT INTO memberships (id_hash, guild_ids, checked_at) VALUES (?, ?, ?)
+       ON CONFLICT (id_hash) DO UPDATE SET
+         guild_ids = excluded.guild_ids,
+         checked_at = excluded.checked_at`,
+      idHash,
+      JSON.stringify(guildIds),
+      Date.now(),
+    );
   }
 
   override async alarm(): Promise<void> {
     this.ctx.storage.sql.exec("DELETE FROM sessions WHERE expires_at <= ?", Date.now());
+    this.ctx.storage.sql.exec(
+      "DELETE FROM memberships WHERE id_hash NOT IN (SELECT id_hash FROM sessions)",
+    );
     const remaining = this.ctx.storage.sql
       .exec<{ count: number }>("SELECT COUNT(*) AS count FROM sessions")
       .one().count;

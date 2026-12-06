@@ -1,12 +1,21 @@
 import { randomToken, sha256Hex } from "./crypto.ts";
-import type { DiscordApplication, DiscordFailure, DiscordToken } from "./discord.ts";
-import { refreshToken } from "./discord.ts";
+import type {
+  DiscordApplication,
+  DiscordFailure,
+  DiscordGuild,
+  DiscordResult,
+  DiscordToken,
+} from "./discord.ts";
+import { getCurrentUserGuilds, refreshToken } from "./discord.ts";
 import { sessions } from "./stubs.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SESSION_TTL_MS = 30 * DAY_MS;
 const REFRESH_MARGIN_MS = DAY_MS;
 const SESSION_ID_PATTERN = /^[\da-f]{64}$/;
+// Discord rate limits the user's guild list tightly, and every look at another member's collection
+// needs it.
+const MEMBERSHIP_TTL_MS = 5 * 60_000;
 
 export type SessionTokens = {
   accessToken: string;
@@ -66,6 +75,35 @@ export async function resumeSession(
     return active(idHash, stored, false);
   }
   return renew(store, application, idHash, stored);
+}
+
+// The guilds the session's user is in, as Discord lists them; also remembered for `isGuildMember`.
+export async function sessionGuilds(
+  env: Env,
+  session: ActiveSession,
+): Promise<DiscordResult<Array<DiscordGuild>>> {
+  const guilds = await getCurrentUserGuilds(session.accessToken);
+  if (guilds.ok) {
+    await sessions(env).saveGuildIds(
+      session.idHash,
+      guilds.data.map(({ id }) => id),
+    );
+  }
+  return guilds;
+}
+
+// Whether the session's user is in the guild, asking Discord at most every few minutes.
+export async function isGuildMember(
+  env: Env,
+  session: ActiveSession,
+  guildId: string,
+): Promise<DiscordResult<boolean>> {
+  const cached = await sessions(env).guildIds(session.idHash, Date.now() - MEMBERSHIP_TTL_MS);
+  if (cached) {
+    return { ok: true, data: cached.includes(guildId) };
+  }
+  const guilds = await sessionGuilds(env, session);
+  return guilds.ok ? { ok: true, data: guilds.data.some(({ id }) => id === guildId) } : guilds;
 }
 
 export async function endSession(env: Env, id: string): Promise<void> {

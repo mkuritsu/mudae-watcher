@@ -37,7 +37,7 @@ class FakeSocket extends EventTarget {
   }
 }
 
-const sync: ListeningSync = { syncId: "sync-1", guildId: "1", userId: "2" };
+const sync: ListeningSync = { syncId: "sync-1", guildId: "1", userId: "2", requesterId: "2" };
 
 let received: Array<Array<ListeningSync>>;
 let link: SyncLink;

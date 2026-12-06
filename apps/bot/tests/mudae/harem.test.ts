@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isHaremCommand, parseHaremLine, parseHaremPage } from "../../src/mudae/harem.ts";
+import { haremCommandOwner, parseHaremLine, parseHaremPage } from "../../src/mudae/harem.ts";
 
 // Not yet checked against a real `$mm`: shaped like the harem embeds third-party Mudae tools read
 // (a name per line, a "page / pages" footer). Replace with an anonymised sample when there is one.
@@ -11,13 +11,32 @@ const harem = {
   thumbnail: { url: "https://mudae.net/uploads/4190198/bZZfHPc~bFtvJih.png" },
 };
 
-describe("isHaremCommand", () => {
-  it.each(["$mm", "$MM", " $mm ", "$harem", "$mymarry"])("accepts %j", (content) => {
-    expect(isHaremCommand(content)).toBe(true);
+describe("haremCommandOwner", () => {
+  const sender = "111";
+
+  it.each(["$mm", "$MM", " $mm ", "$harem", "$mymarry"])("reads %j as the sender's", (content) => {
+    expect(haremCommandOwner(content, sender)).toBe(sender);
   });
 
-  it.each(["$mmk", "$mm Re:Zero", "$mm <@123>", "$mm 2", "mm", "$m"])("rejects %j", (content) => {
-    expect(isHaremCommand(content)).toBe(false);
+  it.each(["$mm <@222>", "$mm <@!222>", "$harem  <@222>", "$MM <@222> "])(
+    "reads %j as the mentioned member's",
+    (content) => {
+      expect(haremCommandOwner(content, sender)).toBe("222");
+    },
+  );
+
+  it.each([
+    "$mmk",
+    "$mm Re:Zero",
+    "$mm <@222> Re:Zero",
+    "$mm <@222> <@333>",
+    "$mm <@&222>",
+    "$mm @someone",
+    "$mm 2",
+    "mm",
+    "$m",
+  ])("rejects %j", (content) => {
+    expect(haremCommandOwner(content, sender)).toBeNull();
   });
 });
 
