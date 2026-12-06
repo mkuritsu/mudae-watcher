@@ -2,7 +2,7 @@ import type { KeyboardEvent } from "react";
 import { useEffect, useRef } from "react";
 
 import type { SortKey, SortOrder } from "../collection/browse.ts";
-import { SORT_KEYS, SORT_ORDERS } from "../collection/browse.ts";
+import { SORT_KEYS, SORT_ORDERS, defaultOrder } from "../collection/browse.ts";
 import { usePopover } from "./use-popover.ts";
 
 // No sort while searching means the best matches come first.
@@ -24,6 +24,11 @@ const ORDER_LABELS: Record<SortKey, Record<SortOrder, string>> = {
   name: { asc: "A to Z", desc: "Z to A" },
   series: { asc: "A to Z", desc: "Z to A" },
 };
+
+function ordersFor(sort: SortKey): Array<SortOrder> {
+  const first = defaultOrder(sort);
+  return [first, ...SORT_ORDERS.filter((order) => order !== first)];
+}
 
 export function SortMenu({ sort, order, searching, onChange }: SortMenuProps) {
   const { open, rootRef, triggerRef, panelId, toggle } = usePopover();
@@ -107,7 +112,7 @@ export function SortMenu({ sort, order, searching, onChange }: SortMenuProps) {
               <span className="menu-group__label" aria-hidden="true">
                 Order
               </span>
-              {SORT_ORDERS.map((value) => (
+              {ordersFor(sort).map((value) => (
                 <MenuOption
                   key={value}
                   label={ORDER_LABELS[sort][value]}

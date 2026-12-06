@@ -33,17 +33,8 @@ export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
     }
   }, [open]);
 
-  // Enable all and Disable all act on the series the find box shows.
-  function setShown(on: boolean) {
-    const next = new Set(enabled);
-    for (const entry of shown) {
-      if (on) {
-        next.add(entry.series);
-      } else {
-        next.delete(entry.series);
-      }
-    }
-    onChange(next);
+  function setAll(on: boolean) {
+    onChange(new Set(on ? series.map((entry) => entry.series) : []));
   }
 
   function toggleSeries(name: string) {
@@ -103,9 +94,9 @@ export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
             <button
               className="series-filter__action"
               type="button"
-              disabled={shown.length === 0}
+              disabled={disabled === 0}
               onClick={() => {
-                setShown(true);
+                setAll(true);
               }}
             >
               Enable all
@@ -113,9 +104,9 @@ export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
             <button
               className="series-filter__action"
               type="button"
-              disabled={shown.length === 0}
+              disabled={enabled.size === 0}
               onClick={() => {
-                setShown(false);
+                setAll(false);
               }}
             >
               Disable all

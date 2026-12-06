@@ -1,7 +1,12 @@
 import { useMemo, useState } from "react";
 
 import type { CollectionView, SeriesCount } from "../collection/browse.ts";
-import { defaultOrder, enabledSeries, seriesFilterFor } from "../collection/browse.ts";
+import {
+  DEFAULT_SORT,
+  defaultOrder,
+  enabledSeries,
+  seriesFilterFor,
+} from "../collection/browse.ts";
 import { CollectionSearch } from "./collection-search.tsx";
 import { SeriesFilter } from "./series-filter.tsx";
 import { SortMenu } from "./sort-menu.tsx";
@@ -15,7 +20,7 @@ type CollectionToolbarProps = {
 export function CollectionToolbar({ view, series, onChange }: CollectionToolbarProps) {
   const [query, setQuery] = useState(view.query);
   const searching = query.trim() !== "";
-  const sort = view.sort ?? (searching ? undefined : "claimed");
+  const sort = view.sort ?? (searching ? undefined : DEFAULT_SORT);
   const order = sort ? (view.order ?? defaultOrder(sort)) : undefined;
   const allSeries = useMemo(() => series.map((entry) => entry.series), [series]);
   const enabled = useMemo(

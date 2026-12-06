@@ -394,8 +394,8 @@ describe("server page", () => {
     expect(within(collection).getByText("2 characters")).toBeTruthy();
     const cards = within(collection).getAllByRole("listitem");
     expect(cards.map((card) => card.textContent)).toEqual([
-      "Some CharacterSome Series",
       "Another CharacterAnother Series",
+      "Some CharacterSome Series",
     ]);
     expect(screen.getByRole("link", { name: /All servers/ }).getAttribute("href")).toBe(
       "/dashboard",
@@ -406,7 +406,7 @@ describe("server page", () => {
     renderApp(`/servers/${harem.id}`);
 
     const collection = await screen.findByRole("region", { name: "Your collection" });
-    const [stored, placeholder] = Array.from(collection.querySelectorAll("img"));
+    const [placeholder, stored] = Array.from(collection.querySelectorAll("img"));
     expect(stored?.getAttribute("src")).toBe(characters[0]?.imageUrl);
     expect(stored?.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(placeholder?.getAttribute("src")).not.toContain("mudae.net");
@@ -464,23 +464,43 @@ describe("server page", () => {
 
   it("sorts by name, series or claim date, either way round, from one menu", async () => {
     renderApp(`/servers/${harem.id}`);
-    const trigger = await screen.findByRole("button", { name: "Sort: Claim date, newest first" });
-    expect(cardNames()).toEqual(["Some Character", "Another Character"]);
+    const trigger = await screen.findByRole("button", { name: "Sort: Name, a to z" });
+    expect(cardNames()).toEqual(["Another Character", "Some Character"]);
 
     fireEvent.click(trigger);
     const menu = screen.getByRole("menu", { name: "Sort" });
-    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Name" }));
-    await vi.waitFor(() => {
-      expect(cardNames()).toEqual(["Another Character", "Some Character"]);
-    });
+    expect(
+      within(within(menu).getByRole("group", { name: "Sort by" }))
+        .getAllByRole("menuitemradio")
+        .map((option) => option.textContent),
+    ).toEqual(["Name", "Series", "Claim date"]);
 
-    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Z to A" }));
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Claim date" }));
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Some Character", "Another Character"]);
     });
     expect(
-      within(menu).getByRole("menuitemradio", { name: "Z to A" }).getAttribute("aria-checked"),
+      within(within(menu).getByRole("group", { name: "Order" }))
+        .getAllByRole("menuitemradio")
+        .map((option) => option.textContent),
+    ).toEqual(["Newest first", "Oldest first"]);
+
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Oldest first" }));
+    await vi.waitFor(() => {
+      expect(cardNames()).toEqual(["Another Character", "Some Character"]);
+    });
+    expect(
+      within(menu)
+        .getByRole("menuitemradio", { name: "Oldest first" })
+        .getAttribute("aria-checked"),
     ).toBe("true");
+    expect(screen.getByRole("button", { name: "Sort: Claim date, oldest first" })).toBeTruthy();
+
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Name" }));
+    fireEvent.click(await within(menu).findByRole("menuitemradio", { name: "Z to A" }));
+    await vi.waitFor(() => {
+      expect(cardNames()).toEqual(["Some Character", "Another Character"]);
+    });
     expect(screen.getByRole("button", { name: "Sort: Name, z to a" })).toBeTruthy();
 
     fireEvent.keyDown(menu, { key: "Escape" });
@@ -534,6 +554,26 @@ describe("server page", () => {
     expect(router.state.location.search).toMatchObject({ hide: ["Some Series"] });
   });
 
+  it("enables and disables every series whatever the find box shows", async () => {
+    renderApp(`/servers/${harem.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Series" }));
+    const panel = screen.getByRole("dialog", { name: "Filter by series" });
+    fireEvent.change(within(panel).getByRole("searchbox", { name: "Find a series" }), {
+      target: { value: "another" },
+    });
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Disable all" }));
+    await vi.waitFor(() => {
+      expect(within(panel).getByText("0 of 2 shown")).toBeTruthy();
+    });
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Enable all" }));
+    await vi.waitFor(() => {
+      expect(cardNames()).toHaveLength(2);
+    });
+    expect(within(panel).getByText("2 of 2 shown")).toBeTruthy();
+  });
+
   it("offers to clear a search that matches nothing", async () => {
     renderApp(`/servers/${harem.id}?q=zzzzzz`);
 
@@ -550,9 +590,9 @@ describe("server page", () => {
 
   it("restores the last sort and series filters when the server is opened again", async () => {
     renderApp(`/servers/${harem.id}`);
-    fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Name" }));
-    await screen.findByRole("button", { name: "Sort: Name, a to z" });
+    fireEvent.click(await screen.findByRole("button", { name: "Sort: Name, a to z" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Claim date" }));
+    await screen.findByRole("button", { name: "Sort: Claim date, newest first" });
     fireEvent.click(screen.getByRole("button", { name: "Series" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Some Series/ }));
     await vi.waitFor(() => {
@@ -565,19 +605,19 @@ describe("server page", () => {
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Another Character"]);
     });
-    expect(router.state.location.search).toEqual({ sort: "name", hide: ["Some Series"] });
-    expect(screen.getByRole("button", { name: "Sort: Name, a to z" })).toBeTruthy();
+    expect(router.state.location.search).toEqual({ sort: "claimed", hide: ["Some Series"] });
+    expect(screen.getByRole("button", { name: "Sort: Claim date, newest first" })).toBeTruthy();
   });
 
   it("opens a server from the dashboard with its saved view", async () => {
-    localStorage.setItem(viewKey(), JSON.stringify({ sort: "name" }));
+    localStorage.setItem(viewKey(), JSON.stringify({ sort: "claimed" }));
     const router = renderApp("/dashboard");
 
     fireEvent.click(await screen.findByRole("link", { name: "Harem Enjoyers" }));
 
     await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
-    expect(router.state.location.search).toEqual({ sort: "name" });
-    expect(cardNames()).toEqual(["Another Character", "Some Character"]);
+    expect(router.state.location.search).toEqual({ sort: "claimed" });
+    expect(cardNames()).toEqual(["Some Character", "Another Character"]);
   });
 
   it("forgets the series filters once every series is enabled again", async () => {
@@ -859,7 +899,7 @@ describe("other members' collections", () => {
   it("keeps each member's sort and filters on their own", async () => {
     localStorage.setItem(viewKey(rem.id), JSON.stringify({ sort: "name", order: "desc" }));
     const router = renderApp(`/servers/${harem.id}`);
-    fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Sort: Name, a to z" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Series" }));
     await screen.findByRole("button", { name: "Sort: Series, a to z" });
 

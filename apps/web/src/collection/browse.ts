@@ -1,15 +1,16 @@
 import type { CollectionCharacter } from "@mudae-watcher/api-contract";
 import Fuse from "fuse.js";
 
-export const SORT_KEYS = ["claimed", "name", "series"] as const;
+export const SORT_KEYS = ["name", "series", "claimed"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
+export const DEFAULT_SORT: SortKey = "name";
 
 export const SORT_ORDERS = ["asc", "desc"] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
 
 export type CollectionView = {
   query: string;
-  // Without one, a search lists its best matches first and everything else is newest first.
+  // Without one, a search lists its best matches first and everything else is by name.
   sort: SortKey | undefined;
   order: SortOrder | undefined;
   onlySeries: ReadonlyArray<string>;
@@ -86,7 +87,7 @@ export function browseCollection(
   const filtered = filterBySeries(characters, view.onlySeries, view.hiddenSeries);
   const query = view.query.trim();
   if (!query) {
-    return sortCharacters(filtered, view.sort ?? "claimed", view.order);
+    return sortCharacters(filtered, view.sort ?? DEFAULT_SORT, view.order);
   }
   const matches = searchCharacters(filtered, query);
   return view.sort ? sortCharacters(matches, view.sort, view.order) : matches;

@@ -153,8 +153,14 @@ describe("searchCharacters", () => {
 });
 
 describe("browseCollection", () => {
-  it("lists the newest claims first by default", () => {
-    expect(names(browseCollection(all, view))[0]).toBe("Fern");
+  it("sorts by name by default", () => {
+    expect(names(browseCollection(all, view))).toEqual([
+      "Aqua",
+      "Fern",
+      "Frieren",
+      "Megumin",
+      "Sadayo Kawakami",
+    ]);
   });
 
   it("lists a search's best matches first unless a sort is chosen", () => {
