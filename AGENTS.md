@@ -92,12 +92,13 @@ Syncs are partial: a name that matches no character, or several, is left out and
 finished sync's `missing`; only when not one name matches does the sync fail as `not-found`, without
 changing anything. After the last batch, `Guild.keepOnly` takes away the characters the `$mm` did
 not list. A save that stops for over five minutes (an evicted DO) fails as `error`, having saved the
-batches before it, and only a sync still waiting or reading can be cancelled. There is one active
-sync per collection (member and guild), cancelled only by its requester or the owner. The website
-follows the syncs of the collection it shows over
+batches before it, and only a sync still waiting or reading can be cancelled. Syncs are private to
+their requester: each member has at most one active sync per collection (member and guild),
+independent of anyone else's sync of it, which only they see and cancel (`isRequesterSync` in
+`src/sync-state.ts`). The website follows the viewer's syncs of the collection it shows over
 `GET /api/guilds/:guildId/members/:userId/syncs/socket`, which only accepts its own origin (cookies
-come with any site's WebSocket): a `syncs` event with that collection's syncs after every change, and
-a `characters` event with the characters each batch added to it. The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
+come with any site's WebSocket): a `syncs` event with the viewer's syncs of that collection after
+every change, and a `characters` event with the characters each batch of any sync added to it. The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
 the bot logs the first page of every `$mm` it reads, so take samples from those logs and turn them
 into tests.
 The worker's Hono app is defined in
@@ -262,8 +263,7 @@ rather than code that fights them:
   done, for what it took away. Cards that join the collection while it is on screen pop into their
   slot in waves (`src/collection/use-arrivals.ts`, scaling the slot, since the card's own `scale` is
   its hover). "Sync with Mudae" opens a modal `<dialog>` (`src/components/sync-dialog.tsx`), which asks for
-  `$mm` or, on someone else's collection, `$mm @owner` (and names whoever else started a running
-  sync), with a page per step (send `$mm`, turn its pages, add characters, result), sliding from one to the next.
+  `$mm` or, on someone else's collection, `$mm @owner`, with a page per step (send `$mm`, turn its pages, add characters, result), sliding from one to the next.
   The pure, tested `src/sync/progress.ts` decides the pages: one step at a time, each up for at
   least `PAGE_DWELL_MS` and held `PAGE_HOLD_MS` after its step ends so its last change (the 🔍
   reaction landing, the last page turning) is seen; failures go straight to the result. Every page

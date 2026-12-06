@@ -19,15 +19,15 @@ export function retryDelay(failures: number) {
 }
 
 export type SyncFeed = {
-  // The syncs of the collection; null until the first update.
+  // The viewer's syncs of the collection; null until the first update.
   syncs: Array<Sync> | null;
   // The characters each sync added last, newest last.
   recent: ReadonlyMap<string, ReadonlyArray<CollectionCharacter>>;
 };
 
-// The syncs of a member's collection, streamed by the worker as they progress. The characters a
-// sync saves go straight into the collection; once it is done, the collection is fetched again
-// for what it took away.
+// The viewer's syncs of a member's collection, streamed by the worker as they progress (no one sees
+// anyone else's). The characters any sync of it saves go straight into the collection; once one of
+// the viewer's is done, the collection is fetched again for what it took away.
 export function useSyncs(guildId: string, userId: string): SyncFeed {
   const [syncs, setSyncs] = useState<Array<Sync> | null>(null);
   const [recent, setRecent] = useState<ReadonlyMap<string, ReadonlyArray<CollectionCharacter>>>(

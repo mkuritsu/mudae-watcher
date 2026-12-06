@@ -11,13 +11,14 @@ import {
   expire,
   finish,
   isActive,
-  collectionSyncs,
   isListening,
+  isRequesterSync,
   listeningSyncs,
   newSync,
   nextAlarm,
   pageStep,
   readPages,
+  requesterSyncs,
   saveBatch,
   startSaving,
   toSync,
@@ -30,8 +31,13 @@ const BOT_TAG = "bot";
 // Names matched and saved at a time: the website shows each batch arrive in the collection.
 const SAVE_BATCH = 25;
 
-// `userId`: whose collection the viewer is looking at.
-const ViewerAttachment = z.compile(z.object({ guildId: z.string(), userId: z.string() }));
+// `userId`: whose collection the viewer is looking at; `viewerId`: the logged-in viewer, who only
+// sees their own syncs of it.
+const ViewerAttachment = z.compile(
+  z.object({ guildId: z.string(), userId: z.string(), viewerId: z.string() }),
+);
+
+type ViewerAttachment = z.infer<typeof ViewerAttachment>;
 
 export type StartResult = { ok: true; record: SyncRecord } | { ok: false; record: SyncRecord };
 
@@ -52,8 +58,8 @@ export class Syncs extends DurableObject<Env> {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  // `/bot` for the bot's socket, `/viewer?guildId=&userId=` for a logged-in website visitor looking
-  // at `userId`'s collection. The worker authenticates both before forwarding the upgrade here.
+  // `/bot` for the bot's socket, `/viewer?guildId=&userId=&viewerId=` for the logged-in website
+  // visitor `viewerId` looking at `userId`'s collection. The worker authenticates both before forwarding the upgrade here.
   override fetch(request: Request): Response {
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
       return new Response("Expected a WebSocket upgrade", { status: 426 });
@@ -67,13 +73,14 @@ export class Syncs extends DurableObject<Env> {
       const viewer = ViewerAttachment.safeParse({
         guildId: url.searchParams.get("guildId"),
         userId: url.searchParams.get("userId"),
+        viewerId: url.searchParams.get("viewerId"),
       });
       if (!viewer.success) {
         return new Response("Unknown socket", { status: 404 });
       }
       this.ctx.acceptWebSocket(server, [guildTag(viewer.data.guildId)]);
       server.serializeAttachment(viewer.data);
-      server.send(JSON.stringify(this.viewerMessage(viewer.data.guildId, viewer.data.userId)));
+      server.send(JSON.stringify(this.viewerMessage(viewer.data)));
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -88,16 +95,16 @@ export class Syncs extends DurableObject<Env> {
     closeSocket(ws, 1011, "WebSocket error");
   }
 
-  activeSync(guildId: string, userId: string): SyncRecord | undefined {
+  activeSync(guildId: string, userId: string, requesterId: string): SyncRecord | undefined {
     return this.records().find(
-      (record) => record.guildId === guildId && record.userId === userId && isActive(record),
+      (record) => isRequesterSync(record, guildId, userId, requesterId) && isActive(record),
     );
   }
 
   // The bot listens for the requester's `$mm` of `userId`'s harem from now until the sync's first
-  // deadline.
+  // deadline. Other members may be syncing the same collection meanwhile, each with their own `$mm`.
   async startHarem(guildId: string, userId: string, requesterId: string): Promise<StartResult> {
-    const existing = this.activeSync(guildId, userId);
+    const existing = this.activeSync(guildId, userId, requesterId);
     if (existing) {
       return { ok: false, record: existing };
     }
@@ -110,14 +117,10 @@ export class Syncs extends DurableObject<Env> {
     return { ok: true, record };
   }
 
-  // Only the requester or the collection's owner can cancel it.
-  async cancel(guildId: string, userId: string, cancelledBy: string): Promise<boolean> {
-    const record = this.activeSync(guildId, userId);
-    if (
-      !record ||
-      !isListening(record) ||
-      (cancelledBy !== record.requesterId && cancelledBy !== record.userId)
-    ) {
+  // Cancels the requester's own sync of `userId`'s collection.
+  async cancel(guildId: string, userId: string, requesterId: string): Promise<boolean> {
+    const record = this.activeSync(guildId, userId, requesterId);
+    if (!record || !isListening(record)) {
       return false;
     }
     this.ctx.storage.kv.delete(SYNC_PREFIX + record.id);
@@ -243,10 +246,10 @@ export class Syncs extends DurableObject<Env> {
     );
   }
 
-  // A new sync replaces the finished ones of the same collection.
+  // A new sync replaces the finished ones its requester started of the same collection.
   private replaceFinished(record: SyncRecord): void {
     for (const previous of this.records()) {
-      if (previous.guildId === record.guildId && previous.userId === record.userId) {
+      if (isRequesterSync(previous, record.guildId, record.userId, record.requesterId)) {
         this.ctx.storage.kv.delete(SYNC_PREFIX + previous.id);
         this.tables.drop(previous.id);
       }
@@ -276,10 +279,10 @@ export class Syncs extends DurableObject<Env> {
     return { type: "listening", syncs: listeningSyncs(this.records()) };
   }
 
-  private viewerMessage(guildId: string, userId: string): SyncEvent {
+  private viewerMessage({ guildId, userId, viewerId }: ViewerAttachment): SyncEvent {
     return {
       type: "syncs",
-      syncs: collectionSyncs(this.records(), guildId, userId).map((record) =>
+      syncs: requesterSyncs(this.records(), guildId, userId, viewerId).map((record) =>
         toSync(record, isActive(record) ? [] : this.tables.missingNames(record.id)),
       ),
     };
@@ -288,7 +291,7 @@ export class Syncs extends DurableObject<Env> {
   private viewers(guildId: string) {
     return this.ctx.getWebSockets(guildTag(guildId)).flatMap((socket) => {
       const viewer = ViewerAttachment.safeParse(socket.deserializeAttachment());
-      return viewer.success ? [{ socket, userId: viewer.data.userId }] : [];
+      return viewer.success ? [{ socket, viewer: viewer.data }] : [];
     });
   }
 
@@ -301,8 +304,8 @@ export class Syncs extends DurableObject<Env> {
       }
     }
     for (const guildId of new Set(guildIds)) {
-      for (const { socket, userId } of this.viewers(guildId)) {
-        send(socket, JSON.stringify(this.viewerMessage(guildId, userId)));
+      for (const { socket, viewer } of this.viewers(guildId)) {
+        send(socket, JSON.stringify(this.viewerMessage(viewer)));
       }
     }
   }
@@ -316,8 +319,8 @@ export class Syncs extends DurableObject<Env> {
       syncId: record.id,
       characters: characters.map(toCollectionCharacter),
     } satisfies SyncEvent);
-    for (const { socket, userId } of this.viewers(record.guildId)) {
-      if (userId === record.userId) {
+    for (const { socket, viewer } of this.viewers(record.guildId)) {
+      if (viewer.userId === record.userId) {
         send(socket, message);
       }
     }

@@ -8,7 +8,7 @@ export const WAIT_MS = 5 * MINUTE_MS;
 export const READ_MS = 3 * MINUTE_MS;
 // Between two batches of saved characters.
 export const SAVE_MS = 5 * MINUTE_MS;
-// A finished sync is shown on the website until then, or until the next one starts.
+// A finished sync is shown to its requester until then, or until they start the next one.
 export const KEEP_FINISHED_MS = 24 * 60 * MINUTE_MS;
 
 // The pages of a sync's `$mm` and the names it could not match live in the `Syncs` SQL tables, so
@@ -72,14 +72,28 @@ export function listeningSyncs(records: Iterable<SyncRecord>): Array<ListeningSy
   );
 }
 
-// The syncs of one member's collection.
-export function collectionSyncs(
+// Whether a sync is `requesterId`'s of `userId`'s collection: each member syncs a collection on
+// their own, unaware of anyone else's sync of it.
+export function isRequesterSync(
+  record: SyncRecord,
+  guildId: string,
+  userId: string,
+  requesterId: string,
+): boolean {
+  return (
+    record.guildId === guildId && record.userId === userId && record.requesterId === requesterId
+  );
+}
+
+// The syncs `requesterId` started of one member's collection.
+export function requesterSyncs(
   records: Iterable<SyncRecord>,
   guildId: string,
   userId: string,
+  requesterId: string,
 ): Array<SyncRecord> {
   return [...records]
-    .filter((record) => record.guildId === guildId && record.userId === userId)
+    .filter((record) => isRequesterSync(record, guildId, userId, requesterId))
     .toSorted((a, b) => a.createdAt - b.createdAt);
 }
 

@@ -160,14 +160,7 @@ function WatchedServer({ guildId }: { guildId: string }) {
     <>
       <div className="server__actions">
         <MemberPicker guildId={guildId} members={people} viewerId={user.id} selected={owner} />
-        <SyncWithMudae
-          key={owner.id}
-          guildId={guildId}
-          viewer={viewer}
-          owner={owner}
-          people={peopleById}
-          feed={feed}
-        />
+        <SyncWithMudae key={owner.id} guildId={guildId} viewer={viewer} owner={owner} feed={feed} />
       </div>
       <Collection
         key={owner.id}

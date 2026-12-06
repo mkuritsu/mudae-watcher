@@ -65,8 +65,8 @@ export const Sync = z.discriminatedUnion("status", [
 export type Sync = z.infer<typeof Sync>;
 
 // Sent over `GET /api/guilds/:guildId/members/:userId/syncs/socket`. `syncs`: on connect and after
-// every change, the syncs of that member's collection. `characters`: while a sync saves, the
-// characters it just added to the collection.
+// every change, the syncs the logged-in user started of that member's collection (anyone else's are
+// never shown). `characters`: while any sync of the collection saves, the characters it just added.
 export const SyncEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("syncs"), syncs: z.array(Sync) }),
   z.object({

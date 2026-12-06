@@ -15,7 +15,7 @@ import type { GuildUserWithStats, OwnedCharacter } from "../src/guild.ts";
 import type { SessionTokens, StoredSession } from "../src/session.ts";
 import { SESSION_TTL_MS } from "../src/session.ts";
 import type { SyncRecord } from "../src/sync-state.ts";
-import { newSync } from "../src/sync-state.ts";
+import { isRequesterSync, newSync } from "../src/sync-state.ts";
 import { webService } from "../src/web-service.ts";
 
 const origin = "https://watcher.example";
@@ -79,12 +79,12 @@ class MemorySessions {
 class MemorySyncs {
   readonly records: Array<SyncRecord> = [];
 
-  private active(guildId: string, userId: string) {
-    return this.records.find((record) => record.guildId === guildId && record.userId === userId);
+  private active(guildId: string, userId: string, requesterId: string) {
+    return this.records.find((record) => isRequesterSync(record, guildId, userId, requesterId));
   }
 
   startHarem(guildId: string, forUser: string, requesterId: string) {
-    const existing = this.active(guildId, forUser);
+    const existing = this.active(guildId, forUser, requesterId);
     if (existing) {
       return { ok: false, record: existing };
     }
@@ -96,12 +96,9 @@ class MemorySyncs {
     return { ok: true, record };
   }
 
-  cancel(guildId: string, forUser: string, cancelledBy: string) {
-    const index = this.records.findIndex(
-      (record) =>
-        record.guildId === guildId &&
-        record.userId === forUser &&
-        (record.requesterId === cancelledBy || record.userId === cancelledBy),
+  cancel(guildId: string, forUser: string, requesterId: string) {
+    const index = this.records.findIndex((record) =>
+      isRequesterSync(record, guildId, forUser, requesterId),
     );
     return index !== -1 && this.records.splice(index, 1).length > 0;
   }
@@ -996,6 +993,18 @@ describe("POST /api/guilds/:guildId/members/:userId/syncs", () => {
     expect(syncs.records).toHaveLength(1);
   });
 
+  it("starts the user's sync while another member syncs the same collection", async () => {
+    await storeSession();
+    memberOf();
+    users = [otherUser];
+    syncs.startHarem(registered, otherId, otherId);
+
+    const response = await request(syncsPath(otherId), sameSite("POST"));
+
+    expect(response.status).toBe(201);
+    expect(syncs.records.map(({ requesterId }) => requesterId)).toEqual([otherId, userId]);
+  });
+
   it("answers 404 when the user is not in the guild", async () => {
     await storeSession();
     onDiscord({ "/users/@me/guilds": () => Response.json([]) });
@@ -1037,6 +1046,16 @@ describe("DELETE /api/guilds/:guildId/members/:userId/syncs/current", () => {
 
     expect(response.status).toBe(204);
     expect(syncs.records).toEqual([]);
+  });
+
+  it("leaves alone a sync someone else started of the user's collection", async () => {
+    await storeSession();
+    syncs.startHarem(registered, userId, otherId);
+
+    const response = await request(`${syncsPath(userId)}/current`, sameSite("DELETE"));
+
+    expect(response.status).toBe(404);
+    expect(syncs.records).toHaveLength(1);
   });
 
   it("leaves alone a sync someone else started of someone else's collection", async () => {

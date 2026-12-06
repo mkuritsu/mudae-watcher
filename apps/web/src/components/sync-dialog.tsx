@@ -33,20 +33,8 @@ type SyncWithMudaeProps = {
   viewer: Person;
   // Whose collection it syncs.
   owner: Person;
-  // Everyone who may have started the collection's sync, by ID.
-  people: ReadonlyMap<string, Person>;
   feed: SyncFeed;
 };
-
-// Who sends the `$mm` of a sync, when the member list no longer has them.
-function someone(id: string): Person {
-  return {
-    id,
-    username: "someone",
-    displayName: "Someone",
-    avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
-  };
-}
 
 const STEPS = [
   { page: "send", label: "Send $mm" },
@@ -137,11 +125,11 @@ function useNow(ticking: boolean) {
   return now;
 }
 
-// Syncing a collection with its owner's harem: the button starts a sync (or shows the running one)
-// in a dialog that walks through its steps. The viewer sends `$mm`, or `$mm @owner` for someone
-// else's collection. While the characters are saved, the dialog steps aside to the corner so the
+// Syncing a collection with its owner's harem: the button starts a sync (or shows the viewer's
+// running one) in a dialog that walks through its steps. The viewer sends `$mm`, or `$mm @owner`
+// for someone else's collection; anyone else syncing it meanwhile does so on their own. While the characters are saved, the dialog steps aside to the corner so the
 // collection can be watched filling up behind it.
-export function SyncWithMudae({ guildId, viewer, owner, people, feed }: SyncWithMudaeProps) {
+export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaeProps) {
   const { syncs, recent } = feed;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -181,12 +169,7 @@ export function SyncWithMudae({ guildId, viewer, owner, people, feed }: SyncWith
     (start.data?.id === followed ? start.data : undefined);
   const page = useShownPage(sync, session);
   const docked = open && page === "save";
-  const requester =
-    sync === undefined || sync.requesterId === viewer.id
-      ? viewer
-      : (people.get(sync.requesterId) ?? someone(sync.requesterId));
   const ownerName = owner.id === viewer.id ? null : owner.displayName;
-  const canCancel = requester.id === viewer.id || owner.id === viewer.id;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -274,9 +257,7 @@ export function SyncWithMudae({ guildId, viewer, owner, people, feed }: SyncWith
           <SendPage
             sync={sync}
             viewer={viewer}
-            requester={requester}
             owner={owner}
-            canCancel={canCancel}
             error={start.error?.message ?? cancel.error?.message ?? null}
             busy={start.isPending || cancel.isPending}
             onCancel={() => {
@@ -289,8 +270,6 @@ export function SyncWithMudae({ guildId, viewer, owner, people, feed }: SyncWith
         return (
           <ReadPage
             sync={sync}
-            reader={requester.id === viewer.id ? null : requester.displayName}
-            canCancel={canCancel}
             current={page === "read"}
             cancelling={cancel.isPending}
             onCancel={() => {
@@ -395,28 +374,16 @@ function PageText({ title, children }: { title: string; children: ReactNode }) {
 
 type SendPageProps = {
   sync: Sync | undefined;
-  viewer: Person;
   // Who sends the `$mm`.
-  requester: Person;
+  viewer: Person;
   owner: Person;
-  canCancel: boolean;
   error: string | null;
   busy: boolean;
   onCancel: () => void;
   onRetry: () => void;
 };
 
-function SendPage({
-  sync,
-  viewer,
-  requester,
-  owner,
-  canCancel,
-  error,
-  busy,
-  onCancel,
-  onRetry,
-}: SendPageProps) {
+function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendPageProps) {
   const found =
     sync !== undefined &&
     sync.status !== "waiting" &&
@@ -426,47 +393,27 @@ function SendPage({
     setWaiting(sync);
   }
 
-  const byViewer = requester.id === viewer.id;
-  const ownHarem = requester.id === owner.id;
-  const command = ownHarem ? "$mm" : `$mm @${owner.username}`;
+  const ownHarem = viewer.id === owner.id;
   const where = "in any channel of this server Mudae Watcher can see";
-  const title = byViewer
-    ? found
-      ? "Spotted your $mm"
-      : "Send $mm in Discord"
-    : found
-      ? `Spotted ${requester.displayName}’s $mm`
-      : `Waiting for ${requester.displayName}’s $mm`;
 
   return (
     <>
-      <PageText title={title}>
-        {byViewer ? (
-          ownHarem ? (
-            <>
-              Just <code>$mm</code>, {where}.
-            </>
-          ) : (
-            <>
-              Mention {owner.displayName}: <code>{command}</code>, {where}.
-            </>
-          )
+      <PageText title={found ? "Spotted your $mm" : "Send $mm in Discord"}>
+        {ownHarem ? (
+          <>
+            Just <code>$mm</code>, {where}.
+          </>
         ) : (
           <>
-            {requester.displayName} started this sync and sends <code>{command}</code>.
+            Mention {owner.displayName}: <code>$mm @{owner.username}</code>, {where}.
           </>
         )}{" "}
         It reacts with 🔍 when it spots it.
       </PageText>
       <div className="discord-message" data-found={found ? "" : undefined} aria-hidden="true">
-        <img
-          className="discord-message__avatar"
-          src={requester.avatarUrl}
-          alt=""
-          draggable={false}
-        />
+        <img className="discord-message__avatar" src={viewer.avatarUrl} alt="" draggable={false} />
         <div className="discord-message__body">
-          <span className="discord-message__author">{requester.displayName}</span>
+          <span className="discord-message__author">{viewer.displayName}</span>
           <span className="discord-message__content">
             $mm
             {ownHarem ? null : (
@@ -498,7 +445,7 @@ function SendPage({
           >
             Try again
           </button>
-        ) : canCancel ? (
+        ) : (
           <button
             className="button button--ghost button--small"
             type="button"
@@ -507,7 +454,7 @@ function SendPage({
           >
             Cancel sync
           </button>
-        ) : null}
+        )}
       </div>
     </>
   );
@@ -566,15 +513,12 @@ function Countdown({
 
 type ReadPageProps = {
   sync: Sync | undefined;
-  // Who turns the pages, when it is not the viewer.
-  reader: string | null;
-  canCancel: boolean;
   current: boolean;
   cancelling: boolean;
   onCancel: () => void;
 };
 
-function ReadPage({ sync, reader, canCancel, current, cancelling, onCancel }: ReadPageProps) {
+function ReadPage({ sync, current, cancelling, onCancel }: ReadPageProps) {
   const [last, setLast] = useState<{ pagesRead: number; pageCount: number } | null>(null);
   if (
     sync?.status === "reading" &&
@@ -598,8 +542,7 @@ function ReadPage({ sync, reader, canCancel, current, cancelling, onCancel }: Re
   return (
     <>
       <PageText title={complete ? "Every page read" : "Turn every page"}>
-        {reader === null ? "Flip through your " : `${reader} flips through their `}
-        <code>$mm</code> with Mudae’s arrows, all the way to the last page.
+        Flip through your <code>$mm</code> with Mudae’s arrows, all the way to the last page.
       </PageText>
       <div className="page-turn">
         <PageStack
@@ -626,16 +569,14 @@ function ReadPage({ sync, reader, canCancel, current, cancelling, onCancel }: Re
       </div>
       <PageProgress pagesRead={pagesRead} pageCount={complete ? (pageCount ?? 1) : pageCount} />
       <div className="sync-page__actions">
-        {canCancel ? (
-          <button
-            className="button button--ghost button--small"
-            type="button"
-            disabled={cancelling || sync?.status !== "reading"}
-            onClick={onCancel}
-          >
-            Cancel sync
-          </button>
-        ) : null}
+        <button
+          className="button button--ghost button--small"
+          type="button"
+          disabled={cancelling || sync?.status !== "reading"}
+          onClick={onCancel}
+        >
+          Cancel sync
+        </button>
       </div>
     </>
   );

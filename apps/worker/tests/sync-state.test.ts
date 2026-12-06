@@ -7,7 +7,6 @@ import {
   READ_MS,
   SAVE_MS,
   WAIT_MS,
-  collectionSyncs,
   expire,
   finish,
   listeningSyncs,
@@ -15,6 +14,7 @@ import {
   nextAlarm,
   pageStep,
   readPages,
+  requesterSyncs,
   saveBatch,
   startSaving,
   toSync,
@@ -184,17 +184,22 @@ describe("listeningSyncs", () => {
   });
 });
 
-describe("collectionSyncs", () => {
-  it("shows only the syncs of the member's collection in this guild, oldest first", () => {
-    const own = harem({ createdAt: now + 1 });
-    const older = harem({ id: "older", createdAt: now, requesterId });
-    const someoneElse = harem({ id: "someone-else", userId: "9" });
+describe("requesterSyncs", () => {
+  it("shows only the requester's syncs of the member's collection in this guild, oldest first", () => {
+    const newer = harem({ createdAt: now + 1 });
+    const older = harem({ id: "older", createdAt: now });
+    const byAnotherRequester = harem({ id: "another-requester", requesterId });
+    const anotherCollection = harem({ id: "another-collection", userId: "9" });
     const elsewhere = harem({ id: "other-guild", guildId: "9" });
 
-    expect(collectionSyncs([own, older, someoneElse, elsewhere], guildId, userId)).toEqual([
-      older,
-      own,
-    ]);
+    expect(
+      requesterSyncs(
+        [newer, older, byAnotherRequester, anotherCollection, elsewhere],
+        guildId,
+        userId,
+        userId,
+      ),
+    ).toEqual([older, newer]);
   });
 });
 

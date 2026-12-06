@@ -965,18 +965,6 @@ describe("other members' collections", () => {
     });
   });
 
-  it("shows who sends the $mm of a sync someone else started", async () => {
-    renderApp(`/servers/${harem.id}?member=${rem.id}`);
-    const socket = await syncSocket();
-
-    socket.receive([{ ...waiting, userId: rem.id, requesterId: rem.id }]);
-    fireEvent.click(await screen.findByRole("button", { name: "Syncing…" }));
-
-    const dialog = await screen.findByRole("dialog", { name: "Sync with Mudae" });
-    expect(within(dialog).getByRole("heading", { name: "Waiting for Rem’s $mm" })).toBeTruthy();
-    expect(within(dialog).queryByRole("button", { name: "Cancel sync" })).toBeNull();
-  });
-
   it("puts the characters a sync saves into the collection shown", async () => {
     renderApp(`/servers/${harem.id}?member=${rem.id}`);
     const socket = await syncSocket();

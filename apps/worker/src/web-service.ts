@@ -308,16 +308,13 @@ async function getCollection(c: Context<WebEnv, "/guilds/:guildId/members/:userI
 
 function started(c: Context, result: StartResult) {
   if (!result.ok) {
-    return c.json(
-      { error: "A sync of this collection is already running" } satisfies ApiError,
-      409,
-    );
+    return c.json({ error: "You are already syncing this collection" } satisfies ApiError, 409);
   }
   return c.json({ sync: toSync(result.record) } satisfies StartSyncResponse, 201);
 }
 
-// Streams the syncs of a member's collection (see `Syncs`). Cookies come with any site's WebSocket,
-// so the origin must be this one.
+// Streams the session user's syncs of a member's collection, and the characters any sync adds to it
+// (see `Syncs`). Cookies come with any site's WebSocket, so the origin must be this one.
 async function syncSocket(c: Context<WebEnv, "/guilds/:guildId/members/:userId/syncs/socket">) {
   if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
     return c.json({ error: "Expected a WebSocket upgrade" } satisfies ApiError, 426);
@@ -331,7 +328,7 @@ async function syncSocket(c: Context<WebEnv, "/guilds/:guildId/members/:userId/s
     return access.response;
   }
   const url = new URL("https://syncs/viewer");
-  url.search = new URLSearchParams({ guildId, userId }).toString();
+  url.search = new URLSearchParams({ guildId, userId, viewerId: c.var.session.userId }).toString();
   const response = await syncs(c.env).fetch(url, { headers: { upgrade: "websocket" } });
   return new Response(null, { status: response.status, webSocket: response.webSocket });
 }
