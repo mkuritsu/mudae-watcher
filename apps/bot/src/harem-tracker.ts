@@ -10,6 +10,7 @@ export type HaremTarget = { syncId: string; guildId: string; userId: string };
 export type UserMessage = {
   guildId: string;
   channelId: string;
+  messageId: string;
   userId: string;
   content: string;
   at: number;
@@ -22,7 +23,10 @@ export type MudaeMessage = {
   at: number;
 };
 
-type PendingCommand = { target: HaremTarget; at: number };
+// `commandId`: the user's `$mm` message that Mudae answered.
+export type HaremReply = { target: HaremTarget; commandId: string };
+
+type PendingCommand = { target: HaremTarget; messageId: string; at: number };
 
 function userKey(guildId: string, userId: string) {
   return `${guildId}:${userId}`;
@@ -60,13 +64,13 @@ export class HaremTracker {
       return false;
     }
     const pending = this.recentCommands(message.channelId, message.at);
-    pending.push({ target, at: message.at });
+    pending.push({ target, messageId: message.messageId, at: message.at });
     this.commands.set(message.channelId, pending);
     return true;
   }
 
   // The sync a new Mudae message belongs to, if it answers a pending `$mm`.
-  claimReply(message: MudaeMessage): HaremTarget | null {
+  claimReply(message: MudaeMessage): HaremReply | null {
     const pending = this.recentCommands(message.channelId, message.at);
     const command = pending.shift();
     this.commands.set(message.channelId, pending);
@@ -78,7 +82,7 @@ export class HaremTracker {
       return null;
     }
     this.messages.set(message.messageId, command.target);
-    return command.target;
+    return { target: command.target, commandId: command.messageId };
   }
 
   tracked(messageId: string): HaremTarget | null {

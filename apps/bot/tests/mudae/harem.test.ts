@@ -50,7 +50,20 @@ describe("parseHaremPage", () => {
       page: 2,
       pageCount: 7,
       names: ["Rem", "Megumin", "Satoru Gojo"],
+      imageUrl: "https://mudae.net/uploads/4190198/bZZfHPc~bFtvJih.png",
     });
+  });
+
+  it("reads a harem without a thumbnail", () => {
+    const { thumbnail: _, ...bare } = harem;
+
+    expect(parseHaremPage([bare])?.imageUrl).toBeNull();
+  });
+
+  it("ignores a thumbnail that is not an https URL", () => {
+    expect(
+      parseHaremPage([{ ...harem, thumbnail: { url: "attachment://cover.png" } }])?.imageUrl,
+    ).toBeNull();
   });
 
   it("reads a harem without a page counter as its only page", () => {

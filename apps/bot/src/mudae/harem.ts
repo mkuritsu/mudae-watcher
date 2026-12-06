@@ -2,7 +2,13 @@ import type { APIEmbed } from "discord.js";
 
 import { parseCharacterRoll } from "./roll.ts";
 
-export type HaremPage = { page: number; pageCount: number; names: Array<string> };
+// `imageUrl`: the embed's thumbnail, the picture Mudae shows beside the list.
+export type HaremPage = {
+  page: number;
+  pageCount: number;
+  names: Array<string>;
+  imageUrl: string | null;
+};
 
 // Only the bare command: flags and arguments can filter the harem (`$mm Re:Zero`) or show
 // someone else's (`$mm @user`), and a sync must read the user's whole collection.
@@ -18,6 +24,10 @@ const kakeraPattern = /\s+\(?[\d,.]+\s*ka\)?$/i;
 const edgeEmojiPattern =
   /^(?:\p{Extended_Pictographic}️?\s*)+|(?:\s*\p{Extended_Pictographic}️?)+$/gu;
 const summaryPattern = /total value|kakera|^[\d,.]+\s*ka$/i;
+
+function httpsUrl(url: string | undefined): string | null {
+  return url && URL.canParse(url) && new URL(url).protocol === "https:" ? url : null;
+}
 
 export function isHaremCommand(content: string): boolean {
   return haremCommandPattern.test(content.trim());
@@ -53,5 +63,5 @@ export function parseHaremPage(embeds: ReadonlyArray<APIEmbed>): HaremPage | nul
     const name = parseHaremLine(line);
     return name ? [name] : [];
   });
-  return { page, pageCount, names };
+  return { page, pageCount, names, imageUrl: httpsUrl(embed.thumbnail?.url) };
 }

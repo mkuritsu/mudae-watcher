@@ -4,7 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 import type { PageInput, SyncRecord } from "../src/sync-state.ts";
 import {
   KEEP_FINISHED_MS,
-  LISTED_NAMES,
   READ_MS,
   SAVE_MS,
   WAIT_MS,
@@ -13,9 +12,9 @@ import {
   listeningSyncs,
   newSync,
   nextAlarm,
-  notFound,
   pageStep,
   readPages,
+  saveBatch,
   startSaving,
   toSync,
   visibleSyncs,
@@ -24,7 +23,6 @@ import {
 const now = Date.parse("2026-12-06T12:00:00.000Z");
 const guildId = "100000000000000001";
 const userId = "200000000000000002";
-const admin = "300000000000000003";
 
 const user = {
   userId,
@@ -35,7 +33,7 @@ const user = {
 
 function harem(overrides: Partial<SyncRecord> = {}): SyncRecord {
   return {
-    ...newSync({ id: "sync-1", guildId, kind: "harem", userId, requestedBy: userId, user }, now),
+    ...newSync({ id: "sync-1", guildId, userId, user }, now),
     ...overrides,
   };
 }
@@ -79,11 +77,7 @@ describe("pageStep", () => {
   });
 
   it("refuses pages once the names are being saved", () => {
-    expect(pageStep(startSaving(harem(), now), page(1), now)).toBeNull();
-  });
-
-  it("refuses pages for a list of names", () => {
-    expect(pageStep(harem({ kind: "list" }), page(1), now)).toBeNull();
+    expect(pageStep(startSaving(harem(), 10, now), page(1), now)).toBeNull();
   });
 });
 
@@ -94,27 +88,51 @@ describe("readPages", () => {
       phase: { status: "reading", messageId: "m1", pageCount: 2, pagesRead: 1 },
     });
   });
+
+  it("keeps the thumbnail of the last page that had one", () => {
+    const imageUrl = "https://mudae.net/uploads/1/a.png";
+    const first = readPages(harem(), page(1, { imageUrl }), 1, now);
+
+    expect(first.imageUrl).toBe(imageUrl);
+    expect(readPages(first, page(2), 2, now).imageUrl).toBe(imageUrl);
+    expect(toSync(startSaving(first, 10, now))).toMatchObject({ status: "saving", imageUrl });
+  });
 });
 
 describe("startSaving", () => {
-  it("gives the save a few minutes", () => {
-    expect(startSaving(readPages(harem(), page(1), 1, now), now)).toMatchObject({
+  it("gives the save a few minutes, with nothing saved yet", () => {
+    expect(startSaving(readPages(harem(), page(1), 1, now), 30, now)).toMatchObject({
       expiresAt: now + SAVE_MS,
-      phase: { status: "saving" },
+      phase: { status: "saving", processed: 0, total: 30, added: 0, missingCount: 0 },
     });
   });
 });
 
-describe("notFound", () => {
-  it("fails the sync, listing the first names", () => {
-    const names = Array.from({ length: LISTED_NAMES + 5 }, (_, index) => `C${index}`);
+describe("saveBatch", () => {
+  it("counts each batch and gives the next one a few more minutes", () => {
+    const first = saveBatch(
+      startSaving(harem(), 30, now),
+      { names: 25, added: 20, missing: 1 },
+      now,
+    );
+    const second = saveBatch(first, { names: 5, added: 2, missing: 3 }, now + 1000);
 
-    expect(notFound(names)).toEqual({
-      status: "failed",
-      reason: "not-found",
-      names: names.slice(0, LISTED_NAMES),
-      nameCount: LISTED_NAMES + 5,
+    expect(second).toMatchObject({
+      expiresAt: now + 1000 + SAVE_MS,
+      phase: { status: "saving", processed: 30, total: 30, added: 22, missingCount: 4 },
     });
+  });
+
+  it("never counts past the total", () => {
+    const saved = saveBatch(startSaving(harem(), 3, now), { names: 25, added: 0, missing: 0 }, now);
+
+    expect(saved.phase).toMatchObject({ processed: 3, total: 3 });
+  });
+
+  it("leaves a sync that stopped saving alone", () => {
+    const record = finish(harem(), { status: "failed", reason: "error" }, now);
+
+    expect(saveBatch(record, { names: 1, added: 1, missing: 0 }, now)).toBe(record);
   });
 });
 
@@ -122,7 +140,7 @@ describe("expire", () => {
   it("stops waiting for a $mm after five minutes", () => {
     const record = expire(harem(), now + WAIT_MS);
 
-    expect(record.phase).toEqual({ status: "failed", reason: "not-sent", names: [], nameCount: 0 });
+    expect(record.phase).toEqual({ status: "failed", reason: "not-sent" });
     expect(record.expiresAt).toBe(now + WAIT_MS + KEEP_FINISHED_MS);
     expect(listeningSyncs([record])).toEqual([]);
   });
@@ -134,7 +152,7 @@ describe("expire", () => {
   });
 
   it("gives up on a save that never finished", () => {
-    const record = expire(startSaving(harem(), now), now + SAVE_MS);
+    const record = expire(startSaving(harem(), 10, now), now + SAVE_MS);
 
     expect(record.phase).toMatchObject({ status: "failed", reason: "error" });
   });
@@ -153,13 +171,12 @@ describe("expire", () => {
 });
 
 describe("listeningSyncs", () => {
-  it("lists only the harem syncs that wait for or read a $mm", () => {
+  it("lists only the syncs that wait for or read a $mm", () => {
     const waiting = harem();
     const reading = readPages(harem({ id: "sync-2", userId: "2" }), page(1), 1, now);
-    const saving = startSaving(harem({ id: "sync-3" }), now);
-    const list = harem({ id: "sync-4", kind: "list" });
+    const saving = startSaving(harem({ id: "sync-3" }), 10, now);
 
-    expect(listeningSyncs([waiting, reading, saving, list])).toEqual([
+    expect(listeningSyncs([waiting, reading, saving])).toEqual([
       { syncId: "sync-1", guildId, userId },
       { syncId: "sync-2", guildId, userId: "2" },
     ]);
@@ -167,13 +184,16 @@ describe("listeningSyncs", () => {
 });
 
 describe("visibleSyncs", () => {
-  it("shows the viewer's syncs and those they started, in this guild", () => {
-    const own = harem();
-    const forOther = harem({ id: "list", kind: "list", userId: "9", requestedBy: admin });
+  it("shows only the viewer's own syncs in this guild, oldest first", () => {
+    const own = harem({ createdAt: now + 1 });
+    const older = harem({ id: "older", createdAt: now });
+    const someoneElse = harem({ id: "someone-else", userId: "9" });
     const elsewhere = harem({ id: "other-guild", guildId: "9" });
 
-    expect(visibleSyncs([own, forOther, elsewhere], guildId, userId)).toEqual([own]);
-    expect(visibleSyncs([own, forOther, elsewhere], guildId, admin)).toEqual([forOther]);
+    expect(visibleSyncs([own, older, someoneElse, elsewhere], guildId, userId)).toEqual([
+      older,
+      own,
+    ]);
   });
 });
 
@@ -189,14 +209,18 @@ describe("toSync", () => {
   it.each([
     ["waiting", harem()],
     ["reading", readPages(harem(), page(1), 1, now)],
-    ["saving", startSaving(harem(), now)],
+    ["saving", startSaving(harem(), 10, now)],
     ["done", finish(harem(), { status: "done", added: 1, removed: 2, total: 3 }, now)],
-    [
-      "failed",
-      finish(harem(), { status: "failed", reason: "not-found", names: ["X"], nameCount: 1 }, now),
-    ],
+    ["failed", finish(harem(), { status: "failed", reason: "not-found" }, now)],
   ])("matches the website's contract when %s", (_, record) => {
-    expect(Sync.parse(toSync(record))).toEqual(toSync(record));
+    expect(Sync.parse(toSync(record, ["X"]))).toEqual(toSync(record, ["X"]));
+  });
+
+  it("lists every name a finished sync could not match", () => {
+    const names = Array.from({ length: 120 }, (_, index) => `Character ${index}`);
+    const done = finish(harem(), { status: "done", added: 1, removed: 0, total: 1 }, now);
+
+    expect(toSync(done, names)).toMatchObject({ status: "done", missing: names });
   });
 
   it("counts the pages read", () => {

@@ -15,7 +15,14 @@ beforeEach(() => {
 });
 
 function command(content = "$mm", at = 0, from = userId) {
-  return tracker.noteCommand({ guildId, channelId, userId: from, content, at });
+  return tracker.noteCommand({
+    guildId,
+    channelId,
+    messageId: `command-${at}`,
+    userId: from,
+    content,
+    at,
+  });
 }
 
 function reply(messageId = "m1", at = 1000, channel = channelId) {
@@ -25,7 +32,7 @@ function reply(messageId = "m1", at = 1000, channel = channelId) {
 describe("HaremTracker", () => {
   it("matches a listened user's $mm to Mudae's reply", () => {
     expect(command()).toBe(true);
-    expect(reply()).toEqual(target);
+    expect(reply()).toEqual({ target, commandId: "command-0" });
     expect(tracker.tracked("m1")).toEqual(target);
   });
 
@@ -43,13 +50,21 @@ describe("HaremTracker", () => {
     command();
 
     expect(reply("m1", 1000, "elsewhere")).toBeNull();
-    expect(reply("m2", 2000)).toEqual(target);
+    expect(reply("m2", 2000)).toEqual({ target, commandId: "command-0" });
   });
 
   it("forgets a command Mudae never answered", () => {
     command();
 
     expect(reply("m1", COMMAND_WINDOW_MS + 1)).toBeNull();
+  });
+
+  it("answers each $mm with the reply that came after it", () => {
+    command("$mm", 0);
+    command("$mm", 500);
+
+    expect(reply("m1", 1000)?.commandId).toBe("command-0");
+    expect(reply("m2", 1200)?.commandId).toBe("command-500");
   });
 
   it("matches one reply per command", () => {

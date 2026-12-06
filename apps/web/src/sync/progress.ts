@@ -1,107 +1,133 @@
-import type { Sync, SyncFailure } from "@mudae-watcher/api-contract";
+import type { CollectionCharacter, Sync } from "@mudae-watcher/api-contract";
 
-export type SyncStep = {
-  title: string;
-  detail: string;
-  // Between 0 and 1; null while nothing can be counted yet.
-  progress: number | null;
-  state: "active" | "done" | "failed";
-};
+export type FinishedSync = Extract<Sync, { status: "done" | "failed" }>;
 
-const ACTIVE = new Set<Sync["status"]>(["waiting", "reading", "saving"]);
+// The sync dialog's pages, in the order a sync goes through them.
+export const SYNC_PAGES = ["send", "read", "save", "result"] as const;
+export type SyncPage = (typeof SYNC_PAGES)[number];
+
+// Every page stays up at least this long, and a page whose step just finished stays this much
+// longer, so its last change (the 🔍 reaction, the last page turned) can be seen.
+export const PAGE_DWELL_MS = 1100;
+export const PAGE_HOLD_MS = 800;
 
 export function isActiveSync(sync: Sync): boolean {
-  return ACTIVE.has(sync.status);
+  return sync.status === "waiting" || sync.status === "reading" || sync.status === "saving";
 }
 
-function plural(count: number, one: string, many = `${one}s`) {
+export function isFinished(sync: Sync): sync is FinishedSync {
+  return !isActiveSync(sync);
+}
+
+export function latestSync(syncs: ReadonlyArray<Sync>): Sync | undefined {
+  return syncs.toSorted((a, b) => a.startedAt.localeCompare(b.startedAt)).at(-1);
+}
+
+export function pageOf(sync: Sync | undefined): SyncPage {
+  switch (sync?.status) {
+    case undefined:
+    case "waiting":
+      return "send";
+    case "reading":
+      return "read";
+    case "saving":
+      return "save";
+    case "done":
+    case "failed":
+      return "result";
+  }
+}
+
+export function pageIndex(page: SyncPage): number {
+  return SYNC_PAGES.indexOf(page);
+}
+
+// The page to show after `shown`: one step at a time, as the sync went through them, but a
+// failure goes straight to its result.
+export function nextPage(shown: SyncPage, sync: Sync | undefined): SyncPage {
+  const target = pageOf(sync);
+  if (sync?.status === "failed") {
+    return target;
+  }
+  const next = Math.min(pageIndex(shown) + 1, pageIndex(target));
+  return SYNC_PAGES[Math.max(next, pageIndex(shown))] ?? target;
+}
+
+// How long to wait before leaving a page shown for `shownMs`, whose step ended `endedMs` ago.
+export function switchDelay(shownMs: number, endedMs: number): number {
+  return Math.max(PAGE_DWELL_MS - shownMs, PAGE_HOLD_MS - endedMs, 0);
+}
+
+export function plural(count: number, one: string, many = `${one}s`) {
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 }
 
-// `count` is how many names there are in all; the sync only lists the first ones.
-function listNames(names: ReadonlyArray<string>, count: number, limit = 8) {
-  const shown = names.slice(0, limit).join(", ");
-  const more = Math.max(count, names.length) - Math.min(names.length, limit);
-  return more > 0 ? `${shown} and ${plural(more, "more", "more")}` : shown;
+// "4:05" for the time left, never below zero.
+export function formatCountdown(ms: number): string {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function failure(
-  reason: SyncFailure,
-  names: ReadonlyArray<string>,
-  count: number,
-  unchanged: string,
-) {
-  switch (reason) {
+// Between 0 and 1.
+export function fraction(part: number, whole: number): number {
+  return whole > 0 ? Math.min(Math.max(part / whole, 0), 1) : 0;
+}
+
+export type SyncResult = {
+  title: string;
+  detail: string;
+  tone: "done" | "failed";
+};
+
+const UNCHANGED = "Your collection didn’t change.";
+
+export function describeResult(sync: FinishedSync): SyncResult {
+  if (sync.status === "done") {
+    const changes = [
+      `${sync.added.toLocaleString("en")} new`,
+      `${sync.removed.toLocaleString("en")} gone`,
+    ];
+    return {
+      title: sync.missing.length > 0 ? "Collection partly synced" : "Collection synced",
+      detail: `${plural(sync.total, "character")} in your collection: ${changes.join(", ")}.`,
+      tone: "done",
+    };
+  }
+  switch (sync.reason) {
     case "not-sent":
       return {
         title: "No $mm arrived",
-        detail: `Mudae Watcher stopped waiting for your $mm after five minutes. ${unchanged}`,
+        detail: `Mudae Watcher stopped waiting for your $mm after five minutes. ${UNCHANGED}`,
+        tone: "failed",
       };
     case "expired":
       return {
         title: "The sync timed out",
-        detail: `Mudae Watcher didn’t see every page of a $mm in time. ${unchanged}`,
+        detail: `Mudae Watcher didn’t see every page of your $mm in time. ${UNCHANGED}`,
+        tone: "failed",
       };
     case "not-found":
       return {
-        title: count === 1 ? "A character wasn’t found" : "Some characters weren’t found",
-        detail: `Mudae Watcher’s database has no character named ${listNames(names, count)}. ${unchanged}`,
+        title: "No character was found",
+        detail: `None of the names in your $mm are in Mudae Watcher’s database. ${UNCHANGED}`,
+        tone: "failed",
       };
     case "error":
-      return { title: "The sync failed", detail: `Something went wrong. ${unchanged}` };
+      return {
+        title: "The sync failed",
+        detail: `Something went wrong while saving your characters. Try again in a moment.`,
+        tone: "failed",
+      };
   }
 }
 
-// `target` names whose collection a list adds to, when it isn't the viewer's.
-export function describeSync(sync: Sync, target?: string): SyncStep {
-  const whose = target ? `${target}’s` : "your";
-  switch (sync.status) {
-    case "waiting":
-      return {
-        title: "Send $mm in Discord",
-        detail:
-          "Just $mm, in any channel of this server Mudae Watcher can see. It waits five minutes for it.",
-        progress: null,
-        state: "active",
-      };
-    case "reading":
-      return {
-        title: "Turn every page",
-        detail: `Page ${sync.pagesRead} of ${sync.pageCount} read. Keep going to the last one.`,
-        progress: sync.pagesRead / sync.pageCount,
-        state: "active",
-      };
-    case "saving":
-      return {
-        title: sync.kind === "harem" ? "Matching your characters" : `Adding to ${whose} collection`,
-        detail: "Finding every character in Mudae Watcher’s database.",
-        progress: null,
-        state: "active",
-      };
-    case "done":
-      return sync.kind === "harem"
-        ? {
-            title: "Collection synced",
-            detail: `${plural(sync.total, "character")}: ${sync.added} new, ${sync.removed} gone.`,
-            progress: 1,
-            state: "done",
-          }
-        : {
-            title: `Added to ${whose} collection`,
-            detail: `${plural(sync.added, "new character")}, ${sync.total} in all.`,
-            progress: 1,
-            state: "done",
-          };
-    case "failed":
-      return {
-        ...failure(
-          sync.reason,
-          sync.names,
-          sync.nameCount,
-          sync.kind === "harem" ? "Your collection didn’t change." : "Nothing was added.",
-        ),
-        progress: null,
-        state: "failed",
-      };
-  }
+// Adds what a sync just saved to the collection; a character already there is replaced.
+export function addToCollection(
+  collection: ReadonlyArray<CollectionCharacter>,
+  added: ReadonlyArray<CollectionCharacter>,
+): Array<CollectionCharacter> {
+  const incoming = new Map(added.map((character) => [character.id, character]));
+  const kept = collection.map((character) => incoming.get(character.id) ?? character);
+  const known = new Set(collection.map(({ id }) => id));
+  return [...[...incoming.values()].filter(({ id }) => !known.has(id)), ...kept];
 }

@@ -3,10 +3,9 @@ import {
   GetCollectionResponse,
   GetMeResponse,
   ListGuildsResponse,
-  ListMembersResponse,
   StartSyncResponse,
 } from "@mudae-watcher/api-contract";
-import type { GuildUser, Registration } from "@mudae-watcher/service-contract";
+import type { Registration } from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -15,7 +14,7 @@ import type { OwnedCharacter } from "../src/guild.ts";
 import type { SessionTokens, StoredSession } from "../src/session.ts";
 import { SESSION_TTL_MS } from "../src/session.ts";
 import type { SyncRecord } from "../src/sync-state.ts";
-import { newSync, startSaving } from "../src/sync-state.ts";
+import { newSync } from "../src/sync-state.ts";
 import { webService } from "../src/web-service.ts";
 
 const origin = "https://watcher.example";
@@ -68,7 +67,6 @@ class MemorySessions {
 
 class MemorySyncs {
   readonly records: Array<SyncRecord> = [];
-  readonly names: Array<string> = [];
 
   private active(guildId: string, userId: string) {
     return this.records.find((record) => record.guildId === guildId && record.userId === userId);
@@ -80,38 +78,9 @@ class MemorySyncs {
       return { ok: false, record: existing };
     }
     const record = newSync(
-      {
-        id: `sync-${this.records.length}`,
-        guildId,
-        kind: "harem",
-        userId: forUser,
-        requestedBy: forUser,
-        user: null,
-      },
+      { id: `sync-${this.records.length}`, guildId, userId: forUser, user: null },
       Date.now(),
     );
-    this.records.push(record);
-    return { ok: true, record };
-  }
-
-  startList(guildId: string, user: GuildUser, requestedBy: string, names: Array<string>) {
-    const existing = this.active(guildId, user.userId);
-    if (existing) {
-      return { ok: false, record: existing };
-    }
-    const created = newSync(
-      {
-        id: `sync-${this.records.length}`,
-        guildId,
-        kind: "list",
-        userId: user.userId,
-        requestedBy,
-        user,
-      },
-      Date.now(),
-    );
-    const record = startSaving(created, Date.now());
-    this.names.push(...names);
     this.records.push(record);
     return { ok: true, record };
   }
@@ -128,7 +97,6 @@ const app = new Hono<{ Bindings: Env }>().route("/api", webService);
 
 let registrations: Array<Registration>;
 let characters: Array<OwnedCharacter>;
-let members: Array<GuildUser>;
 let syncs: MemorySyncs;
 let guildNames: Array<string>;
 let sessions: MemorySessions;
@@ -138,7 +106,6 @@ beforeEach(() => {
   registrations = [{ guildId: registered, registeredAt: "2026-12-04T12:00:00.000Z" }];
   sessions = new MemorySessions();
   characters = [];
-  members = [];
   syncs = new MemorySyncs();
   guildNames = [];
   discord = vi.fn<(request: Request) => Response | Promise<Response>>(() =>
@@ -172,8 +139,6 @@ function env(overrides: Partial<Env> = {}) {
         return {
           listCollection: (ownerId: string) =>
             characters.filter((character) => character.ownerId === ownerId),
-          listUsers: () => members,
-          getUser: (id: string) => members.find((member) => member.userId === id),
         };
       },
     },
@@ -259,7 +224,6 @@ function invalidGrant() {
 }
 
 const MANAGE_GUILD = String(1 << 5);
-const ADMINISTRATOR = String(1 << 3);
 
 function guild(id: string, name: string, icon: string | null = null, permissions = "0") {
   return { id, name, icon, owner: false, permissions, features: [] };
@@ -852,21 +816,6 @@ function sameSite(method: string): RequestInit {
   return { method, headers: { cookie: sessionCookie, origin } };
 }
 
-function postJson(body: unknown): RequestInit {
-  return {
-    method: "POST",
-    headers: { cookie: sessionCookie, "content-type": "application/json" },
-    body: JSON.stringify(body),
-  };
-}
-
-const someone: GuildUser = {
-  userId: "900000000000000009",
-  username: "someone",
-  displayName: "Someone",
-  avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
-};
-
 describe("POST /api/guilds/:guildId/syncs", () => {
   it("starts listening for the user's $mm", async () => {
     await storeSession();
@@ -876,7 +825,6 @@ describe("POST /api/guilds/:guildId/syncs", () => {
 
     expect(response.status).toBe(201);
     expect(StartSyncResponse.parse(await response.json()).sync).toMatchObject({
-      kind: "harem",
       status: "waiting",
       userId,
     });
@@ -961,117 +909,6 @@ describe("GET /api/guilds/:guildId/syncs/socket", () => {
     });
 
     expect(response.status).toBe(401);
-  });
-});
-
-describe("GET /api/guilds/:guildId/members", () => {
-  it("lists the guild's players to someone who manages it", async () => {
-    await storeSession();
-    memberOf(MANAGE_GUILD);
-    members = [someone];
-
-    const response = await request(`/api/guilds/${registered}/members`, withSession());
-
-    expect(response.status).toBe(200);
-    expect(ListMembersResponse.parse(await response.json())).toEqual({
-      members: [
-        {
-          id: someone.userId,
-          username: "someone",
-          displayName: "Someone",
-          avatarUrl: someone.avatarUrl,
-        },
-      ],
-    });
-  });
-
-  it("answers 403 to other members", async () => {
-    await storeSession();
-    memberOf();
-
-    const response = await request(`/api/guilds/${registered}/members`, withSession());
-
-    expect(response.status).toBe(403);
-  });
-});
-
-describe("POST /api/guilds/:guildId/imports", () => {
-  it("adds the names to a member's collection", async () => {
-    await storeSession();
-    memberOf(MANAGE_GUILD);
-    members = [someone];
-
-    const response = await request(
-      `/api/guilds/${registered}/imports`,
-      postJson({ userId: someone.userId, names: ["Rem", " Emilia "] }),
-    );
-
-    expect(response.status).toBe(201);
-    expect(StartSyncResponse.parse(await response.json()).sync).toMatchObject({
-      kind: "list",
-      status: "saving",
-      userId: someone.userId,
-      requestedBy: userId,
-    });
-    expect(syncs.records[0]?.user).toEqual(someone);
-    expect(syncs.names).toEqual(["Rem", "Emilia"]);
-  });
-
-  it("adds to the manager's own collection with their Discord profile", async () => {
-    await storeSession();
-    memberOf(ADMINISTRATOR);
-
-    const response = await request(
-      `/api/guilds/${registered}/imports`,
-      postJson({ userId, names: ["Rem"] }),
-    );
-
-    expect(response.status).toBe(201);
-    expect(syncs.records[0]?.user).toEqual({
-      userId,
-      username: "nelly",
-      displayName: "Nelly",
-      avatarUrl: `https://cdn.discordapp.com/avatars/${userId}/${discordUser.avatar}.webp?size=128`,
-    });
-  });
-
-  it("answers 404 for someone who doesn't play Mudae in the guild", async () => {
-    await storeSession();
-    memberOf(MANAGE_GUILD);
-
-    const response = await request(
-      `/api/guilds/${registered}/imports`,
-      postJson({ userId: someone.userId, names: ["Rem"] }),
-    );
-
-    expect(response.status).toBe(404);
-  });
-
-  it("answers 403 to members who can't manage the guild", async () => {
-    await storeSession();
-    memberOf();
-    members = [someone];
-
-    const response = await request(
-      `/api/guilds/${registered}/imports`,
-      postJson({ userId: someone.userId, names: ["Rem"] }),
-    );
-
-    expect(response.status).toBe(403);
-    expect(syncs.records).toEqual([]);
-  });
-
-  it.each([
-    ["no names", { userId, names: [] }],
-    ["blank names", { userId, names: ["  "] }],
-    ["no member", { names: ["Rem"] }],
-  ])("rejects %s", async (_, body) => {
-    await storeSession();
-    memberOf(MANAGE_GUILD);
-
-    const response = await request(`/api/guilds/${registered}/imports`, postJson(body));
-
-    expect(response.status).toBe(400);
   });
 });
 

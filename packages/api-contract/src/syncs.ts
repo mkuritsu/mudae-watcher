@@ -1,32 +1,28 @@
 import { z } from "zod";
 
+import { CollectionCharacter } from "./collection.ts";
+
 // Why a sync ended without changing the collection.
 export const SyncFailure = z.enum([
   // The user sent no `$mm` within five minutes of starting the sync.
   "not-sent",
   // The user stopped turning the pages of their `$mm`.
   "expired",
-  // Some names matched no character of the catalog, or more than one (`names` lists the first
-  // ones).
+  // Not one name of the `$mm` matched a character of the catalog (`missing` lists them).
   "not-found",
   // The characters could not be saved.
   "error",
 ]);
 export type SyncFailure = z.infer<typeof SyncFailure>;
 
-// `harem`: the user's own `$mm`, which replaces their collection. `list`: names typed in by
-// someone who manages the server, added to a member's collection.
-export const SyncKind = z.enum(["harem", "list"]);
-export type SyncKind = z.infer<typeof SyncKind>;
-
 const progress = {
   id: z.string(),
-  kind: SyncKind,
   userId: z.string(),
-  requestedBy: z.string(),
   startedAt: z.iso.datetime(),
 };
 
+// A sync reads the user's `$mm` and makes their collection exactly what it lists. Names that match
+// no character of the catalog, or several, are left out and listed in `missing`.
 export const Sync = z.discriminatedUnion("status", [
   z.object({ ...progress, status: z.literal("waiting"), expiresAt: z.iso.datetime() }),
   z.object({
@@ -35,49 +31,48 @@ export const Sync = z.discriminatedUnion("status", [
     expiresAt: z.iso.datetime(),
     pagesRead: z.int(),
     pageCount: z.int(),
+    // The thumbnail of the `$mm` page read last.
+    imageUrl: z.url().nullable(),
   }),
-  z.object({ ...progress, status: z.literal("saving") }),
+  // Names are matched and saved a few at a time: `processed` of `total` so far.
+  z.object({
+    ...progress,
+    status: z.literal("saving"),
+    processed: z.int(),
+    total: z.int(),
+    added: z.int(),
+    missingCount: z.int(),
+    imageUrl: z.url().nullable(),
+  }),
   z.object({
     ...progress,
     status: z.literal("done"),
     added: z.int(),
     removed: z.int(),
     total: z.int(),
+    missing: z.array(z.string()),
   }),
   z.object({
     ...progress,
     status: z.literal("failed"),
     reason: SyncFailure,
-    names: z.array(z.string()),
-    nameCount: z.int(),
+    missing: z.array(z.string()),
   }),
 ]);
 export type Sync = z.infer<typeof Sync>;
 
-// Sent over `GET /api/guilds/:guildId/syncs/socket` on connect and after every change: the
-// syncs of the logged-in user's collection and those they started for someone else.
-export const SyncEvent = z.object({ type: z.literal("syncs"), syncs: z.array(Sync) });
+// Sent over `GET /api/guilds/:guildId/syncs/socket`. `syncs`: on connect and after every change,
+// the logged-in user's syncs. `characters`: while a sync saves, the characters it just added to
+// their collection.
+export const SyncEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("syncs"), syncs: z.array(Sync) }),
+  z.object({
+    type: z.literal("characters"),
+    syncId: z.string(),
+    characters: z.array(CollectionCharacter),
+  }),
+]);
 export type SyncEvent = z.infer<typeof SyncEvent>;
 
 export const StartSyncResponse = z.object({ sync: Sync });
 export type StartSyncResponse = z.infer<typeof StartSyncResponse>;
-
-export const MAX_ADDED_CHARACTERS = 10_000;
-
-export const AddCharactersRequest = z.object({
-  userId: z.string(),
-  names: z.array(z.string().trim().min(1)).min(1).max(MAX_ADDED_CHARACTERS),
-});
-export type AddCharactersRequest = z.infer<typeof AddCharactersRequest>;
-
-export const Member = z.object({
-  id: z.string(),
-  username: z.string(),
-  displayName: z.string(),
-  avatarUrl: z.url(),
-});
-export type Member = z.infer<typeof Member>;
-
-// The server's members who play Mudae, sorted by display name.
-export const ListMembersResponse = z.object({ members: z.array(Member) });
-export type ListMembersResponse = z.infer<typeof ListMembersResponse>;

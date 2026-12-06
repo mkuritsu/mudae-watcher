@@ -22,15 +22,13 @@ export type ClaimResult =
   | { status: "claimed"; character: OwnedCharacter }
   | { status: "unknown-character" };
 
-export type CollectionChanges = {
-  added: number;
-  removed: number;
-  total: number;
+// One batch of a `$mm`'s names: `kept` are the IDs of every character matched, `added` those
+// that were not the user's yet, and `missing` the names that matched no character, or several.
+export type HaremBatch = {
+  added: Array<OwnedCharacter>;
+  kept: Array<string>;
+  missing: Array<string>;
 };
-
-export type CollectionResult =
-  | { status: "saved"; changes: CollectionChanges }
-  | { status: "missing"; names: Array<string> };
 
 export type CharacterChanges = {
   moved: Array<OwnedCharacter>;
@@ -201,37 +199,24 @@ export class Guild extends DurableObject<Env> {
       .toSorted(compareByName);
   }
 
-  // The user's collection becomes exactly these characters, as their `$mm` lists them.
-  async replaceCollection(
-    user: GuildUser,
-    names: ReadonlyArray<string>,
-  ): Promise<CollectionResult> {
+  // Gives the user the characters of these names, part of their `$mm` (see `keepOnly`).
+  async saveHaremBatch(user: GuildUser, names: ReadonlyArray<string>): Promise<HaremBatch> {
     const { found, missing } = await this.matchCatalog(names);
-    if (missing.length > 0) {
-      return { status: "missing", names: missing };
-    }
-    const changes = this.ctx.storage.transactionSync(() => {
-      const added = this.giveCharacters(user, found);
-      const kept = new Set(found.map(({ characterId }) => characterId));
-      const removed = this.userClaims(user.userId).filter((claim) => !kept.has(claim.character_id));
+    const added = this.ctx.storage.transactionSync(() => this.giveCharacters(user, found));
+    return { added, kept: found.map(({ characterId }) => characterId), missing };
+  }
+
+  // Once every batch of a `$mm` is saved: the user loses the characters it did not list. Returns
+  // how many they lost.
+  keepOnly(userId: string, characterIds: ReadonlyArray<string>): number {
+    const kept = new Set(characterIds);
+    return this.ctx.storage.transactionSync(() => {
+      const removed = this.userClaims(userId).filter((claim) => !kept.has(claim.character_id));
       for (const claim of removed) {
         this.removeClaim(claim.character_id);
       }
-      return { added, removed: removed.length, total: kept.size };
+      return removed.length;
     });
-    return { status: "saved", changes };
-  }
-
-  async addCharacters(user: GuildUser, names: ReadonlyArray<string>): Promise<CollectionResult> {
-    const { found, missing } = await this.matchCatalog(names);
-    if (missing.length > 0) {
-      return { status: "missing", names: missing };
-    }
-    const changes = this.ctx.storage.transactionSync(() => {
-      const added = this.giveCharacters(user, found);
-      return { added, removed: 0, total: this.userClaims(user.userId).length };
-    });
-    return { status: "saved", changes };
   }
 
   async recordDivorce(userId: string, characterName: string): Promise<CharacterChanges> {
@@ -315,15 +300,18 @@ export class Guild extends DurableObject<Env> {
       .one();
   }
 
-  // Gives the user these characters, taking them from whoever had them; returns how many are new.
-  private giveCharacters(user: GuildUser, characters: ReadonlyArray<CatalogCharacter>): number {
+  // Gives the user these characters, taking them from whoever had them; returns the new ones.
+  private giveCharacters(
+    user: GuildUser,
+    characters: ReadonlyArray<CatalogCharacter>,
+  ): Array<OwnedCharacter> {
     this.saveUser(user);
     const owned = new Set(this.userClaims(user.userId).map((claim) => claim.character_id));
     const now = Date.now();
-    for (const { characterId } of characters) {
-      this.saveClaim(characterId, user.userId, now);
-    }
-    return characters.filter(({ characterId }) => !owned.has(characterId)).length;
+    return characters.flatMap((character) => {
+      const claim = this.saveClaim(character.characterId, user.userId, now);
+      return owned.has(character.characterId) ? [] : [toOwned(character, claim)];
+    });
   }
 
   // Call inside a transaction, the one that planned the changes.

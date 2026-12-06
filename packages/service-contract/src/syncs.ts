@@ -17,7 +17,8 @@ export type BotSyncMessage = z.infer<typeof BotSyncMessage>;
 export const SyncParams = z.compile(z.object({ syncId: z.string() }));
 export type SyncParams = z.infer<typeof SyncParams>;
 
-// One page of a `$mm`: Mudae edits the same message as the user turns its pages.
+// One page of a `$mm`: Mudae edits the same message as the user turns its pages. `imageUrl` is the
+// embed's thumbnail, shown on the website while the pages are read.
 export const RecordHaremPageRequest = z.compile(
   z.object({
     user: GuildUser,
@@ -26,6 +27,7 @@ export const RecordHaremPageRequest = z.compile(
     page: z.int().min(1),
     pageCount: z.int().min(1),
     names: z.array(z.string().min(1)),
+    imageUrl: z.url({ protocol: /^https$/ }).nullish(),
   }),
 );
 export type RecordHaremPageRequest = z.infer<typeof RecordHaremPageRequest>;

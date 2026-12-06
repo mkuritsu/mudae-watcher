@@ -113,6 +113,22 @@ describe("parseSyncEvent", () => {
     });
   });
 
+  it("reads the characters a sync added", () => {
+    const characters = [
+      {
+        id: "1",
+        name: "Rem",
+        series: "Re:Zero",
+        claimedAt: "2026-12-06T12:00:00.000Z",
+        imageUrl: null,
+      },
+    ];
+
+    expect(
+      parseSyncEvent(JSON.stringify({ type: "characters", syncId: "sync-1", characters })),
+    ).toEqual({ type: "characters", syncId: "sync-1", characters });
+  });
+
   it.each([["not json"], [JSON.stringify({ type: "other" })], [new ArrayBuffer(1)]])(
     "ignores anything else",
     (data) => {

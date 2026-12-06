@@ -12,15 +12,15 @@ import {
   countSeries,
 } from "../../../collection/browse.ts";
 import { isEmptyView, restoreView, saveView } from "../../../collection/saved-view.ts";
+import { useArrivals } from "../../../collection/use-arrivals.ts";
 import { useFlip } from "../../../collection/use-flip.ts";
-import { AddCharacters } from "../../../components/add-characters-dialog.tsx";
 import { BackToTop } from "../../../components/back-to-top.tsx";
 import { CharacterCard } from "../../../components/character-card.tsx";
 import { CollectionToolbar } from "../../../components/collection-toolbar.tsx";
 import { EmptyState } from "../../../components/empty-state.tsx";
 import { GuildIcon } from "../../../components/guild-icon.tsx";
 import { useServerMorph } from "../../../components/server-morph.ts";
-import { SyncButton, SyncCards } from "../../../components/sync-panel.tsx";
+import { SyncWithMudae } from "../../../components/sync-dialog.tsx";
 import { useFirstVisit } from "../../../first-visit.ts";
 import { entranceWave } from "../../../guilds.ts";
 import { collectionQuery, guildsQuery } from "../../../queries.ts";
@@ -111,7 +111,7 @@ function ServerPage() {
         </h1>
       </div>
       {guild.registered ? (
-        <WatchedServer guildId={guildId} canManage={guild.canManage} />
+        <WatchedServer guildId={guildId} />
       ) : (
         <EmptyState title="Mudae Watcher isn’t in this server yet">
           <p>Once the bot joins this server, its collections will show up here.</p>
@@ -121,17 +121,15 @@ function ServerPage() {
   );
 }
 
-function WatchedServer({ guildId, canManage }: { guildId: string; canManage: boolean }) {
+function WatchedServer({ guildId }: { guildId: string }) {
   const { user } = Route.useRouteContext();
-  const syncs = useSyncs(guildId);
+  const feed = useSyncs(guildId);
 
   return (
     <>
       <div className="server__actions">
-        <SyncButton guildId={guildId} syncs={syncs} viewerId={user.id} />
-        {canManage ? <AddCharacters guildId={guildId} viewer={user} /> : null}
+        <SyncWithMudae guildId={guildId} viewer={user} feed={feed} />
       </div>
-      <SyncCards guildId={guildId} syncs={syncs} viewerId={user.id} canManage={canManage} />
       <Collection guildId={guildId} />
     </>
   );
@@ -154,11 +152,13 @@ function Collection({ guildId }: { guildId: string }) {
     [characters, query, sort, order, series, hide],
   );
   const seriesCounts = useMemo(() => countSeries(characters), [characters]);
+  const ids = useMemo(() => characters.map(({ id }) => id), [characters]);
   const [toolbarKey, setToolbarKey] = useState(0);
   const entranceRef = useRef(firstVisit);
   const gridRef = useRef<HTMLUListElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useFlip(gridRef, shown);
+  useArrivals(gridRef, ids);
 
   useEffect(() => {
     entranceRef.current = false;

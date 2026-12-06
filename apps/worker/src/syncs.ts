@@ -1,14 +1,11 @@
 import type { SyncEvent } from "@mudae-watcher/api-contract";
-import type {
-  BotSyncMessage,
-  GuildUser,
-  RecordHaremPageRequest,
-} from "@mudae-watcher/service-contract";
+import type { BotSyncMessage, RecordHaremPageRequest } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
 import { uniqueNames } from "./character-names.ts";
-import type { CollectionResult } from "./guild.ts";
+import { toCollectionCharacter } from "./collection-character.ts";
+import type { OwnedCharacter } from "./guild.ts";
 import type { SyncPhase, SyncRecord } from "./sync-state.ts";
 import {
   expire,
@@ -17,10 +14,10 @@ import {
   isListening,
   listeningSyncs,
   newSync,
-  notFound,
   nextAlarm,
   pageStep,
   readPages,
+  saveBatch,
   startSaving,
   toSync,
   visibleSyncs,
@@ -30,6 +27,8 @@ import { SyncTables } from "./sync-tables.ts";
 const SYNC_PREFIX = "sync:";
 const MIN_ALARM_DELAY_MS = 1000;
 const BOT_TAG = "bot";
+// Names matched and saved at a time: the website shows each batch arrive in the collection.
+const SAVE_BATCH = 25;
 
 const ViewerAttachment = z.compile(z.object({ guildId: z.string(), userId: z.string() }));
 
@@ -40,8 +39,8 @@ function guildTag(guildId: string) {
 }
 
 // The one place that coordinates syncs: it tells the bot whose `$mm` to read, collects its pages,
-// has the guild match the names in the catalog and save them, and streams every step to the
-// website. Its WebSockets hibernate (pings are answered without waking it), and everything it
+// has the guild match the names in the catalog and save them a batch at a time, and streams every
+// step, and every character added, to the website. Its WebSockets hibernate (pings are answered without waking it), and everything it
 // knows is in storage, so it can be evicted between any two events.
 export class Syncs extends DurableObject<Env> {
   private readonly tables: SyncTables;
@@ -100,46 +99,15 @@ export class Syncs extends DurableObject<Env> {
     if (existing) {
       return { ok: false, record: existing };
     }
-    const record = newSync(
-      { id: crypto.randomUUID(), guildId, kind: "harem", userId, requestedBy: userId, user: null },
-      Date.now(),
-    );
+    const record = newSync({ id: crypto.randomUUID(), guildId, userId, user: null }, Date.now());
     this.replaceFinished(record);
     await this.changed(guildId);
     return { ok: true, record };
   }
 
-  async startList(
-    guildId: string,
-    user: GuildUser,
-    requestedBy: string,
-    names: ReadonlyArray<string>,
-  ): Promise<StartResult> {
-    const existing = this.activeSync(guildId, user.userId);
-    if (existing) {
-      return { ok: false, record: existing };
-    }
-    const now = Date.now();
-    const record = startSaving(
-      newSync(
-        { id: crypto.randomUUID(), guildId, kind: "list", userId: user.userId, requestedBy, user },
-        now,
-      ),
-      now,
-    );
-    this.replaceFinished(record);
-    await this.changed(guildId);
-    await this.save(record, uniqueNames(names));
-    return { ok: true, record: this.get(record.id) ?? record };
-  }
-
-  async cancel(guildId: string, userId: string, viewerId: string): Promise<boolean> {
+  async cancel(guildId: string, userId: string): Promise<boolean> {
     const record = this.activeSync(guildId, userId);
-    if (
-      !record ||
-      !isListening(record) ||
-      (record.userId !== viewerId && record.requestedBy !== viewerId)
-    ) {
+    if (!record || !isListening(record)) {
       return false;
     }
     this.ctx.storage.kv.delete(SYNC_PREFIX + record.id);
@@ -164,9 +132,9 @@ export class Syncs extends DurableObject<Env> {
       return true;
     }
     const names = uniqueNames(this.tables.pageNames(syncId));
-    const saving = startSaving(reading, now);
+    const saving = startSaving(reading, names.length, now);
     this.put(saving);
-    this.tables.drop(syncId);
+    this.tables.dropPages(syncId);
     await this.changed(record.guildId);
     await this.save(saving, names);
     return true;
@@ -180,6 +148,7 @@ export class Syncs extends DurableObject<Env> {
         this.end(record, expired.phase);
       } else if (!isActive(record) && record.expiresAt <= now) {
         this.ctx.storage.kv.delete(SYNC_PREFIX + record.id);
+        this.tables.drop(record.id);
         this.broadcast([record.guildId]);
       }
     }
@@ -189,33 +158,63 @@ export class Syncs extends DurableObject<Env> {
   private async save(record: SyncRecord, names: ReadonlyArray<string>): Promise<void> {
     let phase: SyncPhase;
     try {
-      const result = await this.commit(record, names);
-      phase =
-        result.status === "saved" ? { status: "done", ...result.changes } : notFound(result.names);
+      phase = await this.commit(record, names);
     } catch (error: unknown) {
       console.error(`Could not save sync ${record.id}:`, error);
-      phase = { status: "failed", reason: "error", names: [], nameCount: 0 };
+      phase = { status: "failed", reason: "error" };
     }
     const current = this.get(record.id);
-    if (current) {
+    if (current && isActive(current)) {
       this.end(current, phase);
       await this.scheduleAlarm();
     }
   }
 
-  private commit(record: SyncRecord, names: ReadonlyArray<string>): Promise<CollectionResult> {
-    if (!record.user) {
+  // Saves the names a batch at a time, so the website can show the collection fill up, then takes
+  // away what the `$mm` no longer lists. Unless not one name matched: then nothing changes.
+  private async commit(record: SyncRecord, names: ReadonlyArray<string>): Promise<SyncPhase> {
+    const { user } = record;
+    if (!user) {
       throw new Error(`Sync ${record.id} has no user to give the characters to`);
     }
     const guild = this.env.GUILDS.getByName(record.guildId);
-    return record.kind === "harem"
-      ? guild.replaceCollection(record.user, names)
-      : guild.addCharacters(record.user, names);
+    const kept = new Set<string>();
+    let added = 0;
+    for (let start = 0; start < names.length; start += SAVE_BATCH) {
+      const batch = await guild.saveHaremBatch(user, names.slice(start, start + SAVE_BATCH));
+      for (const id of batch.kept) {
+        kept.add(id);
+      }
+      added += batch.added.length;
+      this.tables.addMissing(record.id, batch.missing);
+      const current = this.get(record.id);
+      if (current?.phase.status !== "saving") {
+        throw new Error(`Sync ${record.id} stopped while saving`);
+      }
+      this.put(
+        saveBatch(
+          current,
+          {
+            names: Math.min(SAVE_BATCH, names.length - start),
+            added: batch.added.length,
+            missing: batch.missing.length,
+          },
+          Date.now(),
+        ),
+      );
+      this.sendCharacters(current, batch.added);
+      this.broadcast([record.guildId], { bot: false });
+    }
+    if (kept.size === 0 && names.length > 0) {
+      return { status: "failed", reason: "not-found" };
+    }
+    const removed = await guild.keepOnly(user.userId, [...kept]);
+    return { status: "done", added, removed, total: kept.size };
   }
 
   private end(record: SyncRecord, phase: SyncPhase): void {
     this.put(finish(record, phase, Date.now()));
-    this.tables.drop(record.id);
+    this.tables.dropPages(record.id);
     this.broadcast([record.guildId]);
   }
 
@@ -270,21 +269,46 @@ export class Syncs extends DurableObject<Env> {
   private viewerMessage(guildId: string, userId: string): SyncEvent {
     return {
       type: "syncs",
-      syncs: visibleSyncs(this.records(), guildId, userId).map(toSync),
+      syncs: visibleSyncs(this.records(), guildId, userId).map((record) =>
+        toSync(record, isActive(record) ? [] : this.tables.missingNames(record.id)),
+      ),
     };
   }
 
-  private broadcast(guildIds: Iterable<string>): void {
-    const bot = JSON.stringify(this.botMessage());
-    for (const socket of this.ctx.getWebSockets(BOT_TAG)) {
-      send(socket, bot);
+  private viewers(guildId: string) {
+    return this.ctx.getWebSockets(guildTag(guildId)).flatMap((socket) => {
+      const viewer = ViewerAttachment.safeParse(socket.deserializeAttachment());
+      return viewer.success ? [{ socket, userId: viewer.data.userId }] : [];
+    });
+  }
+
+  // The bot only cares about who is listened for, which changes when a sync starts or ends.
+  private broadcast(guildIds: Iterable<string>, { bot = true } = {}): void {
+    if (bot) {
+      const message = JSON.stringify(this.botMessage());
+      for (const socket of this.ctx.getWebSockets(BOT_TAG)) {
+        send(socket, message);
+      }
     }
     for (const guildId of new Set(guildIds)) {
-      for (const socket of this.ctx.getWebSockets(guildTag(guildId))) {
-        const viewer = ViewerAttachment.safeParse(socket.deserializeAttachment());
-        if (viewer.success) {
-          send(socket, JSON.stringify(this.viewerMessage(guildId, viewer.data.userId)));
-        }
+      for (const { socket, userId } of this.viewers(guildId)) {
+        send(socket, JSON.stringify(this.viewerMessage(guildId, userId)));
+      }
+    }
+  }
+
+  private sendCharacters(record: SyncRecord, characters: ReadonlyArray<OwnedCharacter>): void {
+    if (characters.length === 0) {
+      return;
+    }
+    const message = JSON.stringify({
+      type: "characters",
+      syncId: record.id,
+      characters: characters.map(toCollectionCharacter),
+    } satisfies SyncEvent);
+    for (const { socket, userId } of this.viewers(record.guildId)) {
+      if (userId === record.userId) {
+        send(socket, message);
       }
     }
   }

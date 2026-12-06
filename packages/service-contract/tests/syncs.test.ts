@@ -30,6 +30,12 @@ describe("RecordHaremPageRequest", () => {
     expect(RecordHaremPageRequest.parse(page)).toStrictEqual(page);
   });
 
+  it("accepts the embed's thumbnail", () => {
+    const withImage = { ...page, imageUrl: "https://mudae.net/uploads/1/a.png" };
+
+    expect(RecordHaremPageRequest.parse(withImage)).toStrictEqual(withImage);
+  });
+
   it("accepts an empty page", () => {
     expect(RecordHaremPageRequest.parse({ ...page, names: [] })).toStrictEqual({
       ...page,
@@ -42,6 +48,7 @@ describe("RecordHaremPageRequest", () => {
     ["a fractional page", { ...page, page: 1.5 }],
     ["no pages", { ...page, pageCount: 0 }],
     ["an empty name", { ...page, names: [""] }],
+    ["a thumbnail that is not https", { ...page, imageUrl: "http://mudae.net/a.png" }],
   ])("rejects %s", (_, body) => {
     expect(RecordHaremPageRequest.safeParse(body).success).toBe(false);
   });

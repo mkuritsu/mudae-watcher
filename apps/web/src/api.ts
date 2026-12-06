@@ -1,8 +1,6 @@
 import type {
-  AddCharactersRequest,
   CollectionCharacter,
   Guild,
-  Member,
   Sync,
   SyncEvent as SyncEventType,
   User,
@@ -12,7 +10,6 @@ import {
   GetCollectionResponse,
   GetMeResponse,
   ListGuildsResponse,
-  ListMembersResponse,
   StartSyncResponse,
   SyncEvent,
 } from "@mudae-watcher/api-contract";
@@ -96,20 +93,6 @@ export async function startSync(guildId: string): Promise<Sync> {
 
 export async function cancelSync(guildId: string): Promise<void> {
   await request(guildPath(guildId, "syncs/current"), { method: "DELETE" });
-}
-
-export async function listMembers(guildId: string, signal: AbortSignal): Promise<Array<Member>> {
-  const { members } = await getJson(ListMembersResponse, guildPath(guildId, "members"), signal);
-  return members;
-}
-
-export async function addCharacters(guildId: string, body: AddCharactersRequest): Promise<Sync> {
-  const response = await request(guildPath(guildId, "imports"), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return StartSyncResponse.parse(await response.json()).sync;
 }
 
 export function syncSocketUrl(guildId: string, base: string): string {

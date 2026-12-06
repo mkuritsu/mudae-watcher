@@ -1,110 +1,175 @@
+import type { CollectionCharacter } from "@mudae-watcher/api-contract";
 import { Sync } from "@mudae-watcher/api-contract";
 import { describe, expect, it } from "vite-plus/test";
 
-import { describeSync, isActiveSync } from "../../src/sync/progress.ts";
+import type { FinishedSync } from "../../src/sync/progress.ts";
+import {
+  PAGE_DWELL_MS,
+  PAGE_HOLD_MS,
+  addToCollection,
+  describeResult,
+  formatCountdown,
+  fraction,
+  isActiveSync,
+  isFinished,
+  latestSync,
+  nextPage,
+  pageOf,
+  switchDelay,
+} from "../../src/sync/progress.ts";
 
-const common = {
-  id: "sync-1",
-  userId: "1",
-  requestedBy: "1",
-  startedAt: "2026-12-06T12:00:00.000Z",
-} as const;
+const common = { id: "sync-1", userId: "1", startedAt: "2026-12-06T12:00:00.000Z" } as const;
 const expiresAt = "2026-12-06T12:05:00.000Z";
 
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
-type Fields = DistributiveOmit<Sync, keyof typeof common | "kind" | "expiresAt">;
-
-function harem(sync: Fields): Sync {
-  return Sync.parse({ ...common, kind: "harem", expiresAt, ...sync });
-}
-
-function list(sync: Fields): Sync {
-  return Sync.parse({ ...common, kind: "list", expiresAt, ...sync });
-}
-
-describe("describeSync", () => {
-  it("asks for a $mm, without a count yet", () => {
-    expect(describeSync(harem({ status: "waiting" }))).toMatchObject({
-      title: "Send $mm in Discord",
-      progress: null,
-      state: "active",
-    });
-  });
-
-  it("counts the pages read", () => {
-    expect(describeSync(harem({ status: "reading", pagesRead: 1, pageCount: 4 }))).toMatchObject({
-      title: "Turn every page",
-      progress: 0.25,
-    });
-  });
-
-  it("matches the characters", () => {
-    expect(describeSync(harem({ status: "saving" }))).toEqual({
-      title: "Matching your characters",
-      detail: "Finding every character in Mudae Watcher’s database.",
-      progress: null,
-      state: "active",
-    });
-  });
-
-  it("names whose collection a list adds to", () => {
-    expect(describeSync(list({ status: "saving" }), "Someone")).toMatchObject({
-      title: "Adding to Someone’s collection",
-    });
-  });
-
-  it("sums up a finished sync", () => {
-    expect(
-      describeSync(harem({ status: "done", added: 3, removed: 1, total: 1200 })),
-    ).toMatchObject({
-      title: "Collection synced",
-      detail: "1,200 characters: 3 new, 1 gone.",
-      state: "done",
-    });
-    expect(describeSync(list({ status: "done", added: 1, removed: 0, total: 9 }))).toMatchObject({
-      title: "Added to your collection",
-      detail: "1 new character, 9 in all.",
-    });
-  });
-
-  it("lists the first names the database doesn’t know", () => {
-    const names = Array.from({ length: 10 }, (_, index) => `C${index}`);
-
-    expect(
-      describeSync(harem({ status: "failed", reason: "not-found", names, nameCount: 10 })).detail,
-    ).toBe(
-      "Mudae Watcher’s database has no character named C0, C1, C2, C3, C4, C5, C6, C7 and 2 more. Your collection didn’t change.",
-    );
-  });
-
-  it("counts the names a big sync didn’t list", () => {
-    const names = Array.from({ length: 50 }, (_, index) => `C${index}`);
-
-    expect(
-      describeSync(harem({ status: "failed", reason: "not-found", names, nameCount: 1234 })).detail,
-    ).toContain("C7 and 1,226 more.");
-  });
-
-  it("explains a $mm that never came", () => {
-    expect(
-      describeSync(harem({ status: "failed", reason: "not-sent", names: [], nameCount: 0 })),
-    ).toMatchObject({ title: "No $mm arrived", state: "failed" });
-  });
-
-  it.each(["expired", "error"] as const)("explains a %s sync", (reason) => {
-    expect(
-      describeSync(list({ status: "failed", reason, names: ["X"], nameCount: 1 })),
-    ).toMatchObject({
-      state: "failed",
-      detail: expect.stringContaining("Nothing was added."),
-    });
-  });
+const waiting = Sync.parse({ ...common, status: "waiting", expiresAt });
+const reading = Sync.parse({
+  ...common,
+  status: "reading",
+  expiresAt,
+  pagesRead: 1,
+  pageCount: 4,
+  imageUrl: null,
 });
+const saving = Sync.parse({
+  ...common,
+  status: "saving",
+  processed: 25,
+  total: 80,
+  added: 20,
+  missingCount: 1,
+  imageUrl: null,
+});
+
+function finished(data: unknown): FinishedSync {
+  const sync = Sync.parse(data);
+  if (!isFinished(sync)) {
+    throw new Error(`Expected a finished sync, got ${sync.status}`);
+  }
+  return sync;
+}
+
+function done(missing: Array<string> = []) {
+  return finished({ ...common, status: "done", added: 3, removed: 1, total: 1200, missing });
+}
+
+function failed(reason: string, missing: Array<string> = []) {
+  return finished({ ...common, status: "failed", reason, missing });
+}
+
+function character(id: string, name = `Character ${id}`): CollectionCharacter {
+  return { id, name, series: "Series", claimedAt: "2026-12-06T12:00:00.000Z", imageUrl: null };
+}
 
 describe("isActiveSync", () => {
   it("is true until the sync finishes", () => {
-    expect(isActiveSync(harem({ status: "waiting" }))).toBe(true);
-    expect(isActiveSync(harem({ status: "saving" }))).toBe(true);
-    expect(isActiveSync(harem({ status: "done", added: 0, removed: 0, total: 0 }))).toBe(false);
+    expect([waiting, reading, saving].every(isActiveSync)).toBe(true);
+    expect([done(), failed("error")].some(isActiveSync)).toBe(false);
+  });
+});
+
+describe("latestSync", () => {
+  it("is the one started last", () => {
+    const later = { ...done(), id: "sync-2", startedAt: "2026-12-06T13:00:00.000Z" };
+
+    expect(latestSync([later, waiting])).toBe(later);
+    expect(latestSync([])).toBeUndefined();
+  });
+});
+
+describe("pageOf", () => {
+  it("gives each step its page", () => {
+    expect([undefined, waiting, reading, saving, done(), failed("expired")].map(pageOf)).toEqual([
+      "send",
+      "send",
+      "read",
+      "save",
+      "result",
+      "result",
+    ]);
+  });
+});
+
+describe("nextPage", () => {
+  it("stays while the step goes on", () => {
+    expect(nextPage("send", waiting)).toBe("send");
+    expect(nextPage("read", reading)).toBe("read");
+  });
+
+  it("moves one page at a time, even when the sync skipped one", () => {
+    expect(nextPage("send", saving)).toBe("read");
+    expect(nextPage("read", done())).toBe("save");
+    expect(nextPage("save", done())).toBe("result");
+  });
+
+  it("goes straight to the result of a failure", () => {
+    expect(nextPage("send", failed("not-sent"))).toBe("result");
+    expect(nextPage("read", failed("expired"))).toBe("result");
+  });
+});
+
+describe("switchDelay", () => {
+  it("lets a page that just came up stay a while", () => {
+    expect(switchDelay(100, 100)).toBe(PAGE_DWELL_MS - 100);
+  });
+
+  it("holds a page whose step just ended, however long it was up", () => {
+    expect(switchDelay(60_000, 0)).toBe(PAGE_HOLD_MS);
+  });
+
+  it("switches at once when both have passed", () => {
+    expect(switchDelay(PAGE_DWELL_MS, PAGE_HOLD_MS)).toBe(0);
+  });
+});
+
+describe("formatCountdown", () => {
+  it("shows minutes and seconds, rounding up", () => {
+    expect(formatCountdown(299_001)).toBe("5:00");
+    expect(formatCountdown(65_000)).toBe("1:05");
+    expect(formatCountdown(-5)).toBe("0:00");
+  });
+});
+
+describe("fraction", () => {
+  it("stays between 0 and 1", () => {
+    expect(fraction(1, 4)).toBe(0.25);
+    expect(fraction(5, 4)).toBe(1);
+    expect(fraction(1, 0)).toBe(0);
+  });
+});
+
+describe("describeResult", () => {
+  it("sums up a synced collection", () => {
+    expect(describeResult(done())).toEqual({
+      title: "Collection synced",
+      detail: "1,200 characters in your collection: 3 new, 1 gone.",
+      tone: "done",
+    });
+  });
+
+  it("says so when some names were left out", () => {
+    expect(describeResult(done(["Nobody"])).title).toBe("Collection partly synced");
+  });
+
+  it.each([
+    ["not-sent", "No $mm arrived"],
+    ["expired", "The sync timed out"],
+    ["not-found", "No character was found"],
+    ["error", "The sync failed"],
+  ])("explains a %s failure", (reason, title) => {
+    expect(describeResult(failed(reason))).toMatchObject({ title, tone: "failed" });
+  });
+});
+
+describe("addToCollection", () => {
+  it("adds new characters first and replaces those already there", () => {
+    const kept = character("1");
+    const updated = { ...character("2"), imageUrl: "https://mudae.net/uploads/2/a.png" };
+    const added = character("3");
+
+    expect(addToCollection([kept, character("2")], [updated, added])).toEqual([
+      added,
+      kept,
+      updated,
+    ]);
   });
 });

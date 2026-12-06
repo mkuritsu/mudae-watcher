@@ -40,11 +40,20 @@ const MIGRATIONS: ReadonlyArray<string> = [
   DROP TABLE lookups;
   DROP TABLE found_characters;
   `,
+  `
+  CREATE TABLE missing_names (
+    sync_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (sync_id, position)
+  ) STRICT;
+  `,
 ];
 
 const PageNames = z.compile(z.array(z.string()));
 
-// The pages of each `$mm` being read, which grow with the size of the harem.
+// The pages of each `$mm` being read and the names each sync could not match, which grow with the
+// size of the harem.
 export class SyncTables {
   private readonly storage: DurableObjectStorage;
 
@@ -89,7 +98,39 @@ export class SyncTables {
       .flatMap(({ names }) => PageNames.parse(JSON.parse(names)));
   }
 
-  drop(syncId: string): void {
+  dropPages(syncId: string): void {
     this.sql.exec("DELETE FROM harem_pages WHERE sync_id = ?", syncId);
+  }
+
+  addMissing(syncId: string, names: ReadonlyArray<string>): void {
+    if (names.length === 0) {
+      return;
+    }
+    this.sql.exec(
+      `INSERT INTO missing_names (sync_id, position, name)
+       SELECT ?, COALESCE((SELECT MAX(position) FROM missing_names WHERE sync_id = ?), -1) + 1 + key, value
+       FROM json_each(?)`,
+      syncId,
+      syncId,
+      JSON.stringify(names),
+    );
+  }
+
+  missingNames(syncId: string): Array<string> {
+    return this.sql
+      .exec<{ name: string }>(
+        "SELECT name FROM missing_names WHERE sync_id = ? ORDER BY position",
+        syncId,
+      )
+      .toArray()
+      .map(({ name }) => name);
+  }
+
+  // Everything a sync left, once its record is gone.
+  drop(syncId: string): void {
+    this.storage.transactionSync(() => {
+      this.dropPages(syncId);
+      this.sql.exec("DELETE FROM missing_names WHERE sync_id = ?", syncId);
+    });
   }
 }

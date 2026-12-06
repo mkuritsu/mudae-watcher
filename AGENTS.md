@@ -70,8 +70,8 @@ unique name ("Kokoro {OP}") first, then as written. A name must match exactly on
 characters the bot API reports as changed carry `uniqueName`, which the bot's replies link by.
 Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
 (`src/syncs.ts`) coordinates. Its pure, tested logic is `src/sync-state.ts` (each sync's phases and
-deadlines). A sync's record stays small in the DO's KV storage; the `$mm` pages, which grow with the
-harem, are in its SQL table (`src/sync-tables.ts`, append-only `MIGRATIONS` through
+deadlines). A sync's record stays small in the DO's KV storage; the `$mm` pages and the names it
+could not match, which grow with the harem, are in its SQL tables (`src/sync-tables.ts`, append-only `MIGRATIONS` through
 `src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can hibernate between events.
 A member's "Sync with Mudae" (`POST /api/guilds/:guildId/syncs`) is the only thing that makes the bot
 listen: the bot keeps a hibernating WebSocket to the DO (`GET /bot/syncs/socket`, `src/sync-link.ts`;
@@ -79,17 +79,21 @@ its pings are auto-answered without waking the DO), which pushes the syncs waiti
 `$mm` after every change. A sync waits five minutes for a bare `$mm` (then fails as `not-sent`, and
 the bot is told at once), and three minutes between pages. The bot matches Mudae's reply to the
 oldest pending `$mm` in that channel from a user still listened for (`src/harem-tracker.ts`) and posts
-each page as the user turns it (`POST /bot/syncs/:syncId/pages`; Mudae edits one message). Once every
-page is in, the sync is `saving`: the guild matches every name in the catalog at once. No partial
-syncs: one name that matches no character, or several, fails the whole sync as `not-found`.
-Otherwise `Guild.replaceCollection` makes the user's collection exactly their `$mm`, in one
-transaction. A save that never finishes (an evicted DO) fails as `error` after five minutes, and
-only a sync still waiting or reading can be cancelled. Members with Manage Server (`canManage` on the
-guild) can instead send names, one per line (`POST /api/guilds/:guildId/imports`); those are matched
-the same way and added to a member's collection (`Guild.addCharacters`) before the request answers.
-There is one active sync per member and guild. The website follows its syncs over
+each page as the user turns it (`POST /bot/syncs/:syncId/pages`; Mudae edits one message), with
+the embed's thumbnail (`imageUrl`), which the website shows on its stack of `$mm` pages. Once the
+worker takes the first page, the bot reacts to the user's `$mm` with 🔍 (it needs the Add Reactions
+and Read Message History permissions; a failed reaction is only logged). Once every page is in, the
+sync is `saving`: the guild matches the names in the catalog and saves them a batch of 25 at a time
+(`Guild.saveHaremBatch`), and every batch's new characters are pushed to the website at once.
+Syncs are partial: a name that matches no character, or several, is left out and listed in the
+finished sync's `missing`; only when not one name matches does the sync fail as `not-found`, without
+changing anything. After the last batch, `Guild.keepOnly` takes away the characters the `$mm` did
+not list. A save that stops for over five minutes (an evicted DO) fails as `error`, having saved the
+batches before it, and only a sync still waiting or reading can be cancelled. There is one active
+sync per member and guild. The website follows its syncs over
 `GET /api/guilds/:guildId/syncs/socket`, which only accepts its own origin (cookies come with any
-site's WebSocket). The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
+site's WebSocket): a `syncs` event with the viewer's syncs after every change, and a `characters`
+event with the characters each batch added to their collection. The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
 the bot logs the first page of every `$mm` it reads, so take samples from those logs and turn them
 into tests.
 The worker's Hono app is defined in
@@ -241,10 +245,21 @@ rather than code that fights them:
   bottom-right corner (`src/components/back-to-top.tsx`). It is portalled into `<body>`, since a
   transformed or contained ancestor would pin a `position: fixed` element to itself.
 - A watched server's page also hosts syncs: `useSyncs` (`src/sync/use-syncs.ts`) keeps the sync
-  socket open and refreshes the collection when a sync is done. `src/sync/progress.ts` (tested)
-  turns each sync into the copy and progress of its card (`src/components/sync-panel.tsx`). Progress
-  bars grow by `scale`, from a `--progress` custom property. People who manage the server get an
-  "Add characters" `<dialog>` (`src/components/add-characters-dialog.tsx`).
+  socket open, puts the characters a sync saves straight into the collection's query data (at most
+  every 300ms, so a large collection re-sorts smoothly) and refetches the collection when a sync is
+  done, for what it took away. Cards that join the collection while it is on screen pop into their
+  slot in waves (`src/collection/use-arrivals.ts`, scaling the slot, since the card's own `scale` is
+  its hover). "Sync with Mudae" opens a modal `<dialog>` (`src/components/sync-dialog.tsx`) with a
+  page per step (send `$mm`, turn its pages, add characters, result), sliding from one to the next.
+  The pure, tested `src/sync/progress.ts` decides the pages: one step at a time, each up for at
+  least `PAGE_DWELL_MS` and held `PAGE_HOLD_MS` after its step ends so its last change (the 🔍
+  reaction landing, the last page turning) is seen; failures go straight to the result. Every page
+  has the same height, so the dialog never resizes. While characters are saved it docks in the
+  bottom corner and drops its backdrop, so the collection fills up in plain view, then comes back
+  for the result, which lists every name that was not found. Closing it never cancels the sync; the
+  button then reopens it ("Syncing…", or "Sync finished" for a result not seen yet). Its open,
+  close and docking are CSS transitions (`@starting-style`, `allow-discrete`). Progress bars grow
+  by `scale`, from a `--progress` custom property.
 - All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.
 - Styles live in `src/styles.css` (design tokens on `:root`, BEM-like class names). No inline `style`
   attributes or `style` props: the CSP in `public/_headers` only allows stylesheets. Values measured at

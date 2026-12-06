@@ -22,6 +22,8 @@ import {
 import { SyncLink } from "./sync-link.ts";
 
 const maxHandledMessages = 1000;
+// Tells the user Mudae Watcher picked up the `$mm` of their sync.
+const HAREM_REACTION = "🔍";
 
 type GuildMessage = Message<true>;
 
@@ -32,6 +34,14 @@ async function findMember(guild: Guild, username: string): Promise<GuildMember |
   }
   const found = await guild.members.search({ query: username, limit: 10 });
   return findMemberByUsername(found.values(), username);
+}
+
+async function reactToHaremCommand(message: GuildMessage, commandId: string) {
+  try {
+    await message.channel.messages.react(commandId, HAREM_REACTION);
+  } catch (error: unknown) {
+    console.warn("[sync] could not react to the $mm", { commandId, error });
+  }
 }
 
 function reply(message: Message, content: string) {
@@ -146,11 +156,16 @@ export async function startBot(config: Config) {
     await reply(message, formatTradeReply(trade, changes));
   }
 
-  async function recordHaremPage(message: GuildMessage, target: HaremTarget, page: HaremPage) {
+  // Returns whether the worker took the page.
+  async function recordHaremPage(
+    message: GuildMessage,
+    target: HaremTarget,
+    page: HaremPage,
+  ): Promise<boolean> {
     const member = await message.guild.members.fetch(target.userId).catch(() => null);
     if (!member) {
       console.warn("[sync] the $mm's owner is not a member", { messageId: message.id, target });
-      return;
+      return false;
     }
     const accepted = await api.recordHaremPage(target.syncId, {
       user: toGuildUser(member),
@@ -169,6 +184,7 @@ export async function startBot(config: Config) {
     if (!accepted) {
       harems.forget(target.syncId);
     }
+    return accepted;
   }
 
   async function handleHaremReply(message: Message) {
@@ -176,7 +192,7 @@ export async function startBot(config: Config) {
       return;
     }
     const page = parseHaremPage(message.embeds.map((embed) => embed.data));
-    const target =
+    const reply =
       page &&
       harems.claimReply({
         guildId: message.guildId,
@@ -184,10 +200,12 @@ export async function startBot(config: Config) {
         messageId: message.id,
         at: message.createdTimestamp,
       });
-    if (page && target) {
+    if (page && reply) {
       // Kept until the $mm parser has been checked against real harems.
       console.info("[sync] $mm reply", { messageId: message.id, embeds: message.embeds });
-      await recordHaremPage(message, target, page);
+      if (await recordHaremPage(message, reply.target, page)) {
+        await reactToHaremCommand(message, reply.commandId);
+      }
     }
   }
 
@@ -214,6 +232,7 @@ export async function startBot(config: Config) {
     const noted = harems.noteCommand({
       guildId: message.guildId,
       channelId: message.channelId,
+      messageId: message.id,
       userId: message.author.id,
       content: message.content,
       at: message.createdTimestamp,
