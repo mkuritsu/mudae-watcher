@@ -27,69 +27,67 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 `packages/*` workspace package, never copy-pasted between apps.
 
 Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
-them in the `Registrations` Durable Object (SQLite). Each guild's Mudae data lives in its own `Guild`
-Durable Object (`src/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users`
-table of the members who play Mudae and a `characters` table of the claimed characters, each owned by
-a user. Its schema changes are append-only entries of `MIGRATIONS`, applied once per guild on startup
-(tracked in `schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves
-the "Belongs to" username to a guild member (`src/members.ts`) and posts it to
-`POST /bot/guilds/:guildId/claims`, which saves the member and the character in one transaction.
+them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, name, Mudae's unique
+name, series, image URL) live once, for every guild, in the `characters` table of the `MUDAE_DB` D1 database
+(`src/catalog.ts`). We fill it from outside the project; the worker only reads it. Its schema is the
+Wrangler D1 migrations in `apps/worker/migrations/`: add new files, never edit an applied one.
+`db:migrate:local` applies them to the local database (the worker's `dev` script runs it), and each
+`deploy*` script applies them to its remote database before deploying. Locally the D1 database's
+`database_id` is only a name. `name` is the character's name, shown on the website; `unique_name` is
+Mudae's unique name, where characters that share a name carry their series tag in braces ("Rem {DN}").
+Every name from Mudae (claims aside, which carry the ID) is matched by `unique_name`, which is unique
+and whose `NOCASE` collation makes lookups ignore ASCII case.
+D1 binds at most 100 parameters, so many IDs or names travel as one JSON array read with `json_each`
+(a few hundred per statement, batched). Each guild's own data lives in its `Guild` Durable Object
+(`src/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users` table of the
+members who play Mudae and a `claims` table (character ID, owner, claim time) saying who claimed which
+character. A guild never copies character details; it joins its claims with the catalog when it reads
+them. A claimed character the catalog no longer has is left out of the collection. Its schema changes
+are append-only entries of `MIGRATIONS`, applied once per guild on startup (tracked in
+`schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves the "Belongs
+to" username to a guild member (`src/members.ts`) and posts the character ID to
+`POST /bot/guilds/:guildId/claims`. A character the catalog has is saved with its member in one
+transaction (`status: "claimed"`); one it lacks is not recorded (`status: "unknown-character"`), and
+the bot replies that the claim was not watched.
 The bot also follows characters changing hands (`src/mudae/ownership.ts`): a divorce ("… and
 <username> are now divorced.") removes the character from that member, a gift ("… given to
 <@id>") moves the characters to the recipient and a trade ("The exchange is over: … vs …") swaps
-the two sides. Mudae names characters only by name, so the worker's `planDivorce`/`planGift`/
-`planTrade` (`src/ownership.ts`, pure and tested) match stored characters by name (case-insensitive)
-and leave a name that matches none, or several, alone, reporting it as `unknown`. A trade side's
-characters go to the owner of the other side's; when that owner is unknown (kakera, or characters
-never seen claimed), they only leave their owner. The bot replies to each one like a claim and logs
-any Mudae message that looks like one of them but does not parse. Only the divorce wording comes from
-a real sample so far; check the gift and trade parsers against real messages when you have them.
-A character without an image then gets one in the background (`waitUntil`, after the response):
-`src/character-image.ts` opens `https://mudae.net/character/<id>` through the `BROWSER` Browser Run
-binding (`@cloudflare/puppeteer`) and stores the page's
-`og:image` cover, which must be one of that character's uploads. A failure is logged and the next
-claim retries. Locally, `browserBinding` hands puppeteer only the binding's `fetch`, since Wrangler's
-local browser has no RPC methods.
+the two sides. Mudae names characters only by their unique name, so the guild looks the names up in the catalog,
+keeps the characters someone in the guild claimed, and the worker's `planDivorce`/`planGift`/
+`planTrade` (`src/ownership.ts`, pure and tested) match those by name and leave a name that matches
+none, or several, alone, reporting it as `unknown`. A trade side's characters go to the owner of the
+other side's; when that owner is unknown (kakera, or characters never seen claimed), they only leave
+their owner. The bot replies to each one like a claim and logs any Mudae message that looks like one
+of them but does not parse. Only the divorce wording comes from a real sample so far; check the gift
+and trade parsers against real messages when you have them.
+Names are matched against `unique_name` by `src/character-names.ts` (pure, tested), ignoring case
+and spacing: a series tag that `$mm` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
+unique name ("Kokoro {OP}") first, then as written. A name must match exactly one character. The
+characters the bot API reports as changed carry `uniqueName`, which the bot's replies link by.
 Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
 (`src/syncs.ts`) coordinates. Its pure, tested logic is `src/sync-state.ts` (each sync's phases and
-deadlines) and `src/lookup-state.ts` (lookup retries and pacing). A sync's record stays small in the
-DO's KV storage; anything that grows with its size (`$mm` pages, one row per name, the month-long
-cache of names mudae.net answered) is in its SQL tables (`src/sync-tables.ts`, append-only
-`MIGRATIONS` through `src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can
-hibernate between events. A member's "Sync with Mudae" (`POST /api/guilds/:guildId/syncs`) is the
-only thing that makes the bot listen: the bot keeps a hibernating WebSocket to the DO
-(`GET /bot/syncs/socket`, `src/sync-link.ts`; its pings are auto-answered without waking the DO),
-which pushes the syncs waiting for or reading a `$mm` after every change. A sync waits five minutes
-for a bare `$mm` (then fails as `not-sent`, and the bot is told at once), and three minutes between
-pages. The bot matches Mudae's reply to the oldest pending `$mm` in that channel from a user still
-listened for (`src/harem-tracker.ts`) and posts each page as the user turns it
-(`POST /bot/syncs/:syncId/pages`; Mudae edits one message). Once every page is in, names the user
-already owns (unique by name) or that mudae.net answered within a month skip the lookup. The DO
-feeds the rest to the `LOOKUPS` Cloudflare Queue at most `IN_FLIGHT` names at a time, the syncs
-taking turns, so the queue never holds a big backlog and a sync of thousands of names does not hold
-up the others. The consumer (`src/lookups.ts`, one batch at a time) asks the DO for the pace, then
-searches mudae.net in one Browser Run session per batch (`src/character-search.ts`), a page every
-`intervalMs`. It reads `/search?type=character&name=…&exactMatch=true` (its results come from the
-JSON in `#table-wrapper[data-data]`, which keeps the adult characters the table hides from
-logged-out visitors; a search with a single result redirects to that character's page, read as the
-only row, from its `og:title` when the page is behind the adult content gate; a `$mm` series tag in parentheses, "Kokoro (OP)", is searched in
-mudae.net's braces, "Kokoro {OP}", first): Mudae's unique name ("Rem {DN}")
-wins, and otherwise the most claimed character with that shown name. mudae.net rate
-limits its searches: a 429 stops the batch, and the DO pauses every lookup (its `Retry-After`, or a
-backoff, up to 15 minutes) and spaces pages further apart afterwards; clean batches ease the pace
-back. The consumer always acknowledges its messages and reports every name to the DO, which owns
-the retries: deferred names (paused, or no browser free) are queued again for free, a failed search
-is retried `MAX_FAILURES` times with a growing delay, and a name the queue lost is sent again after
-`LOST_MS`. A resolving sync has half an hour between answers and twelve hours in all. No partial
-syncs: one name that is not found, or cannot be searched, fails the whole sync. Otherwise
-`Guild.replaceCollection` makes the user's collection exactly their `$mm`, in one transaction.
-Members with Manage Server (`canManage` on the guild) can instead send names, one per line
-(`POST /api/guilds/:guildId/imports`); those are added to a member's collection
-(`Guild.addCharacters`) through the same lookups. There is one active sync per member and guild.
-The website follows its syncs over `GET /api/guilds/:guildId/syncs/socket`, which only accepts its
-own origin (cookies come with any site's WebSocket). The `$mm` parser (`src/mudae/harem.ts`) is
-not checked against a real harem yet: the bot logs the first page of every `$mm` it reads, so take
-samples from those logs and turn them into tests.
+deadlines). A sync's record stays small in the DO's KV storage; the `$mm` pages, which grow with the
+harem, are in its SQL table (`src/sync-tables.ts`, append-only `MIGRATIONS` through
+`src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can hibernate between events.
+A member's "Sync with Mudae" (`POST /api/guilds/:guildId/syncs`) is the only thing that makes the bot
+listen: the bot keeps a hibernating WebSocket to the DO (`GET /bot/syncs/socket`, `src/sync-link.ts`;
+its pings are auto-answered without waking the DO), which pushes the syncs waiting for or reading a
+`$mm` after every change. A sync waits five minutes for a bare `$mm` (then fails as `not-sent`, and
+the bot is told at once), and three minutes between pages. The bot matches Mudae's reply to the
+oldest pending `$mm` in that channel from a user still listened for (`src/harem-tracker.ts`) and posts
+each page as the user turns it (`POST /bot/syncs/:syncId/pages`; Mudae edits one message). Once every
+page is in, the sync is `saving`: the guild matches every name in the catalog at once. No partial
+syncs: one name that matches no character, or several, fails the whole sync as `not-found`.
+Otherwise `Guild.replaceCollection` makes the user's collection exactly their `$mm`, in one
+transaction. A save that never finishes (an evicted DO) fails as `error` after five minutes, and
+only a sync still waiting or reading can be cancelled. Members with Manage Server (`canManage` on the
+guild) can instead send names, one per line (`POST /api/guilds/:guildId/imports`); those are matched
+the same way and added to a member's collection (`Guild.addCharacters`) before the request answers.
+There is one active sync per member and guild. The website follows its syncs over
+`GET /api/guilds/:guildId/syncs/socket`, which only accepts its own origin (cookies come with any
+site's WebSocket). The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
+the bot logs the first page of every `$mm` it reads, so take samples from those logs and turn them
+into tests.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted

@@ -17,7 +17,7 @@ const HAREM_STEPS = ["Send $mm", "Turn its pages", "Match characters"] as const;
 const STEP_INDEX: Partial<Record<Sync["status"], number>> = {
   waiting: 0,
   reading: 1,
-  resolving: 2,
+  saving: 2,
 };
 
 function SyncIcon() {

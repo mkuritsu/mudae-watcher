@@ -59,20 +59,42 @@ describe("createApiService", () => {
         displayName: "Someone",
         avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
       },
-      character: { characterId: "7097270", name: "Some Character", series: "Some Series" },
+      characterId: "7097270",
     };
     const character = {
-      ...claim.character,
+      characterId: claim.characterId,
+      name: "Some Character",
+      uniqueName: "Some Character",
+      series: "Some Series",
       ownerId: claim.user.userId,
       claimedAt: "2026-12-05T12:00:00.000Z",
       imageUrl: null,
     };
-    const { api, requests } = fakeFetch(200, { character });
+    const { api, requests } = fakeFetch(200, { status: "claimed", character });
 
-    await expect(api.recordClaim(guildId, claim)).resolves.toEqual(character);
+    await expect(api.recordClaim(guildId, claim)).resolves.toEqual({
+      status: "claimed",
+      character,
+    });
     expect(requests[0]?.method).toBe("POST");
     expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/claims`);
     expect(requests[0]?.body).toBe(JSON.stringify(claim));
+  });
+
+  it("reports a claim of a character the catalog does not have", async () => {
+    const { api } = fakeFetch(200, { status: "unknown-character" });
+
+    await expect(
+      api.recordClaim(guildId, {
+        user: {
+          userId: "223456789012345678",
+          username: "someone",
+          displayName: "Someone",
+          avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+        },
+        characterId: "7097270",
+      }),
+    ).resolves.toEqual({ status: "unknown-character" });
   });
 
   describe("ownership changes", () => {

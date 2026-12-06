@@ -5,11 +5,13 @@ import {
   formatDivorceReply,
   formatGiftReply,
   formatTradeReply,
+  formatUnknownClaimReply,
 } from "../src/replies.ts";
 
 const layton = {
   characterId: "7097270",
   name: "Professor Layton",
+  uniqueName: "Professor Layton",
   series: "Professor Layton",
   ownerId: "223456789012345678",
   claimedAt: "2026-12-05T12:00:00.000Z",
@@ -33,6 +35,22 @@ describe("formatClaimReply", () => {
   });
 });
 
+describe("formatUnknownClaimReply", () => {
+  it("says the claim was not watched and why", () => {
+    expect(
+      formatUnknownClaimReply({
+        characterId: "7097270",
+        characterName: "Professor Layton",
+        series: "Professor Layton",
+        kakeraValue: 54,
+        claimedBy: "someone",
+      }),
+    ).toBe(
+      "Character [7097270](<https://mudae.net/character/7097270>) claim by **someone** was not watched: **Professor Layton** is not in Mudae Watcher’s database yet ⚠️",
+    );
+  });
+});
+
 describe("formatDivorceReply", () => {
   it("links the divorced character", () => {
     expect(
@@ -51,6 +69,28 @@ describe("formatDivorceReply", () => {
       ),
     ).toBe(
       "Divorce of **Nobody** by **someone** was been watched 🔍\n-# Not in any watched collection: Nobody",
+    );
+  });
+});
+
+describe("character links", () => {
+  it("recognise Mudae's unique name, also with the tag in parentheses", () => {
+    const rem = {
+      ...layton,
+      characterId: "117263",
+      name: "Rem",
+      uniqueName: "Rem {DN}",
+      series: "Death Note",
+    };
+
+    expect(
+      formatGiftReply(
+        { kind: "gift", characterNames: ["Rem (DN)", "rem {dn}", "Rem"], recipientId: "1" },
+        "friend",
+        { moved: [rem], removed: [], unknown: ["Rem"] },
+      ),
+    ).toBe(
+      "Gift of [Rem (DN)](<https://mudae.net/character/117263>), [rem {dn}](<https://mudae.net/character/117263>), **Rem** to **friend** was been watched 🔍\n-# Not in any watched collection: Rem",
     );
   });
 });

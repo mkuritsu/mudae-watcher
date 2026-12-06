@@ -8,7 +8,7 @@ export type SyncStep = {
   state: "active" | "done" | "failed";
 };
 
-const ACTIVE = new Set<Sync["status"]>(["waiting", "reading", "resolving"]);
+const ACTIVE = new Set<Sync["status"]>(["waiting", "reading", "saving"]);
 
 export function isActiveSync(sync: Sync): boolean {
   return ACTIVE.has(sync.status);
@@ -42,20 +42,10 @@ function failure(
         title: "The sync timed out",
         detail: `Mudae Watcher didn’t see every page of a $mm in time. ${unchanged}`,
       };
-    case "timed-out":
-      return {
-        title: "Matching took too long",
-        detail: `mudae.net couldn’t be searched for every character in time. ${unchanged}`,
-      };
     case "not-found":
       return {
         title: count === 1 ? "A character wasn’t found" : "Some characters weren’t found",
-        detail: `mudae.net has no character named ${listNames(names, count)}. ${unchanged}`,
-      };
-    case "lookup-failed":
-      return {
-        title: "mudae.net couldn’t be searched",
-        detail: `Looking up ${listNames(names, count)} kept failing. ${unchanged}`,
+        detail: `Mudae Watcher’s database has no character named ${listNames(names, count)}. ${unchanged}`,
       };
     case "error":
       return { title: "The sync failed", detail: `Something went wrong. ${unchanged}` };
@@ -81,14 +71,11 @@ export function describeSync(sync: Sync, target?: string): SyncStep {
         progress: sync.pagesRead / sync.pageCount,
         state: "active",
       };
-    case "resolving":
+    case "saving":
       return {
         title: sync.kind === "harem" ? "Matching your characters" : `Adding to ${whose} collection`,
-        detail:
-          sync.pausedUntil === null
-            ? `${sync.resolved.toLocaleString("en")} of ${plural(sync.total, "character")} found on mudae.net.`
-            : `${sync.resolved.toLocaleString("en")} of ${plural(sync.total, "character")} found. mudae.net asked to slow down, so matching is paused for a few minutes.`,
-        progress: sync.total === 0 ? 1 : sync.resolved / sync.total,
+        detail: "Finding every character in Mudae Watcher’s database.",
+        progress: null,
         state: "active",
       };
     case "done":

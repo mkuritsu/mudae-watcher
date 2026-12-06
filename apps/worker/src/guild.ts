@@ -1,6 +1,10 @@
-import type { ClaimedCharacter, GuildUser } from "@mudae-watcher/service-contract";
+import type { GuildUser } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
+import type { CatalogCharacter } from "./catalog.ts";
+import { findCharactersByUniqueName, getCharacter, getCharacters } from "./catalog.ts";
+import type { NameMatches } from "./character-names.ts";
+import { allNameQueries, charactersNamed, indexByName, matchNames } from "./character-names.ts";
 import { migrate } from "./migrations.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planTrade } from "./ownership.ts";
@@ -9,18 +13,14 @@ export type GuildUserWithStats = GuildUser & {
   characterCount: number;
 };
 
-export type CharacterInput = ClaimedCharacter & {
+export type OwnedCharacter = CatalogCharacter & {
   ownerId: string;
-};
-
-export type Character = CharacterInput & {
   claimedAt: number;
-  imageUrl: string | null;
 };
 
-export type CatalogCharacter = ClaimedCharacter & {
-  imageUrl: string | null;
-};
+export type ClaimResult =
+  | { status: "claimed"; character: OwnedCharacter }
+  | { status: "unknown-character" };
 
 export type CollectionChanges = {
   added: number;
@@ -28,9 +28,13 @@ export type CollectionChanges = {
   total: number;
 };
 
+export type CollectionResult =
+  | { status: "saved"; changes: CollectionChanges }
+  | { status: "missing"; names: Array<string> };
+
 export type CharacterChanges = {
-  moved: Array<Character>;
-  removed: Array<Character>;
+  moved: Array<OwnedCharacter>;
+  removed: Array<OwnedCharacter>;
   unknown: Array<string>;
 };
 
@@ -45,18 +49,15 @@ type UserWithStatsRow = UserRow & {
   character_count: number;
 };
 
-type CharacterRow = {
+type ClaimRow = {
   character_id: string;
-  name: string;
-  series: string;
-  owner_id: string;
+  user_id: string;
   claimed_at: number;
-  image_url: string | null;
 };
 
 const USER_COLUMNS = "user_id, username, display_name, avatar_url";
 
-const CHARACTER_COLUMNS = "character_id, name, series, owner_id, claimed_at, image_url";
+const CLAIM_COLUMNS = "character_id, user_id, claimed_at";
 
 // Append only (see `migrate`).
 const MIGRATIONS: ReadonlyArray<string> = [
@@ -77,6 +78,15 @@ const MIGRATIONS: ReadonlyArray<string> = [
   CREATE INDEX characters_owner_id ON characters (owner_id);
   `,
   "ALTER TABLE characters ADD COLUMN image_url TEXT",
+  `
+  DROP TABLE characters;
+  CREATE TABLE claims (
+    character_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
+    claimed_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX claims_user_id ON claims (user_id);
+  `,
 ];
 
 function toUser(row: UserRow): GuildUser {
@@ -92,15 +102,17 @@ function toUserWithStats(row: UserWithStatsRow): GuildUserWithStats {
   return { ...toUser(row), characterCount: row.character_count };
 }
 
-function toCharacter(row: CharacterRow): Character {
-  return {
-    characterId: row.character_id,
-    name: row.name,
-    series: row.series,
-    ownerId: row.owner_id,
-    claimedAt: row.claimed_at,
-    imageUrl: row.image_url,
-  };
+function toOwned(character: CatalogCharacter, claim: ClaimRow): OwnedCharacter {
+  return { ...character, ownerId: claim.user_id, claimedAt: claim.claimed_at };
+}
+
+function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
+  const nameA = a.name.toLowerCase();
+  const nameB = b.name.toLowerCase();
+  if (nameA !== nameB) {
+    return nameA < nameB ? -1 : 1;
+  }
+  return a.characterId < b.characterId ? -1 : Number(a.characterId > b.characterId);
 }
 
 // One instance per Discord guild, addressed by the guild ID (see `guild` in stubs.ts).
@@ -110,9 +122,13 @@ export class Guild extends DurableObject<Env> {
     migrate(this.ctx.storage, MIGRATIONS);
   }
 
+  private get sql() {
+    return this.ctx.storage.sql;
+  }
+
   saveUser(user: GuildUser): GuildUser {
     return toUser(
-      this.ctx.storage.sql
+      this.sql
         .exec<UserRow>(
           `INSERT INTO users (${USER_COLUMNS}) VALUES (?, ?, ?, ?)
            ON CONFLICT (user_id) DO UPDATE SET
@@ -130,19 +146,19 @@ export class Guild extends DurableObject<Env> {
   }
 
   getUser(userId: string): GuildUser | undefined {
-    const row = this.ctx.storage.sql
+    const row = this.sql
       .exec<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE user_id = ?`, userId)
       .toArray()[0];
     return row && toUser(row);
   }
 
   listUsers(): Array<GuildUserWithStats> {
-    return this.ctx.storage.sql
+    return this.sql
       .exec<UserWithStatsRow>(
         `SELECT users.user_id, users.username, users.display_name, users.avatar_url,
-           COUNT(characters.character_id) AS character_count
+           COUNT(claims.character_id) AS character_count
          FROM users
-         LEFT JOIN characters ON characters.owner_id = users.user_id
+         LEFT JOIN claims ON claims.user_id = users.user_id
          GROUP BY users.user_id
          ORDER BY users.display_name COLLATE NOCASE, users.user_id`,
       )
@@ -150,174 +166,185 @@ export class Guild extends DurableObject<Env> {
       .map(toUserWithStats);
   }
 
-  // Also removes the user's characters.
+  // Also removes the user's claims.
   removeUser(userId: string): boolean {
-    const deleted = this.ctx.storage.sql
+    const deleted = this.sql
       .exec("DELETE FROM users WHERE user_id = ? RETURNING user_id", userId)
       .toArray();
     return deleted.length > 0;
   }
 
-  // The owner must have been saved with `saveUser` first. A change of owner resets `claimedAt`.
-  // A known character keeps its image.
-  saveCharacter(character: CharacterInput, imageUrl: string | null = null): Character {
-    return toCharacter(
-      this.ctx.storage.sql
-        .exec<CharacterRow>(
-          `INSERT INTO characters (character_id, name, series, owner_id, claimed_at, image_url)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (character_id) DO UPDATE SET
-             name = excluded.name,
-             series = excluded.series,
-             claimed_at = CASE WHEN owner_id = excluded.owner_id THEN claimed_at ELSE excluded.claimed_at END,
-             owner_id = excluded.owner_id,
-             image_url = COALESCE(image_url, excluded.image_url)
-           RETURNING ${CHARACTER_COLUMNS}`,
-          character.characterId,
-          character.name,
-          character.series,
-          character.ownerId,
-          Date.now(),
-          imageUrl,
-        )
-        .one(),
+  async recordClaim(user: GuildUser, characterId: string): Promise<ClaimResult> {
+    const character = await getCharacter(this.env.MUDAE_DB, characterId);
+    if (!character) {
+      return { status: "unknown-character" };
+    }
+    const claim = this.ctx.storage.transactionSync(() => {
+      this.saveUser(user);
+      return this.saveClaim(characterId, user.userId, Date.now());
+    });
+    return { status: "claimed", character: toOwned(character, claim) };
+  }
+
+  async listCollection(userId: string): Promise<Array<OwnedCharacter>> {
+    const claims = this.userClaims(userId);
+    const characters = await getCharacters(
+      this.env.MUDAE_DB,
+      claims.map((claim) => claim.character_id),
     );
+    const byId = new Map(characters.map((character) => [character.characterId, character]));
+    return claims
+      .flatMap((claim) => {
+        const character = byId.get(claim.character_id);
+        return character ? [toOwned(character, claim)] : [];
+      })
+      .toSorted(compareByName);
+  }
+
+  // The user's collection becomes exactly these characters, as their `$mm` lists them.
+  async replaceCollection(
+    user: GuildUser,
+    names: ReadonlyArray<string>,
+  ): Promise<CollectionResult> {
+    const { found, missing } = await this.matchCatalog(names);
+    if (missing.length > 0) {
+      return { status: "missing", names: missing };
+    }
+    const changes = this.ctx.storage.transactionSync(() => {
+      const added = this.giveCharacters(user, found);
+      const kept = new Set(found.map(({ characterId }) => characterId));
+      const removed = this.userClaims(user.userId).filter((claim) => !kept.has(claim.character_id));
+      for (const claim of removed) {
+        this.removeClaim(claim.character_id);
+      }
+      return { added, removed: removed.length, total: kept.size };
+    });
+    return { status: "saved", changes };
+  }
+
+  async addCharacters(user: GuildUser, names: ReadonlyArray<string>): Promise<CollectionResult> {
+    const { found, missing } = await this.matchCatalog(names);
+    if (missing.length > 0) {
+      return { status: "missing", names: missing };
+    }
+    const changes = this.ctx.storage.transactionSync(() => {
+      const added = this.giveCharacters(user, found);
+      return { added, removed: 0, total: this.userClaims(user.userId).length };
+    });
+    return { status: "saved", changes };
+  }
+
+  async recordDivorce(userId: string, characterName: string): Promise<CharacterChanges> {
+    const candidates = await this.findCandidates([characterName]);
+    return this.ctx.storage.transactionSync(() => {
+      const index = indexByName(this.claimedAmong(candidates));
+      return this.applyPlan(
+        planDivorce(userId, characterName, (name) => charactersNamed(name, index)),
+      );
+    });
+  }
+
+  async recordGift(
+    recipient: GuildUser,
+    characterNames: ReadonlyArray<string>,
+  ): Promise<CharacterChanges> {
+    const candidates = await this.findCandidates(characterNames);
+    return this.ctx.storage.transactionSync(() => {
+      this.saveUser(recipient);
+      const index = indexByName(this.claimedAmong(candidates));
+      return this.applyPlan(
+        planGift(recipient.userId, characterNames, (name) => charactersNamed(name, index)),
+      );
+    });
+  }
+
+  async recordTrade(
+    sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>],
+  ): Promise<CharacterChanges> {
+    const candidates = await this.findCandidates([...sides[0], ...sides[1]]);
+    return this.ctx.storage.transactionSync(() => {
+      const index = indexByName(this.claimedAmong(candidates));
+      return this.applyPlan(planTrade(sides, (name) => charactersNamed(name, index)));
+    });
+  }
+
+  private async matchCatalog(names: ReadonlyArray<string>): Promise<NameMatches<CatalogCharacter>> {
+    return matchNames(names, await this.findCandidates(names));
+  }
+
+  private findCandidates(names: ReadonlyArray<string>): Promise<Array<CatalogCharacter>> {
+    return findCharactersByUniqueName(this.env.MUDAE_DB, allNameQueries(names));
+  }
+
+  private claimedAmong(characters: ReadonlyArray<CatalogCharacter>): Array<OwnedCharacter> {
+    const claims = new Map(
+      this.sql
+        .exec<ClaimRow>(
+          `SELECT ${CLAIM_COLUMNS} FROM claims
+           WHERE character_id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(characters.map(({ characterId }) => characterId)),
+        )
+        .toArray()
+        .map((claim) => [claim.character_id, claim]),
+    );
+    return characters.flatMap((character) => {
+      const claim = claims.get(character.characterId);
+      return claim ? [toOwned(character, claim)] : [];
+    });
+  }
+
+  private userClaims(userId: string): Array<ClaimRow> {
+    return this.sql
+      .exec<ClaimRow>(`SELECT ${CLAIM_COLUMNS} FROM claims WHERE user_id = ?`, userId)
+      .toArray();
+  }
+
+  // The owner must have been saved with `saveUser` first. A change of owner resets `claimed_at`.
+  private saveClaim(characterId: string, userId: string, now: number): ClaimRow {
+    return this.sql
+      .exec<ClaimRow>(
+        `INSERT INTO claims (${CLAIM_COLUMNS}) VALUES (?, ?, ?)
+         ON CONFLICT (character_id) DO UPDATE SET
+           claimed_at = CASE WHEN user_id = excluded.user_id THEN claimed_at ELSE excluded.claimed_at END,
+           user_id = excluded.user_id
+         RETURNING ${CLAIM_COLUMNS}`,
+        characterId,
+        userId,
+        now,
+      )
+      .one();
   }
 
   // Gives the user these characters, taking them from whoever had them; returns how many are new.
   private giveCharacters(user: GuildUser, characters: ReadonlyArray<CatalogCharacter>): number {
     this.saveUser(user);
-    const owned = new Set(this.listCharacters(user.userId).map((owned) => owned.characterId));
-    for (const { imageUrl, ...character } of characters) {
-      this.saveCharacter({ ...character, ownerId: user.userId }, imageUrl);
+    const owned = new Set(this.userClaims(user.userId).map((claim) => claim.character_id));
+    const now = Date.now();
+    for (const { characterId } of characters) {
+      this.saveClaim(characterId, user.userId, now);
     }
     return characters.filter(({ characterId }) => !owned.has(characterId)).length;
   }
 
-  // The user's collection becomes exactly these characters, as their `$mm` lists them.
-  replaceCollection(
-    user: GuildUser,
-    characters: ReadonlyArray<CatalogCharacter>,
-  ): CollectionChanges {
-    return this.ctx.storage.transactionSync(() => {
-      const added = this.giveCharacters(user, characters);
-      const kept = new Set(characters.map(({ characterId }) => characterId));
-      const removed = this.listCharacters(user.userId).filter(
-        ({ characterId }) => !kept.has(characterId),
-      );
-      for (const { characterId } of removed) {
-        this.removeCharacter(characterId);
-      }
-      return { added, removed: removed.length, total: kept.size };
-    });
-  }
-
-  addCharacters(user: GuildUser, characters: ReadonlyArray<CatalogCharacter>): CollectionChanges {
-    return this.ctx.storage.transactionSync(() => {
-      const added = this.giveCharacters(user, characters);
-      return { added, removed: 0, total: this.listCharacters(user.userId).length };
-    });
-  }
-
-  recordClaim(user: GuildUser, character: ClaimedCharacter): Character {
-    return this.ctx.storage.transactionSync(() => {
-      this.saveUser(user);
-      return this.saveCharacter({ ...character, ownerId: user.userId });
-    });
-  }
-
-  setCharacterImage(characterId: string, imageUrl: string): boolean {
-    const updated = this.ctx.storage.sql
-      .exec(
-        "UPDATE characters SET image_url = ? WHERE character_id = ? RETURNING character_id",
-        imageUrl,
-        characterId,
-      )
-      .toArray();
-    return updated.length > 0;
-  }
-
-  getCharacter(characterId: string): Character | undefined {
-    const row = this.ctx.storage.sql
-      .exec<CharacterRow>(
-        `SELECT ${CHARACTER_COLUMNS} FROM characters WHERE character_id = ?`,
-        characterId,
-      )
-      .toArray()[0];
-    return row && toCharacter(row);
-  }
-
-  listCharacters(ownerId?: string): Array<Character> {
-    const order = "ORDER BY name COLLATE NOCASE, character_id";
-    const cursor =
-      ownerId === undefined
-        ? this.ctx.storage.sql.exec<CharacterRow>(
-            `SELECT ${CHARACTER_COLUMNS} FROM characters ${order}`,
-          )
-        : this.ctx.storage.sql.exec<CharacterRow>(
-            `SELECT ${CHARACTER_COLUMNS} FROM characters WHERE owner_id = ? ${order}`,
-            ownerId,
-          );
-    return cursor.toArray().map(toCharacter);
-  }
-
-  findCharactersByName(name: string): Array<Character> {
-    return this.ctx.storage.sql
-      .exec<CharacterRow>(
-        `SELECT ${CHARACTER_COLUMNS} FROM characters WHERE name = ? COLLATE NOCASE`,
-        name,
-      )
-      .toArray()
-      .map(toCharacter);
-  }
-
-  recordDivorce(userId: string, characterName: string): CharacterChanges {
-    return this.ctx.storage.transactionSync(() =>
-      this.applyPlan(planDivorce(userId, characterName, (name) => this.findCharactersByName(name))),
-    );
-  }
-
-  recordGift(recipient: GuildUser, characterNames: ReadonlyArray<string>): CharacterChanges {
-    return this.ctx.storage.transactionSync(() => {
-      this.saveUser(recipient);
-      return this.applyPlan(
-        planGift(recipient.userId, characterNames, (name) => this.findCharactersByName(name)),
-      );
-    });
-  }
-
-  recordTrade(sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>]): CharacterChanges {
-    return this.ctx.storage.transactionSync(() =>
-      this.applyPlan(planTrade(sides, (name) => this.findCharactersByName(name))),
-    );
-  }
-
   // Call inside a transaction, the one that planned the changes.
-  private applyPlan(plan: OwnershipPlan<Character>): CharacterChanges {
+  private applyPlan(plan: OwnershipPlan<OwnedCharacter>): CharacterChanges {
     const claimedAt = Date.now();
-    const moved = plan.moves.map(({ character, ownerId }) =>
-      toCharacter(
-        this.ctx.storage.sql
-          .exec<CharacterRow>(
-            `UPDATE characters SET owner_id = ?, claimed_at = ? WHERE character_id = ?
-             RETURNING ${CHARACTER_COLUMNS}`,
-            ownerId,
-            claimedAt,
-            character.characterId,
-          )
-          .one(),
-      ),
-    );
+    const moved = plan.moves.map(({ character, ownerId }) => {
+      this.sql.exec(
+        "UPDATE claims SET user_id = ?, claimed_at = ? WHERE character_id = ?",
+        ownerId,
+        claimedAt,
+        character.characterId,
+      );
+      return { ...character, ownerId, claimedAt };
+    });
     for (const character of plan.removals) {
-      this.removeCharacter(character.characterId);
+      this.removeClaim(character.characterId);
     }
     return { moved, removed: plan.removals, unknown: plan.unknown };
   }
 
-  removeCharacter(characterId: string): boolean {
-    const deleted = this.ctx.storage.sql
-      .exec("DELETE FROM characters WHERE character_id = ? RETURNING character_id", characterId)
-      .toArray();
-    return deleted.length > 0;
+  private removeClaim(characterId: string): void {
+    this.sql.exec("DELETE FROM claims WHERE character_id = ?", characterId);
   }
 }

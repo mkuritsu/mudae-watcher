@@ -27,8 +27,7 @@ import { timingSafeEqual } from "hono/utils/buffer";
 import type { z } from "zod";
 import { prettifyError } from "zod";
 
-import { browserBinding, fetchCharacterImage } from "./character-image.ts";
-import type { Character, CharacterChanges } from "./guild.ts";
+import type { CharacterChanges, ClaimResult, OwnedCharacter as StoredCharacter } from "./guild.ts";
 import { guild, registrations, syncs } from "./stubs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
@@ -84,18 +83,6 @@ async function removeRegistration(c: Context<{ Bindings: Env }, "/registrations/
   return c.json({ removed } satisfies RemoveRegistrationResponse);
 }
 
-async function storeCharacterImage(env: Env, guildId: string, characterId: string) {
-  try {
-    const imageUrl = await fetchCharacterImage(
-      browserBinding(env.ENVIRONMENT, env.BROWSER),
-      characterId,
-    );
-    await guild(env, guildId).setCharacterImage(characterId, imageUrl);
-  } catch (error: unknown) {
-    console.error(`Could not store the image of character ${characterId}:`, error);
-  }
-}
-
 async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claims">) {
   const params = RecordClaimParams.safeParse(c.req.param());
   if (!params.success) {
@@ -113,18 +100,23 @@ async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claim
   if (!(await registrations(c.env).has(guildId))) {
     return c.json({ error: `Guild ${guildId} is not registered` } satisfies ApiError, 404);
   }
-  const character = await guild(c.env, guildId).recordClaim(
+  const result = await guild(c.env, guildId).recordClaim(
     request.data.user,
-    request.data.character,
+    request.data.characterId,
   );
-  // Loading the page takes seconds, so the claim is answered first and a later claim retries a failure.
-  if (character.imageUrl === null) {
-    c.executionCtx.waitUntil(storeCharacterImage(c.env, guildId, character.characterId));
-  }
-  return c.json({ character: toOwnedCharacter(character) } satisfies RecordClaimResponse);
+  return c.json(toClaimResponse(result) satisfies RecordClaimResponse);
 }
 
-function toOwnedCharacter(character: Character): OwnedCharacter {
+function toClaimResponse(result: ClaimResult): RecordClaimResponse {
+  switch (result.status) {
+    case "claimed":
+      return { status: "claimed", character: toOwnedCharacter(result.character) };
+    case "unknown-character":
+      return { status: "unknown-character" };
+  }
+}
+
+function toOwnedCharacter(character: StoredCharacter): OwnedCharacter {
   return { ...character, claimedAt: new Date(character.claimedAt).toISOString() };
 }
 

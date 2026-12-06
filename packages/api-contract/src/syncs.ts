@@ -6,12 +6,9 @@ export const SyncFailure = z.enum([
   "not-sent",
   // The user stopped turning the pages of their `$mm`.
   "expired",
-  // Looking the names up on mudae.net took too long.
-  "timed-out",
-  // Some names matched no character on mudae.net (`names` lists the first ones).
+  // Some names matched no character of the catalog, or more than one (`names` lists the first
+  // ones).
   "not-found",
-  // mudae.net could not be searched for some names (`names` lists the first ones).
-  "lookup-failed",
   // The characters could not be saved.
   "error",
 ]);
@@ -39,14 +36,7 @@ export const Sync = z.discriminatedUnion("status", [
     pagesRead: z.int(),
     pageCount: z.int(),
   }),
-  z.object({
-    ...progress,
-    status: z.literal("resolving"),
-    resolved: z.int(),
-    total: z.int(),
-    // Set while mudae.net asked to slow down and every lookup waits.
-    pausedUntil: z.iso.datetime().nullable(),
-  }),
+  z.object({ ...progress, status: z.literal("saving") }),
   z.object({
     ...progress,
     status: z.literal("done"),

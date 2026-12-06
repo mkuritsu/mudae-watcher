@@ -32,7 +32,7 @@ import {
   guildIconUrl,
   userAvatarUrl,
 } from "./discord.ts";
-import type { Character } from "./guild.ts";
+import type { OwnedCharacter } from "./guild.ts";
 import type { ActiveSession, SessionResult } from "./session.ts";
 import { dropSession, endSession, resumeSession, startSession } from "./session.ts";
 import { guild, registrations, syncs } from "./stubs.ts";
@@ -124,7 +124,7 @@ function toMember(user: GuildUser): Member {
   };
 }
 
-function toCollectionCharacter(character: Character): CollectionCharacter {
+function toCollectionCharacter(character: OwnedCharacter): CollectionCharacter {
   return {
     id: character.characterId,
     name: character.name,
@@ -268,7 +268,7 @@ async function getCollection(c: Context<WebEnv, "/guilds/:guildId/collection">) 
   if (!(await registrations(c.env).has(guildId))) {
     return serverNotFound(c);
   }
-  const characters = await guild(c.env, guildId).listCharacters(c.var.session.userId);
+  const characters = await guild(c.env, guildId).listCollection(c.var.session.userId);
   return c.json({
     characters: characters.map(toCollectionCharacter),
   } satisfies GetCollectionResponse);
@@ -316,7 +316,7 @@ function started(c: Context, result: StartResult) {
       409,
     );
   }
-  return c.json({ sync: toSync(result.record, null) } satisfies StartSyncResponse, 201);
+  return c.json({ sync: toSync(result.record) } satisfies StartSyncResponse, 201);
 }
 
 // Streams the session user's syncs in this guild (see `Syncs`). Cookies come with any site's

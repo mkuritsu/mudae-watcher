@@ -10,20 +10,14 @@ export const GuildUser = z.compile(
 );
 export type GuildUser = z.infer<typeof GuildUser>;
 
-export const ClaimedCharacter = z.compile(
-  z.object({
-    characterId: z.string().regex(/^\d+$/, "must be a Mudae character ID"),
-    name: z.string().min(1),
-    series: z.string().min(1),
-  }),
-);
-export type ClaimedCharacter = z.infer<typeof ClaimedCharacter>;
-
 export const RecordClaimParams = z.compile(z.object({ guildId: z.string() }));
 export type RecordClaimParams = z.infer<typeof RecordClaimParams>;
 
 export const RecordClaimRequest = z.compile(
-  z.object({ user: GuildUser, character: ClaimedCharacter }),
+  z.object({
+    user: GuildUser,
+    characterId: z.string().regex(/^\d+$/, "must be a Mudae character ID"),
+  }),
 );
 export type RecordClaimRequest = z.infer<typeof RecordClaimRequest>;
 
@@ -31,6 +25,7 @@ export const OwnedCharacter = z.compile(
   z.object({
     characterId: z.string(),
     name: z.string(),
+    uniqueName: z.string(),
     series: z.string(),
     ownerId: z.string(),
     claimedAt: z.iso.datetime(),
@@ -39,5 +34,10 @@ export const OwnedCharacter = z.compile(
 );
 export type OwnedCharacter = z.infer<typeof OwnedCharacter>;
 
-export const RecordClaimResponse = z.compile(z.object({ character: OwnedCharacter }));
+export const RecordClaimResponse = z.compile(
+  z.discriminatedUnion("status", [
+    z.object({ status: z.literal("claimed"), character: OwnedCharacter }),
+    z.object({ status: z.literal("unknown-character") }),
+  ]),
+);
 export type RecordClaimResponse = z.infer<typeof RecordClaimResponse>;

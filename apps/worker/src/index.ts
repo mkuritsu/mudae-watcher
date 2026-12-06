@@ -3,7 +3,6 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 
 import { botService } from "./bot-service.ts";
-import { lookUpBatch, lookUpQueue } from "./lookups.ts";
 import { webService } from "./web-service.ts";
 
 export { Registrations } from "./registrations.ts";
@@ -26,7 +25,4 @@ const app = new Hono<{ Bindings: Env }>()
   .notFound(notFound)
   .onError(onError);
 
-export default {
-  fetch: app.fetch,
-  queue: (batch, env) => lookUpBatch(batch, lookUpQueue(env)),
-} satisfies ExportedHandler<Env>;
+export default { fetch: app.fetch } satisfies ExportedHandler<Env>;

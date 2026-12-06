@@ -38,42 +38,18 @@ describe("describeSync", () => {
     });
   });
 
-  it("counts the names found", () => {
-    expect(
-      describeSync(harem({ status: "resolving", resolved: 3, total: 4, pausedUntil: null })),
-    ).toMatchObject({
+  it("matches the characters", () => {
+    expect(describeSync(harem({ status: "saving" }))).toEqual({
       title: "Matching your characters",
-      detail: "3 of 4 characters found on mudae.net.",
-      progress: 0.75,
+      detail: "Finding every character in Mudae Watcher’s database.",
+      progress: null,
+      state: "active",
     });
   });
 
   it("names whose collection a list adds to", () => {
-    expect(
-      describeSync(
-        list({ status: "resolving", resolved: 0, total: 1, pausedUntil: null }),
-        "Someone",
-      ),
-    ).toMatchObject({
+    expect(describeSync(list({ status: "saving" }), "Someone")).toMatchObject({
       title: "Adding to Someone’s collection",
-      detail: "0 of 1 character found on mudae.net.",
-    });
-  });
-
-  it("says when mudae.net paused the matching", () => {
-    expect(
-      describeSync(
-        harem({
-          status: "resolving",
-          resolved: 1200,
-          total: 3000,
-          pausedUntil: "2026-12-06T12:10:00.000Z",
-        }),
-      ),
-    ).toMatchObject({
-      detail:
-        "1,200 of 3,000 characters found. mudae.net asked to slow down, so matching is paused for a few minutes.",
-      progress: 0.4,
     });
   });
 
@@ -91,13 +67,13 @@ describe("describeSync", () => {
     });
   });
 
-  it("lists the first names mudae.net doesn’t know", () => {
+  it("lists the first names the database doesn’t know", () => {
     const names = Array.from({ length: 10 }, (_, index) => `C${index}`);
 
     expect(
       describeSync(harem({ status: "failed", reason: "not-found", names, nameCount: 10 })).detail,
     ).toBe(
-      "mudae.net has no character named C0, C1, C2, C3, C4, C5, C6, C7 and 2 more. Your collection didn’t change.",
+      "Mudae Watcher’s database has no character named C0, C1, C2, C3, C4, C5, C6, C7 and 2 more. Your collection didn’t change.",
     );
   });
 
@@ -115,25 +91,20 @@ describe("describeSync", () => {
     ).toMatchObject({ title: "No $mm arrived", state: "failed" });
   });
 
-  it.each(["expired", "timed-out", "lookup-failed", "error"] as const)(
-    "explains a %s sync",
-    (reason) => {
-      expect(
-        describeSync(list({ status: "failed", reason, names: ["X"], nameCount: 1 })),
-      ).toMatchObject({
-        state: "failed",
-        detail: expect.stringContaining("Nothing was added."),
-      });
-    },
-  );
+  it.each(["expired", "error"] as const)("explains a %s sync", (reason) => {
+    expect(
+      describeSync(list({ status: "failed", reason, names: ["X"], nameCount: 1 })),
+    ).toMatchObject({
+      state: "failed",
+      detail: expect.stringContaining("Nothing was added."),
+    });
+  });
 });
 
 describe("isActiveSync", () => {
   it("is true until the sync finishes", () => {
     expect(isActiveSync(harem({ status: "waiting" }))).toBe(true);
-    expect(
-      isActiveSync(harem({ status: "resolving", resolved: 0, total: 1, pausedUntil: null })),
-    ).toBe(true);
+    expect(isActiveSync(harem({ status: "saving" }))).toBe(true);
     expect(isActiveSync(harem({ status: "done", added: 0, removed: 0, total: 0 }))).toBe(false);
   });
 });

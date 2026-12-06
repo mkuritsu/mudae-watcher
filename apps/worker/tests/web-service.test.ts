@@ -11,11 +11,11 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { sha256Hex } from "../src/crypto.ts";
-import type { Character } from "../src/guild.ts";
+import type { OwnedCharacter } from "../src/guild.ts";
 import type { SessionTokens, StoredSession } from "../src/session.ts";
 import { SESSION_TTL_MS } from "../src/session.ts";
 import type { SyncRecord } from "../src/sync-state.ts";
-import { newSync, startResolving } from "../src/sync-state.ts";
+import { newSync, startSaving } from "../src/sync-state.ts";
 import { webService } from "../src/web-service.ts";
 
 const origin = "https://watcher.example";
@@ -68,6 +68,7 @@ class MemorySessions {
 
 class MemorySyncs {
   readonly records: Array<SyncRecord> = [];
+  readonly names: Array<string> = [];
 
   private active(guildId: string, userId: string) {
     return this.records.find((record) => record.guildId === guildId && record.userId === userId);
@@ -109,7 +110,8 @@ class MemorySyncs {
       },
       Date.now(),
     );
-    const record = startResolving(created, names.length, Date.now());
+    const record = startSaving(created, Date.now());
+    this.names.push(...names);
     this.records.push(record);
     return { ok: true, record };
   }
@@ -125,7 +127,7 @@ class MemorySyncs {
 const app = new Hono<{ Bindings: Env }>().route("/api", webService);
 
 let registrations: Array<Registration>;
-let characters: Array<Character>;
+let characters: Array<OwnedCharacter>;
 let members: Array<GuildUser>;
 let syncs: MemorySyncs;
 let guildNames: Array<string>;
@@ -168,7 +170,7 @@ function env(overrides: Partial<Env> = {}) {
       getByName: (name: string) => {
         guildNames.push(name);
         return {
-          listCharacters: (ownerId: string) =>
+          listCollection: (ownerId: string) =>
             characters.filter((character) => character.ownerId === ownerId),
           listUsers: () => members,
           getUser: (id: string) => members.find((member) => member.userId === id),
@@ -786,6 +788,7 @@ describe("GET /api/guilds/:guildId/collection", () => {
       {
         characterId: "7097270",
         name: "Mine",
+        uniqueName: "Mine {S}",
         series: "Series",
         ownerId: userId,
         claimedAt,
@@ -794,6 +797,7 @@ describe("GET /api/guilds/:guildId/collection", () => {
       {
         characterId: "1",
         name: "Theirs",
+        uniqueName: "Theirs",
         series: "Series",
         ownerId: "1",
         claimedAt,
@@ -1005,12 +1009,12 @@ describe("POST /api/guilds/:guildId/imports", () => {
     expect(response.status).toBe(201);
     expect(StartSyncResponse.parse(await response.json()).sync).toMatchObject({
       kind: "list",
-      status: "resolving",
+      status: "saving",
       userId: someone.userId,
       requestedBy: userId,
-      total: 2,
     });
     expect(syncs.records[0]?.user).toEqual(someone);
+    expect(syncs.names).toEqual(["Rem", "Emilia"]);
   });
 
   it("adds to the manager's own collection with their Discord profile", async () => {

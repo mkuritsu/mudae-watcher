@@ -1,9 +1,9 @@
 import type {
   AddRegistrationRequest,
   AddRegistrationResponse as AddRegistrationResponseType,
-  OwnedCharacter,
   OwnershipChanges as OwnershipChangesType,
   RecordClaimRequest,
+  RecordClaimResponse as RecordClaimResponseType,
   RecordDivorceRequest,
   RecordGiftRequest,
   RecordHaremPageRequest,
@@ -30,7 +30,7 @@ export type ApiService = {
   listRegistrations(): Promise<Array<Registration>>;
   addRegistration(guildId: string): Promise<AddRegistrationResponseType>;
   removeRegistration(guildId: string): Promise<boolean>;
-  recordClaim(guildId: string, claim: RecordClaimRequest): Promise<OwnedCharacter>;
+  recordClaim(guildId: string, claim: RecordClaimRequest): Promise<RecordClaimResponseType>;
   recordDivorce(guildId: string, divorce: RecordDivorceRequest): Promise<OwnershipChangesType>;
   recordGift(guildId: string, gift: RecordGiftRequest): Promise<OwnershipChangesType>;
   recordTrade(guildId: string, trade: RecordTradeRequest): Promise<OwnershipChangesType>;
@@ -84,14 +84,8 @@ export function createApiService({
       );
       return removed;
     },
-    async recordClaim(guildId, claim) {
-      const { character } = await call(
-        RecordClaimResponse,
-        "POST",
-        `/bot/guilds/${guildId}/claims`,
-        claim,
-      );
-      return character;
+    recordClaim(guildId, claim) {
+      return call(RecordClaimResponse, "POST", `/bot/guilds/${guildId}/claims`, claim);
     },
     recordDivorce(guildId, divorce) {
       return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/divorces`, divorce);

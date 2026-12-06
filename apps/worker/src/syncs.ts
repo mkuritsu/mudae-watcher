@@ -7,50 +7,27 @@ import type {
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
-import type { FoundCharacter } from "./character-search.ts";
-import { nameKey } from "./character-search.ts";
-import type { CollectionChanges } from "./guild.ts";
-import type { LookupReport, Pace, Pause, Throttle } from "./lookup-state.ts";
-import {
-  IN_FLIGHT,
-  LOST_MS,
-  RELAXED,
-  easeUp,
-  interleave,
-  nextLookup,
-  paceOf,
-  slowDown,
-} from "./lookup-state.ts";
-import type { LookupMessage } from "./lookups.ts";
+import { uniqueNames } from "./character-names.ts";
+import type { CollectionResult } from "./guild.ts";
 import type { SyncPhase, SyncRecord } from "./sync-state.ts";
 import {
-  LISTED_NAMES,
-  distinctCharacters,
   expire,
   finish,
   isActive,
-  isResolving,
+  isListening,
   listeningSyncs,
   newSync,
+  notFound,
   nextAlarm,
   pageStep,
   readPages,
-  resolution,
-  saving,
-  startResolving,
-  tally,
+  startSaving,
   toSync,
-  uniqueNames,
-  uniquelyNamed,
   visibleSyncs,
 } from "./sync-state.ts";
 import { SyncTables } from "./sync-tables.ts";
 
 const SYNC_PREFIX = "sync:";
-const THROTTLE_KEY = "throttle";
-// mudae.net's characters rarely change, so a found name is not looked up again for a month.
-const LOOKUP_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const SEND_RETRY_MS = 30_000;
 const MIN_ALARM_DELAY_MS = 1000;
 const BOT_TAG = "bot";
 
@@ -63,9 +40,9 @@ function guildTag(guildId: string) {
 }
 
 // The one place that coordinates syncs: it tells the bot whose `$mm` to read, collects its pages,
-// feeds the names to the lookup queue at the pace mudae.net allows, saves the result in the guild
-// and streams every step to the website. Its WebSockets hibernate (pings are answered without
-// waking it), and everything it knows is in storage, so it can be evicted between any two events.
+// has the guild match the names in the catalog and save them, and streams every step to the
+// website. Its WebSockets hibernate (pings are answered without waking it), and everything it
+// knows is in storage, so it can be evicted between any two events.
 export class Syncs extends DurableObject<Env> {
   private readonly tables: SyncTables;
 
@@ -143,23 +120,26 @@ export class Syncs extends DurableObject<Env> {
       return { ok: false, record: existing };
     }
     const now = Date.now();
-    const unique = uniqueNames(names);
-    const record = startResolving(
+    const record = startSaving(
       newSync(
         { id: crypto.randomUUID(), guildId, kind: "list", userId: user.userId, requestedBy, user },
         now,
       ),
-      unique.length,
       now,
     );
     this.replaceFinished(record);
-    await this.lookUp(record, unique);
+    await this.changed(guildId);
+    await this.save(record, uniqueNames(names));
     return { ok: true, record: this.get(record.id) ?? record };
   }
 
   async cancel(guildId: string, userId: string, viewerId: string): Promise<boolean> {
     const record = this.activeSync(guildId, userId);
-    if (!record || (record.userId !== viewerId && record.requestedBy !== viewerId)) {
+    if (
+      !record ||
+      !isListening(record) ||
+      (record.userId !== viewerId && record.requestedBy !== viewerId)
+    ) {
       return false;
     }
     this.ctx.storage.kv.delete(SYNC_PREFIX + record.id);
@@ -184,48 +164,12 @@ export class Syncs extends DurableObject<Env> {
       return true;
     }
     const names = uniqueNames(this.tables.pageNames(syncId));
-    const resolving = startResolving(reading, names.length, now);
-    this.put(resolving);
-    await this.lookUp(resolving, names);
+    const saving = startSaving(reading, now);
+    this.put(saving);
+    this.tables.drop(syncId);
+    await this.changed(record.guildId);
+    await this.save(saving, names);
     return true;
-  }
-
-  // How the lookup queue must treat mudae.net right now.
-  lookupPace(): Pace {
-    return paceOf(this.throttle(), Date.now());
-  }
-
-  // A lookup batch's answers; `pause` when it had to stop early.
-  async recordLookups(reports: ReadonlyArray<LookupReport>, pause: Pause | null): Promise<void> {
-    const now = Date.now();
-    const touched = new Set<string>();
-    this.ctx.storage.transactionSync(() => {
-      for (const report of reports) {
-        const key = nameKey(report.name);
-        const row = this.tables.lookup(report.syncId, key);
-        if (!row || (row.status !== "sent" && row.status !== "queued")) {
-          continue;
-        }
-        const update = nextLookup(row.failures, report, now);
-        this.tables.update(report.syncId, key, update);
-        if (update.status === "found") {
-          this.tables.remember(key, update.character, now);
-        }
-        touched.add(report.syncId);
-      }
-    });
-    const guilds = new Set<string>();
-    if (pause) {
-      this.setThrottle(slowDown(this.throttle(), pause, now));
-      for (const record of this.records()) {
-        if (isResolving(record)) {
-          guilds.add(record.guildId);
-        }
-      }
-    } else if (reports.some(({ status }) => status === "found" || status === "missing")) {
-      this.setThrottle(easeUp(this.throttle()));
-    }
-    await this.progress(touched, guilds);
   }
 
   override async alarm(): Promise<void> {
@@ -239,120 +183,34 @@ export class Syncs extends DurableObject<Env> {
         this.broadcast([record.guildId]);
       }
     }
-    this.tables.forgetFoundBefore(now - LOOKUP_TTL_MS);
-    await this.pump(now);
     await this.scheduleAlarm();
   }
 
-  // The user's own characters, by unique name, and the names mudae.net answered within a month
-  // need no lookup; the rest wait for the queue.
-  private async lookUp(record: SyncRecord, names: ReadonlyArray<string>): Promise<void> {
-    const owned = await this.env.GUILDS.getByName(record.guildId).listCharacters(record.userId);
-    const current = this.get(record.id);
-    if (!current || !isResolving(current)) {
-      return;
-    }
-    this.tables.queue(record.id, names, uniquelyNamed(owned), Date.now() - LOOKUP_TTL_MS);
-    await this.progress([record.id], new Set([record.guildId]));
-  }
-
-  // Counts what the syncs resolved, keeps the queue fed and saves the syncs with every name found.
-  private async progress(syncIds: Iterable<string>, guilds: Set<string>): Promise<void> {
-    const now = Date.now();
-    const settled: Array<string> = [];
-    for (const syncId of syncIds) {
-      const record = this.get(syncId);
-      if (record && isResolving(record)) {
-        const counts = this.tables.counts(syncId);
-        this.put(tally(record, counts, now));
-        guilds.add(record.guildId);
-        if (resolution(counts).status !== "pending") {
-          settled.push(syncId);
-        }
-      }
-    }
-    await this.pump(now);
-    this.broadcast(guilds);
-    for (const syncId of settled) {
-      await this.settle(syncId);
-    }
-    await this.scheduleAlarm();
-  }
-
-  // Feeds the queue a few names at a time, the syncs taking turns, unless mudae.net asked to wait.
-  private async pump(now: number): Promise<void> {
-    this.tables.reclaimLost(now);
-    const room = IN_FLIGHT - this.tables.inFlight();
-    if (room <= 0 || this.throttle().pausedUntil > now) {
-      return;
-    }
-    const rows = interleave(
-      this.records()
-        .filter((record) => isResolving(record) && !record.phase.saving)
-        .map((record) => this.tables.sendable(record.id, now, room)),
-      room,
-    );
-    if (rows.length === 0) {
-      return;
-    }
-    this.tables.mark(rows, "sent", now + LOST_MS);
-    try {
-      await this.env.LOOKUPS.sendBatch(
-        rows.map(({ syncId, name }): MessageSendRequest<LookupMessage> => ({
-          body: { syncId, name },
-        })),
-      );
-    } catch (error: unknown) {
-      console.error("Could not queue lookups:", error);
-      this.tables.mark(rows, "queued", now + SEND_RETRY_MS);
-    }
-  }
-
-  private async settle(syncId: string): Promise<void> {
-    const record = this.get(syncId);
-    if (!record || !isResolving(record) || record.phase.saving) {
-      return;
-    }
-    const result = resolution(this.tables.counts(syncId));
-    switch (result.status) {
-      case "pending":
-        return;
-      case "failed": {
-        const status = result.reason === "not-found" ? "missing" : "failed";
-        this.end(record, {
-          status: "failed",
-          reason: result.reason,
-          names: this.tables.names(syncId, status, LISTED_NAMES),
-          nameCount: result.count,
-        });
-        return;
-      }
-      case "ready":
-        break;
-    }
-    this.put(saving(record));
+  private async save(record: SyncRecord, names: ReadonlyArray<string>): Promise<void> {
     let phase: SyncPhase;
     try {
-      const changes = await this.commit(record, distinctCharacters(this.tables.found(syncId)));
-      phase = { status: "done", ...changes };
+      const result = await this.commit(record, names);
+      phase =
+        result.status === "saved" ? { status: "done", ...result.changes } : notFound(result.names);
     } catch (error: unknown) {
-      console.error(`Could not save sync ${syncId}:`, error);
+      console.error(`Could not save sync ${record.id}:`, error);
       phase = { status: "failed", reason: "error", names: [], nameCount: 0 };
     }
-    this.end(record, phase);
+    const current = this.get(record.id);
+    if (current) {
+      this.end(current, phase);
+      await this.scheduleAlarm();
+    }
   }
 
-  private commit(
-    record: SyncRecord,
-    characters: ReadonlyArray<FoundCharacter>,
-  ): Promise<CollectionChanges> {
+  private commit(record: SyncRecord, names: ReadonlyArray<string>): Promise<CollectionResult> {
     if (!record.user) {
       throw new Error(`Sync ${record.id} has no user to give the characters to`);
     }
     const guild = this.env.GUILDS.getByName(record.guildId);
     return record.kind === "harem"
-      ? guild.replaceCollection(record.user, characters)
-      : guild.addCharacters(record.user, characters);
+      ? guild.replaceCollection(record.user, names)
+      : guild.addCharacters(record.user, names);
   }
 
   private end(record: SyncRecord, phase: SyncPhase): void {
@@ -376,14 +234,6 @@ export class Syncs extends DurableObject<Env> {
     );
   }
 
-  private throttle(): Throttle {
-    return this.ctx.storage.kv.get<Throttle>(THROTTLE_KEY) ?? RELAXED;
-  }
-
-  private setThrottle(throttle: Throttle): void {
-    this.ctx.storage.kv.put(THROTTLE_KEY, throttle);
-  }
-
   // A new sync replaces the finished ones of the same collection.
   private replaceFinished(record: SyncRecord): void {
     for (const previous of this.records()) {
@@ -400,17 +250,11 @@ export class Syncs extends DurableObject<Env> {
     await this.scheduleAlarm();
   }
 
-  // Expiries, names the queue may have lost, and the first name that may be sent again.
+  // The next sync to expire.
   private async scheduleAlarm(): Promise<void> {
-    const now = Date.now();
-    const queued = this.tables.inFlight() < IN_FLIGHT ? this.tables.nextDue("queued") : null;
     const at = nextAlarm(
-      [
-        ...this.records().map((record) => record.expiresAt),
-        this.tables.nextDue("sent"),
-        queued === null ? null : Math.max(queued, this.throttle().pausedUntil),
-      ],
-      now + MIN_ALARM_DELAY_MS,
+      this.records().map((record) => record.expiresAt),
+      Date.now() + MIN_ALARM_DELAY_MS,
     );
     if (at === null) {
       await this.ctx.storage.deleteAlarm();
@@ -424,11 +268,9 @@ export class Syncs extends DurableObject<Env> {
   }
 
   private viewerMessage(guildId: string, userId: string): SyncEvent {
-    const { pausedUntil } = this.throttle();
-    const paused = pausedUntil > Date.now() ? pausedUntil : null;
     return {
       type: "syncs",
-      syncs: visibleSyncs(this.records(), guildId, userId).map((record) => toSync(record, paused)),
+      syncs: visibleSyncs(this.records(), guildId, userId).map(toSync),
     };
   }
 

@@ -8,23 +8,19 @@ import {
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 import type {
-  ClaimedCharacter,
   GuildUser,
   RecordHaremPageRequest,
   Registration,
 } from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { botService } from "../src/bot-service.ts";
-import { fetchCharacterImage } from "../src/character-image.ts";
+import type { CatalogCharacter } from "../src/catalog.ts";
+import { charactersNamed, indexByName } from "../src/character-names.ts";
+import type { OwnedCharacter } from "../src/guild.ts";
 import type { OwnershipPlan } from "../src/ownership.ts";
 import { planDivorce, planGift, planTrade } from "../src/ownership.ts";
-
-vi.mock(import("../src/character-image.ts"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchCharacterImage: vi.fn(),
-}));
 
 const token = "test-token-0123456789";
 const guildId = "123456789012345678";
@@ -57,27 +53,41 @@ class MemoryRegistrations {
 
 const claimedAt = Date.parse("2026-12-05T12:00:00.000Z");
 
-type StoredCharacter = ClaimedCharacter & {
-  ownerId: string;
-  claimedAt: number;
-  imageUrl: string | null;
+const imageUrl = "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png";
+
+const character: CatalogCharacter = {
+  characterId: "7097270",
+  name: "Some Character",
+  uniqueName: "Some Character",
+  series: "Some Series",
+  imageUrl,
 };
+const partnerCharacter: CatalogCharacter = {
+  characterId: "7097271",
+  name: "Other Character",
+  uniqueName: "Other Character {OS}",
+  series: "Other Series",
+  imageUrl: null,
+};
+const catalog = new Map(
+  [character, partnerCharacter].map((entry) => [entry.characterId, entry] as const),
+);
 
 class MemoryGuild {
   readonly users = new Map<string, GuildUser>();
-  readonly characters = new Map<string, StoredCharacter>();
+  readonly claims = new Map<string, OwnedCharacter>();
 
   private readonly findByName = (name: string) =>
-    [...this.characters.values()].filter((character) => character.name === name);
+    charactersNamed(name, indexByName(this.claims.values()));
 
-  private apply(plan: OwnershipPlan<StoredCharacter>) {
-    const moved = plan.moves.map(({ character, ownerId }) => {
-      const updated = { ...character, ownerId, claimedAt };
-      this.characters.set(character.characterId, updated);
+  private apply(plan: OwnershipPlan<OwnedCharacter>) {
+    const moved = plan.moves.map(({ character: moving, ownerId }) => {
+      const updated = { ...moving, ownerId, claimedAt };
+      this.claims.set(moving.characterId, updated);
       return updated;
     });
-    for (const character of plan.removals) {
-      this.characters.delete(character.characterId);
+    for (const removed of plan.removals) {
+      this.claims.delete(removed.characterId);
     }
     return { moved, removed: plan.removals, unknown: plan.unknown };
   }
@@ -95,31 +105,22 @@ class MemoryGuild {
     return this.apply(planTrade(sides, this.findByName));
   }
 
-  recordClaim(user: GuildUser, character: ClaimedCharacter) {
-    this.users.set(user.userId, user);
-    const imageUrl = this.characters.get(character.characterId)?.imageUrl ?? null;
-    const owned = { ...character, ownerId: user.userId, claimedAt, imageUrl };
-    this.characters.set(character.characterId, owned);
-    return owned;
-  }
-
-  setCharacterImage(characterId: string, imageUrl: string) {
-    const character = this.characters.get(characterId);
-    if (!character) {
-      return false;
+  recordClaim(user: GuildUser, characterId: string) {
+    const known = catalog.get(characterId);
+    if (!known) {
+      return { status: "unknown-character" } as const;
     }
-    this.characters.set(characterId, { ...character, imageUrl });
-    return true;
+    this.users.set(user.userId, user);
+    const claimed = { ...known, ownerId: user.userId, claimedAt };
+    this.claims.set(characterId, claimed);
+    return { status: "claimed", character: claimed } as const;
   }
 }
 
 const app = new Hono<{ Bindings: Env }>().route("/bot", botService);
 
-const browser = { fetch };
-
 let store: MemoryRegistrations;
 let guilds: Map<string, MemoryGuild>;
-let background: Array<Promise<unknown>>;
 let haremPages: Array<{ syncId: string; page: RecordHaremPageRequest }>;
 
 const syncsStub = {
@@ -142,9 +143,7 @@ function guildStub(id: string) {
 beforeEach(() => {
   store = new MemoryRegistrations();
   guilds = new Map();
-  background = [];
   haremPages = [];
-  vi.mocked(fetchCharacterImage).mockReset();
 });
 
 function request(
@@ -164,10 +163,9 @@ function request(
       REGISTRATIONS: { getByName: () => store },
       GUILDS: { getByName: guildStub },
       SYNCS: { getByName: () => syncsStub },
-      BROWSER: browser,
     },
     {
-      waitUntil: (promise) => background.push(promise),
+      waitUntil: () => {},
       passThroughOnException: () => {},
       props: {},
     },
@@ -315,14 +313,6 @@ const user: GuildUser = {
   displayName: "Someone",
   avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
 };
-const character: ClaimedCharacter = {
-  characterId: "7097270",
-  name: "Some Character",
-  series: "Some Series",
-};
-
-const imageUrl = "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png";
-
 function postClaim(body: unknown, id = guildId) {
   return request(`/bot/guilds/${id}/claims`, {
     method: "POST",
@@ -331,63 +321,40 @@ function postClaim(body: unknown, id = guildId) {
   });
 }
 
+const claim = { user, characterId: character.characterId };
+
 describe("POST /guilds/:guildId/claims", () => {
-  it("stores the claimer and the character in the guild", async () => {
+  it("stores the claimer and the claim in the guild", async () => {
     store.add(guildId);
 
-    const response = await postClaim({ user, character });
+    const response = await postClaim(claim);
 
     expect(response.status).toBe(200);
     expect(RecordClaimResponse.parse(await response.json())).toEqual({
+      status: "claimed",
       character: {
         ...character,
         ownerId: user.userId,
         claimedAt: "2026-12-05T12:00:00.000Z",
-        imageUrl: null,
       },
     });
     expect(guilds.get(guildId)?.users.get(user.userId)).toEqual(user);
   });
 
-  it("stores the character's image from mudae.net after answering", async () => {
+  it("records nothing for a character the catalog does not have", async () => {
     store.add(guildId);
-    vi.mocked(fetchCharacterImage).mockResolvedValue(imageUrl);
 
-    await postClaim({ user, character });
-    await Promise.all(background);
-
-    expect(fetchCharacterImage).toHaveBeenCalledWith(browser, character.characterId);
-    expect(guilds.get(guildId)?.characters.get(character.characterId)?.imageUrl).toBe(imageUrl);
-  });
-
-  it("does not fetch an image the character already has", async () => {
-    store.add(guildId);
-    vi.mocked(fetchCharacterImage).mockResolvedValue(imageUrl);
-    await postClaim({ user, character });
-    await Promise.all(background);
-
-    const response = await postClaim({ user, character });
-
-    expect(RecordClaimResponse.parse(await response.json()).character.imageUrl).toBe(imageUrl);
-    expect(fetchCharacterImage).toHaveBeenCalledTimes(1);
-  });
-
-  it("still records the claim when the image cannot be fetched", async () => {
-    store.add(guildId);
-    vi.mocked(fetchCharacterImage).mockRejectedValue(new Error("blocked"));
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    const response = await postClaim({ user, character });
-    await Promise.all(background);
+    const response = await postClaim({ user, characterId: "1" });
 
     expect(response.status).toBe(200);
-    expect(guilds.get(guildId)?.characters.get(character.characterId)?.imageUrl).toBe(null);
-    expect(consoleError).toHaveBeenCalledOnce();
-    consoleError.mockRestore();
+    expect(RecordClaimResponse.parse(await response.json())).toEqual({
+      status: "unknown-character",
+    });
+    expect(guilds.get(guildId)?.users.size).toBe(0);
   });
 
   it("rejects a guild that is not registered", async () => {
-    const response = await postClaim({ user, character });
+    const response = await postClaim(claim);
 
     expect(response.status).toBe(404);
     expect(ApiError.parse(await response.json())).toEqual({
@@ -396,7 +363,7 @@ describe("POST /guilds/:guildId/claims", () => {
     expect(guilds.size).toBe(0);
   });
 
-  it.each([{}, { user }, { user, character: { ...character, series: "" } }])(
+  it.each([{}, { user }, { user, characterId: "x" }, { user, character }])(
     "rejects an invalid body %j",
     async (body) => {
       store.add(guildId);
@@ -427,12 +394,6 @@ const partner: GuildUser = {
   displayName: "Partner",
   avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
 };
-const partnerCharacter: ClaimedCharacter = {
-  characterId: "7097271",
-  name: "Other Character",
-  series: "Other Series",
-};
-
 function postTo(path: string, body: unknown, id = guildId) {
   return request(`/bot/guilds/${id}/${path}`, {
     method: "POST",
@@ -443,18 +404,15 @@ function postTo(path: string, body: unknown, id = guildId) {
 
 async function guildWithBothCollections() {
   store.add(guildId);
-  vi.mocked(fetchCharacterImage).mockResolvedValue(imageUrl);
-  await postClaim({ user, character });
-  await postClaim({ user: partner, character: partnerCharacter });
-  await Promise.all(background);
+  await postClaim(claim);
+  await postClaim({ user: partner, characterId: partnerCharacter.characterId });
   return guildStub(guildId);
 }
 
-const owned = (stored: ClaimedCharacter, ownerId: string) => ({
+const owned = (stored: CatalogCharacter, ownerId: string) => ({
   ...stored,
   ownerId,
   claimedAt: "2026-12-05T12:00:00.000Z",
-  imageUrl,
 });
 
 describe("POST /guilds/:guildId/divorces", () => {
@@ -463,7 +421,7 @@ describe("POST /guilds/:guildId/divorces", () => {
 
     const response = await postTo("divorces", {
       userId: user.userId,
-      characterName: character.name,
+      characterName: character.uniqueName,
     });
 
     expect(response.status).toBe(200);
@@ -472,7 +430,7 @@ describe("POST /guilds/:guildId/divorces", () => {
       removed: [owned(character, user.userId)],
       unknown: [],
     });
-    expect(memory.characters.has(character.characterId)).toBe(false);
+    expect(memory.claims.has(character.characterId)).toBe(false);
   });
 
   it("reports a character the user does not own", async () => {
@@ -480,10 +438,12 @@ describe("POST /guilds/:guildId/divorces", () => {
 
     const response = await postTo("divorces", {
       userId: user.userId,
-      characterName: partnerCharacter.name,
+      characterName: partnerCharacter.uniqueName,
     });
 
-    expect(OwnershipChanges.parse(await response.json()).unknown).toEqual([partnerCharacter.name]);
+    expect(OwnershipChanges.parse(await response.json()).unknown).toEqual([
+      partnerCharacter.uniqueName,
+    ]);
   });
 });
 
@@ -494,7 +454,7 @@ describe("POST /guilds/:guildId/gifts", () => {
 
     const response = await postTo("gifts", {
       recipient,
-      characterNames: [character.name, "Unseen Character"],
+      characterNames: [character.uniqueName, "Unseen Character"],
     });
 
     expect(OwnershipChanges.parse(await response.json())).toEqual({
@@ -519,7 +479,7 @@ describe("POST /guilds/:guildId/trades", () => {
     const memory = await guildWithBothCollections();
 
     const response = await postTo("trades", {
-      sides: [[character.name], [partnerCharacter.name]],
+      sides: [[character.uniqueName], ["Other Character (OS)"]],
     });
 
     expect(OwnershipChanges.parse(await response.json())).toEqual({
@@ -527,11 +487,11 @@ describe("POST /guilds/:guildId/trades", () => {
       removed: [],
       unknown: [],
     });
-    expect(memory.characters.get(character.characterId)?.ownerId).toBe(partner.userId);
+    expect(memory.claims.get(character.characterId)?.ownerId).toBe(partner.userId);
   });
 
   it("rejects a guild that is not registered", async () => {
-    const response = await postTo("trades", { sides: [[character.name], []] });
+    const response = await postTo("trades", { sides: [[character.uniqueName], []] });
 
     expect(response.status).toBe(404);
     expect(guilds.size).toBe(0);

@@ -647,8 +647,10 @@ describe("syncing with Mudae", () => {
     ]);
     expect(await screen.findByText("Page 2 of 5 read. Keep going to the last one.")).toBeTruthy();
 
-    socket.receive([{ ...sync, status: "resolving", resolved: 3, total: 40, pausedUntil: null }]);
-    expect(await screen.findByText("3 of 40 characters found on mudae.net.")).toBeTruthy();
+    socket.receive([{ ...sync, status: "saving" }]);
+    expect(
+      await screen.findByText("Finding every character in Mudae Watcher’s database."),
+    ).toBeTruthy();
   });
 
   it("cancels a sync that waits for a $mm", async () => {
@@ -684,7 +686,7 @@ describe("syncing with Mudae", () => {
     expect(screen.queryByRole("heading", { name: "Collection synced" })).toBeNull();
   });
 
-  it("lists the names mudae.net doesn’t know", async () => {
+  it("lists the names the database doesn’t know", async () => {
     renderApp(`/servers/${harem.id}`);
     const socket = await syncSocket();
 
@@ -694,7 +696,7 @@ describe("syncing with Mudae", () => {
 
     expect(
       await screen.findByText(
-        "mudae.net has no character named Nobody. Your collection didn’t change.",
+        "Mudae Watcher’s database has no character named Nobody. Your collection didn’t change.",
       ),
     ).toBeTruthy();
   });
@@ -723,10 +725,10 @@ describe("syncing with Mudae", () => {
             ...sync,
             kind: "list",
             userId: member.id,
-            status: "resolving",
-            resolved: 0,
+            status: "done",
+            added: 2,
+            removed: 0,
             total: 2,
-            pausedUntil: null,
           },
         },
         { status: 201 },

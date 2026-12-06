@@ -106,8 +106,8 @@ function AddCharactersDialog({ guildId, viewer, onClose }: DialogProps) {
           Add characters
         </h2>
         <p className="dialog__text">
-          One name per line, as Mudae writes it. Each one is looked up on mudae.net, and nothing is
-          added unless they all are found.
+          One name per line, as Mudae writes it. Each one is matched in Mudae Watcher’s database,
+          and nothing is added unless they all are found.
         </p>
         <label className="field">
           <span className="field__label">Collection</span>

@@ -1,29 +1,23 @@
 import { Sync } from "@mudae-watcher/api-contract";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { FoundCharacter } from "../src/character-search.ts";
-import type { LookupCounts, PageInput, SyncRecord } from "../src/sync-state.ts";
+import type { PageInput, SyncRecord } from "../src/sync-state.ts";
 import {
   KEEP_FINISHED_MS,
-  MAX_RESOLVE_MS,
+  LISTED_NAMES,
   READ_MS,
-  RESOLVE_IDLE_MS,
+  SAVE_MS,
   WAIT_MS,
-  distinctCharacters,
   expire,
   finish,
   listeningSyncs,
   newSync,
   nextAlarm,
+  notFound,
   pageStep,
   readPages,
-  resolution,
-  saving,
-  startResolving,
-  tally,
+  startSaving,
   toSync,
-  uniqueNames,
-  uniquelyNamed,
   visibleSyncs,
 } from "../src/sync-state.ts";
 
@@ -39,8 +33,6 @@ const user = {
   avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
 };
 
-const none: LookupCounts = { queued: 0, sent: 0, found: 0, missing: 0, failed: 0 };
-
 function harem(overrides: Partial<SyncRecord> = {}): SyncRecord {
   return {
     ...newSync({ id: "sync-1", guildId, kind: "harem", userId, requestedBy: userId, user }, now),
@@ -50,15 +42,6 @@ function harem(overrides: Partial<SyncRecord> = {}): SyncRecord {
 
 function page(pageNumber: number, overrides: Partial<PageInput> = {}): PageInput {
   return { messageId: "m1", page: pageNumber, pageCount: 2, ...overrides };
-}
-
-function character(characterId: string, name: string): FoundCharacter {
-  return {
-    characterId,
-    name,
-    series: "Series",
-    imageUrl: `https://mudae.net/uploads/${characterId}/a.png`,
-  };
 }
 
 describe("newSync", () => {
@@ -95,8 +78,8 @@ describe("pageStep", () => {
     expect(pageStep(harem(), page(1), now + WAIT_MS)).toBeNull();
   });
 
-  it("refuses pages once the names are being looked up", () => {
-    expect(pageStep(startResolving(harem(), 1, now), page(1), now)).toBeNull();
+  it("refuses pages once the names are being saved", () => {
+    expect(pageStep(startSaving(harem(), now), page(1), now)).toBeNull();
   });
 
   it("refuses pages for a list of names", () => {
@@ -113,90 +96,25 @@ describe("readPages", () => {
   });
 });
 
-describe("uniqueNames", () => {
-  it("drops blank names and repeats, ignoring case and spacing", () => {
-    expect(uniqueNames(["Rem", " rem ", "", "Satoru  Gojo", "satoru gojo"])).toEqual([
-      "Rem",
-      "Satoru  Gojo",
-    ]);
-  });
-});
-
-describe("uniquelyNamed", () => {
-  it("keeps the characters no other one shares a name with", () => {
-    const owned = { ...character("1", "Rem"), ownerId: userId };
-    const known = uniquelyNamed([owned, character("2", "Emilia"), character("3", "emilia")]);
-
-    expect([...known]).toEqual([["rem", character("1", "Rem")]]);
-  });
-});
-
-describe("resolving", () => {
-  it("gives the lookups half an hour between answers", () => {
-    const record = startResolving(harem(), 2, now);
-
-    expect(record).toMatchObject({
-      expiresAt: now + RESOLVE_IDLE_MS,
-      phase: { status: "resolving", since: now, total: 2, resolved: 0, saving: false },
+describe("startSaving", () => {
+  it("gives the save a few minutes", () => {
+    expect(startSaving(readPages(harem(), page(1), 1, now), now)).toMatchObject({
+      expiresAt: now + SAVE_MS,
+      phase: { status: "saving" },
     });
   });
-
-  it("counts the settled names and extends the deadline", () => {
-    const later = now + 10 * 60_000;
-
-    const record = tally(
-      startResolving(harem(), 5, now),
-      { ...none, queued: 1, sent: 1, found: 1, missing: 1, failed: 1 },
-      later,
-    );
-
-    expect(record).toMatchObject({ expiresAt: later + RESOLVE_IDLE_MS, phase: { resolved: 3 } });
-  });
-
-  it("never runs past its hard deadline", () => {
-    const late = now + MAX_RESOLVE_MS - 60_000;
-
-    expect(tally(startResolving(harem(), 1, now), none, late).expiresAt).toBe(now + MAX_RESOLVE_MS);
-  });
-
-  it("marks a sync being saved", () => {
-    expect(saving(startResolving(harem(), 1, now)).phase).toMatchObject({ saving: true });
-  });
 });
 
-describe("resolution", () => {
-  it("waits while names are queued or sent", () => {
-    expect(resolution({ ...none, queued: 1, missing: 1 })).toEqual({ status: "pending" });
-    expect(resolution({ ...none, sent: 1 })).toEqual({ status: "pending" });
-  });
+describe("notFound", () => {
+  it("fails the sync, listing the first names", () => {
+    const names = Array.from({ length: LISTED_NAMES + 5 }, (_, index) => `C${index}`);
 
-  it("fails the whole sync when a name is not found", () => {
-    expect(resolution({ ...none, found: 10, missing: 2, failed: 1 })).toEqual({
+    expect(notFound(names)).toEqual({
       status: "failed",
       reason: "not-found",
-      count: 2,
+      names: names.slice(0, LISTED_NAMES),
+      nameCount: LISTED_NAMES + 5,
     });
-  });
-
-  it("fails the whole sync when a lookup kept failing", () => {
-    expect(resolution({ ...none, found: 10, failed: 1 })).toEqual({
-      status: "failed",
-      reason: "lookup-failed",
-      count: 1,
-    });
-  });
-
-  it("is ready once every name is found, or with nothing to look up", () => {
-    expect(resolution({ ...none, found: 3 })).toEqual({ status: "ready" });
-    expect(resolution(none)).toEqual({ status: "ready" });
-  });
-});
-
-describe("distinctCharacters", () => {
-  it("keeps each character once", () => {
-    expect(
-      distinctCharacters([character("1", "Rem"), character("1", "rem"), character("2", "Ram")]),
-    ).toEqual([character("1", "rem"), character("2", "Ram")]);
   });
 });
 
@@ -215,10 +133,10 @@ describe("expire", () => {
     expect(record.phase).toMatchObject({ status: "failed", reason: "expired" });
   });
 
-  it("stops lookups that took too long", () => {
-    const record = expire(startResolving(harem(), 1, now), now + RESOLVE_IDLE_MS);
+  it("gives up on a save that never finished", () => {
+    const record = expire(startSaving(harem(), now), now + SAVE_MS);
 
-    expect(record.phase).toMatchObject({ status: "failed", reason: "timed-out" });
+    expect(record.phase).toMatchObject({ status: "failed", reason: "error" });
   });
 
   it("leaves a sync in time alone", () => {
@@ -238,10 +156,10 @@ describe("listeningSyncs", () => {
   it("lists only the harem syncs that wait for or read a $mm", () => {
     const waiting = harem();
     const reading = readPages(harem({ id: "sync-2", userId: "2" }), page(1), 1, now);
-    const resolving = startResolving(harem({ id: "sync-3" }), 1, now);
+    const saving = startSaving(harem({ id: "sync-3" }), now);
     const list = harem({ id: "sync-4", kind: "list" });
 
-    expect(listeningSyncs([waiting, reading, resolving, list])).toEqual([
+    expect(listeningSyncs([waiting, reading, saving, list])).toEqual([
       { syncId: "sync-1", guildId, userId },
       { syncId: "sync-2", guildId, userId: "2" },
     ]);
@@ -271,28 +189,21 @@ describe("toSync", () => {
   it.each([
     ["waiting", harem()],
     ["reading", readPages(harem(), page(1), 1, now)],
-    ["resolving", startResolving(harem(), 1, now)],
+    ["saving", startSaving(harem(), now)],
     ["done", finish(harem(), { status: "done", added: 1, removed: 2, total: 3 }, now)],
     [
       "failed",
       finish(harem(), { status: "failed", reason: "not-found", names: ["X"], nameCount: 1 }, now),
     ],
   ])("matches the website's contract when %s", (_, record) => {
-    expect(Sync.parse(toSync(record, null))).toEqual(toSync(record, null));
+    expect(Sync.parse(toSync(record))).toEqual(toSync(record));
   });
 
   it("counts the pages read", () => {
-    expect(toSync(readPages(harem(), page(2), 1, now), null)).toMatchObject({
+    expect(toSync(readPages(harem(), page(2), 1, now))).toMatchObject({
       status: "reading",
       pagesRead: 1,
       pageCount: 2,
-    });
-  });
-
-  it("says until when mudae.net paused the lookups", () => {
-    expect(toSync(startResolving(harem(), 1, now), now + 60_000)).toMatchObject({
-      status: "resolving",
-      pausedUntil: "2026-12-06T12:01:00.000Z",
     });
   });
 });

@@ -17,6 +17,7 @@ import {
   formatDivorceReply,
   formatGiftReply,
   formatTradeReply,
+  formatUnknownClaimReply,
 } from "./replies.ts";
 import { SyncLink } from "./sync-link.ts";
 
@@ -96,16 +97,19 @@ export async function startBot(config: Config) {
       console.warn("[claim] no member has the claimer's username", { ...source, ...claim });
       return;
     }
-    await api.recordClaim(message.guildId, {
+    const result = await api.recordClaim(message.guildId, {
       user: toGuildUser(claimer),
-      character: {
-        characterId: claim.characterId,
-        name: claim.characterName,
-        series: claim.series,
-      },
+      characterId: claim.characterId,
     });
-    console.info("[claim]", { ...source, ...claim, claimerId: claimer.id });
-    await reply(message, formatClaimReply(claim));
+    switch (result.status) {
+      case "claimed":
+        console.info("[claim]", { ...source, ...claim, claimerId: claimer.id });
+        await reply(message, formatClaimReply(claim));
+        return;
+      case "unknown-character":
+        console.warn("[claim] the character is not in the catalog", { ...source, ...claim });
+        await reply(message, formatUnknownClaimReply(claim));
+    }
   }
 
   async function handleDivorce(message: GuildMessage, divorce: Divorce) {

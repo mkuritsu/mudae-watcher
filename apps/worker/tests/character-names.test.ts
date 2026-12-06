@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  allNameQueries,
+  charactersNamed,
+  indexByName,
+  matchNames,
+  nameKey,
+  nameQueries,
+  uniqueNames,
+} from "../src/character-names.ts";
+
+function character(characterId: string, uniqueName: string) {
+  return {
+    characterId,
+    name: uniqueName.replace(/ \{[^{}]*\}$/, ""),
+    uniqueName,
+    series: "Series",
+  };
+}
+
+const rem = character("4190198", "Rem");
+const remDn = character("117263", "Rem {DN}");
+const kokoroOp = character("54321", "Kokoro {OP}");
+const kokoro = character("12345", "Kokoro");
+const catalog = [rem, remDn, kokoroOp, kokoro];
+
+describe("nameKey", () => {
+  it("ignores case, spacing and Unicode forms", () => {
+    expect(nameKey("  Satoru   GOJO ")).toBe("satoru gojo");
+    expect(nameKey("Ｒｅｍ")).toBe("rem");
+  });
+});
+
+describe("uniqueNames", () => {
+  it("drops blank names and repeats, ignoring case and spacing", () => {
+    expect(uniqueNames(["Rem", " rem ", "", "Satoru  Gojo", "satoru gojo"])).toEqual([
+      "Rem",
+      "Satoru  Gojo",
+    ]);
+  });
+});
+
+describe("nameQueries", () => {
+  it("tries a parenthesised series tag in braces first", () => {
+    expect(nameQueries("Kokoro (OP)")).toEqual(["Kokoro {OP}", "Kokoro (OP)"]);
+    expect(nameQueries("Satsuki(SK3G)")).toEqual(["Satsuki {SK3G}", "Satsuki(SK3G)"]);
+  });
+
+  it("takes other names as they are, with their spacing tidied", () => {
+    expect(nameQueries("Rem {DN}")).toEqual(["Rem {DN}"]);
+    expect(nameQueries("  Lan   Fan ")).toEqual(["Lan Fan"]);
+  });
+
+  it("lists every query of several names once", () => {
+    expect(allNameQueries(["Kokoro (OP)", "Rem", "Rem"])).toEqual([
+      "Kokoro {OP}",
+      "Kokoro (OP)",
+      "Rem",
+    ]);
+  });
+});
+
+describe("charactersNamed", () => {
+  const index = indexByName(catalog);
+
+  it("finds a character by Mudae's unique name, whatever the case", () => {
+    expect(charactersNamed("rem", index)).toEqual([rem]);
+    expect(charactersNamed("REM {dn}", index)).toEqual([remDn]);
+  });
+
+  it("reads the series tag `$mm` writes in parentheses", () => {
+    expect(charactersNamed("Rem (DN)", index)).toEqual([remDn]);
+    expect(charactersNamed("Kokoro (OP)", index)).toEqual([kokoroOp]);
+  });
+
+  it("falls back to the name as written", () => {
+    const named = character("1", "Saber (Alter)");
+
+    expect(charactersNamed("Saber (Alter)", indexByName([named]))).toEqual([named]);
+  });
+
+  it("matches only Mudae's unique name, not the shared name", () => {
+    expect(charactersNamed("Rem", indexByName([remDn]))).toEqual([]);
+  });
+
+  it("finds nothing for an unknown name", () => {
+    expect(charactersNamed("Nobody", index)).toEqual([]);
+  });
+});
+
+describe("matchNames", () => {
+  it("finds each name's character once", () => {
+    expect(matchNames(["Rem", "Rem (DN)", "rem {dn}", "Kokoro"], catalog)).toEqual({
+      found: [rem, remDn, kokoro],
+      missing: [],
+    });
+  });
+
+  it("reports names that match no character", () => {
+    expect(matchNames(["Rem", "Nobody", "Kokoro (XX)"], catalog)).toEqual({
+      found: [rem],
+      missing: ["Nobody", "Kokoro (XX)"],
+    });
+  });
+
+  it("reports a name that several characters share", () => {
+    const twin = character("2", "rem");
+
+    expect(matchNames(["Rem"], [rem, twin])).toEqual({ found: [], missing: ["Rem"] });
+  });
+
+  it("matches nothing in an empty catalog", () => {
+    expect(matchNames(["Rem"], [])).toEqual({ found: [], missing: ["Rem"] });
+  });
+});

@@ -13,11 +13,23 @@ export function formatClaimReply(claim: CharacterClaim): string {
   return `Character ${characterLink} claim of ${kakera} by **${claim.claimedBy}** ${watched}`;
 }
 
+export function formatUnknownClaimReply(claim: CharacterClaim): string {
+  const characterLink = `[${claim.characterId}](<${characterPageUrl(claim.characterId)}>)`;
+  return `Character ${characterLink} claim by **${claim.claimedBy}** was not watched: **${claim.characterName}** is not in Mudae Watcher’s database yet ⚠️`;
+}
+
+function uniqueNameKey(name: string): string {
+  return name
+    .trim()
+    .replace(/\s*\(([^()]+)\)$/, " {$1}")
+    .toLowerCase();
+}
+
 function characterLabel(name: string, changes: OwnershipChanges): string {
   const known = [...changes.moved, ...changes.removed].find(
-    (character: OwnedCharacter) => character.name.toLowerCase() === name.toLowerCase(),
+    (character: OwnedCharacter) => uniqueNameKey(character.uniqueName) === uniqueNameKey(name),
   );
-  return known ? `[${known.name}](<${characterPageUrl(known.characterId)}>)` : `**${name}**`;
+  return known ? `[${name}](<${characterPageUrl(known.characterId)}>)` : `**${name}**`;
 }
 
 function characterList(names: ReadonlyArray<string>, changes: OwnershipChanges): string {
