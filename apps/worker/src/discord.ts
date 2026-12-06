@@ -89,26 +89,6 @@ export function refreshToken(
   return requestToken(application, { grant_type: "refresh_token", refresh_token: token });
 }
 
-export async function revokeToken(application: DiscordApplication, token: string): Promise<void> {
-  const url = `${API_URL}/oauth2/token/revoke`;
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      body: new URLSearchParams({
-        client_id: application.clientId,
-        client_secret: application.clientSecret,
-        token,
-        token_type_hint: "refresh_token",
-      }),
-    });
-    if (!response.ok) {
-      console.error(`Discord request to ${url} failed with ${response.status}`);
-    }
-  } catch (error) {
-    console.error(`Discord request to ${url} failed:`, error);
-  }
-}
-
 export function getCurrentUser(accessToken: string): Promise<DiscordResult<DiscordUser>> {
   return call(DiscordUser, `${API_URL}/users/@me`, {
     headers: { authorization: `Bearer ${accessToken}` },

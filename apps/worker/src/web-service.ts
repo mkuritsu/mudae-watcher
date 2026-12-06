@@ -33,7 +33,7 @@ import {
   userAvatarUrl,
 } from "./discord.ts";
 import type { Character } from "./guild.ts";
-import type { ActiveSession } from "./session.ts";
+import type { ActiveSession, SessionResult } from "./session.ts";
 import { dropSession, endSession, resumeSession, startSession } from "./session.ts";
 import { guild, registrations, syncs } from "./stubs.ts";
 import { toSync } from "./sync-state.ts";
@@ -171,23 +171,34 @@ async function sessionDiscordFailed(c: Context<WebEnv>, failure: DiscordFailure)
   return discordFailed(c, failure);
 }
 
-const requireLogin = createMiddleware<WebEnv>(async (c, next) => {
+async function currentSession(c: Context<WebEnv>): Promise<SessionResult | undefined> {
   const id = getCookie(c, SESSION_COOKIE, sessionCookieOptions(c).prefix);
   if (id === undefined) {
-    return c.json({ error: "Not logged in" } satisfies ApiError, 401);
+    return undefined;
   }
   const result = await resumeSession(c.env, discordApplication(c.env), id);
+  if (result.ok && result.session.renewed) {
+    setSessionCookie(c, id, result.session.expiresAt);
+  }
+  return result;
+}
+
+const requireLogin = createMiddleware<WebEnv>(async (c, next) => {
+  const result = await currentSession(c);
+  if (!result) {
+    return c.json({ error: "Not logged in" } satisfies ApiError, 401);
+  }
   if (!result.ok) {
     return result.error === "missing" ? notLoggedIn(c) : discordFailed(c, result.error);
-  }
-  if (result.session.renewed) {
-    setSessionCookie(c, id, result.session.expiresAt);
   }
   c.set("session", result.session);
   return next();
 });
 
-function login(c: Context<WebEnv>) {
+async function login(c: Context<WebEnv>) {
+  if ((await currentSession(c))?.ok) {
+    return c.redirect("/dashboard");
+  }
   const { clientId } = discordApplication(c.env);
   const state = randomToken();
   setCookie(c, STATE_COOKIE, state, {
@@ -223,7 +234,7 @@ async function callback(c: Context<WebEnv>) {
 async function logout(c: Context<WebEnv>) {
   const id = clearSessionCookie(c);
   if (id !== undefined) {
-    await endSession(c.env, discordApplication(c.env), id);
+    await endSession(c.env, id);
   }
   return c.body(null, 204);
 }

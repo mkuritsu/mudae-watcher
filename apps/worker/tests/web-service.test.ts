@@ -62,9 +62,7 @@ class MemorySessions {
   }
 
   delete(idHash: string) {
-    const session = this.sessions.get(idHash);
     this.sessions.delete(idHash);
-    return session;
   }
 }
 
@@ -325,6 +323,36 @@ describe("GET /api/auth/login", () => {
     );
   });
 
+  it("skips Discord while the session is still valid", async () => {
+    await storeSession();
+
+    const response = await request("/api/auth/login", withSession());
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/dashboard");
+    expect(cookies(response).has("oauth_state")).toBe(false);
+    expect(discord).not.toHaveBeenCalled();
+  });
+
+  it("goes to Discord when the session cookie is stale", async () => {
+    const response = await request("/api/auth/login", withSession());
+
+    const location = new URL(response.headers.get("location") ?? "");
+    expect(location.origin + location.pathname).toBe("https://discord.com/oauth2/authorize");
+    expect(cookies(response).has("oauth_state")).toBe(true);
+  });
+
+  it("goes to Discord when Discord no longer accepts the session", async () => {
+    await storeSession({ accessExpiresAt: Date.now() + 60_000 });
+    onDiscord({ "/oauth2/token": invalidGrant });
+
+    const response = await request("/api/auth/login", withSession());
+
+    const location = new URL(response.headers.get("location") ?? "");
+    expect(location.origin + location.pathname).toBe("https://discord.com/oauth2/authorize");
+    expect(await storedSession()).toBeUndefined();
+  });
+
   it("fails when the Discord application is not configured", async () => {
     const response = await request("/api/auth/login", {}, env({ DISCORD_CLIENT_SECRET: "" }));
 
@@ -425,30 +453,15 @@ describe("GET /api/auth/callback", () => {
 });
 
 describe("POST /api/auth/logout", () => {
-  it("ends the session, revokes the Discord grant and clears the cookie", async () => {
+  it("ends the session and clears the cookie without revoking the Discord grant", async () => {
     await storeSession();
-    onDiscord({ "/oauth2/token/revoke": () => new Response(null, { status: 200 }) });
 
     const response = await logout(`__Host-session=${sessionId}`);
 
     expect(response.status).toBe(204);
     expect(cookies(response).get("__Host-session")?.attributes).toContain("Max-Age=0");
     expect(await storedSession()).toBeUndefined();
-    expect(await formBody(discordRequests("/oauth2/token/revoke")[0])).toEqual({
-      client_id: clientId,
-      client_secret: clientSecret,
-      token: refreshToken,
-      token_type_hint: "refresh_token",
-    });
-  });
-
-  it("still logs out when Discord cannot revoke the grant", async () => {
-    await storeSession();
-
-    const response = await logout(`__Host-session=${sessionId}`);
-
-    expect(response.status).toBe(204);
-    expect(await storedSession()).toBeUndefined();
+    expect(discord).not.toHaveBeenCalled();
   });
 
   it("succeeds without a session", async () => {

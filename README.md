@@ -222,9 +222,9 @@ under `/api`:
 
 | Route                                 | Description                                                       |
 | ------------------------------------- | ----------------------------------------------------------------- |
-| `GET /api/auth/login`                 | Redirects to Discord's consent screen                             |
+| `GET /api/auth/login`                 | Redirects to Discord, or to the dashboard while logged in         |
 | `GET /api/auth/callback`              | Discord redirects back here; starts a session, opens `/dashboard` |
-| `POST /api/auth/logout`               | Ends the session and revokes the Discord grant                    |
+| `POST /api/auth/logout`               | Ends the session and clears its cookie                            |
 | `GET /api/me`                         | The logged-in user (`401` when logged out)                        |
 | `GET /api/guilds`                     | The user's servers, registered (watched) ones first, then by name |
 | `GET /api/guilds/:guildId/collection` | The user's claimed characters in a registered server              |

@@ -84,14 +84,8 @@ export class Sessions extends DurableObject<Env> {
     return updated.length > 0;
   }
 
-  delete(idHash: string): StoredSession | undefined {
-    const row = this.ctx.storage.sql
-      .exec<SessionRow>(
-        `DELETE FROM sessions WHERE id_hash = ? RETURNING ${SESSION_COLUMNS}`,
-        idHash,
-      )
-      .toArray()[0];
-    return row && toSession(row);
+  delete(idHash: string): void {
+    this.ctx.storage.sql.exec("DELETE FROM sessions WHERE id_hash = ?", idHash);
   }
 
   override async alarm(): Promise<void> {

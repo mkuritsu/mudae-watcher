@@ -97,8 +97,9 @@ under `/api`: Discord OAuth2 login, the current user and their guilds (`src/disc
 Discord). Logins are server-side sessions (`src/session.ts`): the `HttpOnly` cookie (`__Host-session`
 over https) holds only a random session ID, and the `Sessions` Durable Object stores its SHA-256 hash
 with the user's Discord access and refresh tokens. `requireLogin` refreshes a token that expires within
-a day and extends the session (30 days since the last refresh); logout deletes the session and revokes
-the Discord grant. Tokens never reach the browser.
+a day and extends the session (30 days since the last refresh); logout deletes the session and clears
+the cookie, leaving the Discord grant in place. Login skips Discord while the session is still valid.
+Tokens never reach the browser.
 Requests are validated manually with the contract schemas (`safeParse`), not with validator
 middleware. Middleware answers errors by returning a response, not by throwing `HTTPException`: the
 app's `onError` turns every thrown error into a 500. See `README.md` for the roadmap.

@@ -1,6 +1,6 @@
 import { randomToken, sha256Hex } from "./crypto.ts";
 import type { DiscordApplication, DiscordFailure, DiscordToken } from "./discord.ts";
-import { refreshToken, revokeToken } from "./discord.ts";
+import { refreshToken } from "./discord.ts";
 import { sessions } from "./stubs.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -68,17 +68,9 @@ export async function resumeSession(
   return renew(store, application, idHash, stored);
 }
 
-export async function endSession(
-  env: Env,
-  application: DiscordApplication,
-  id: string,
-): Promise<void> {
-  if (!SESSION_ID_PATTERN.test(id)) {
-    return;
-  }
-  const deleted = await sessions(env).delete(await sha256Hex(id));
-  if (deleted) {
-    await revokeToken(application, deleted.refreshToken);
+export async function endSession(env: Env, id: string): Promise<void> {
+  if (SESSION_ID_PATTERN.test(id)) {
+    await dropSession(env, await sha256Hex(id));
   }
 }
 
