@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { readSettings } from "../settings.ts";
 import type { SortKey, SortOrder } from "./browse.ts";
 import { SORT_KEYS, SORT_ORDERS } from "./browse.ts";
 
@@ -19,8 +20,10 @@ const StoredView = z.object({
   hide: z.array(z.string()).optional(),
 });
 
+const STORAGE_PREFIX = "mudae-watcher:collection-view:";
+
 function storageKey(guildId: string, userId: string) {
-  return `mudae-watcher:collection-view:${guildId}:${userId}`;
+  return `${STORAGE_PREFIX}${guildId}:${userId}`;
 }
 
 function definedOnly({ sort, order, series, hide }: SavedView): SavedView {
@@ -48,6 +51,9 @@ function read(key: string): SavedView {
 
 // The saved sort and series filters of a member's collection that `search` does not set itself.
 export function restoreView(guildId: string, userId: string, search: SavedView): SavedView {
+  if (!readSettings().saveViews) {
+    return {};
+  }
   const { sort, order, series, hide } = read(storageKey(guildId, userId));
   const hasSort = search.sort !== undefined || search.order !== undefined;
   const hasSeries = search.series !== undefined || search.hide !== undefined;
@@ -58,6 +64,9 @@ export function restoreView(guildId: string, userId: string, search: SavedView):
 }
 
 export function saveView(guildId: string, userId: string, view: SavedView) {
+  if (!readSettings().saveViews) {
+    return;
+  }
   const key = storageKey(guildId, userId);
   const saved = definedOnly(view);
   try {
@@ -69,6 +78,19 @@ export function saveView(guildId: string, userId: string, view: SavedView) {
   } catch (error: unknown) {
     // Storage can be blocked or full; the view still works from the URL.
     console.error("Could not save the collection view:", error);
+  }
+}
+
+export function forgetSavedViews() {
+  try {
+    const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index));
+    for (const key of keys) {
+      if (key?.startsWith(STORAGE_PREFIX)) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Nothing could have been saved.
   }
 }
 

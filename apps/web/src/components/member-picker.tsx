@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { restoreView } from "../collection/saved-view.ts";
 import { ClaimIcon } from "../landing/mudae-icons.tsx";
+import { useSettings } from "../settings.ts";
 import { possessive } from "../sync/progress.ts";
 import { usePopover } from "./use-popover.ts";
 
@@ -35,6 +36,7 @@ export function MemberPicker({ guildId, members, viewerId, selected }: MemberPic
   const findRef = useRef<HTMLInputElement>(null);
   const findable = members.length > FIND_FROM;
   const own = selected.id === viewerId;
+  const { saveViews } = useSettings();
 
   const shown = useMemo(() => {
     const needle = normalize(find.trim());
@@ -119,7 +121,7 @@ export function MemberPicker({ guildId, members, viewerId, selected }: MemberPic
                     params={{ guildId }}
                     search={() => ({
                       member: member.id === viewerId ? undefined : member.id,
-                      ...restoreView(guildId, member.id, {}),
+                      ...(saveViews && restoreView(guildId, member.id, {})),
                     })}
                     aria-current={member.id === selected.id ? "page" : undefined}
                     // Else the viewer's `member: undefined` matches any URL and the router marks it current.

@@ -1,10 +1,13 @@
+import type { Guild } from "@mudae-watcher/api-contract";
 import { LoginError } from "@mudae-watcher/api-contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { z } from "zod";
 
 import { LOGIN_URL } from "../api.ts";
 import logoUrl from "../assets/logo-large.jpg";
+import { restoreView } from "../collection/saved-view.ts";
 import { DiscordLogo } from "../components/discord-logo.tsx";
 import type { RevealKind } from "../landing/intro.ts";
 import { Magnifier } from "../landing/magnifier.tsx";
@@ -12,17 +15,47 @@ import { RollField } from "../landing/roll-field.tsx";
 import { Spotlight } from "../landing/spotlight.tsx";
 import { useLandingIntro } from "../landing/use-landing-intro.ts";
 import { useRollHover } from "../landing/use-roll-hover.ts";
-import { loadUser } from "../session.ts";
+import { forgetLastServer, lastServer } from "../last-server.ts";
+import { loadGuilds, loadUser } from "../session.ts";
 
 export const Route = createFileRoute("/")({
   validateSearch: z.object({ loginError: LoginError.optional().catch(undefined) }),
-  beforeLoad: async ({ context }) => {
-    if (await loadUser(context.queryClient)) {
-      throw redirect({ to: "/dashboard" });
+  beforeLoad: async ({ context: { queryClient } }) => {
+    const user = await loadUser(queryClient);
+    if (!user) {
+      return;
     }
+    const guildId = await lastWatchedServer(queryClient);
+    if (guildId !== null) {
+      throw redirect({
+        to: "/servers/$guildId",
+        params: { guildId },
+        search: restoreView(guildId, user.id, {}),
+      });
+    }
+    throw redirect({ to: "/dashboard" });
   },
   component: LandingPage,
 });
+
+// The server seen last, while it is still watched. Errors are left for the dashboard to show.
+async function lastWatchedServer(queryClient: QueryClient) {
+  const guildId = lastServer();
+  if (guildId === null) {
+    return null;
+  }
+  let guilds: Array<Guild>;
+  try {
+    guilds = await loadGuilds(queryClient);
+  } catch {
+    return null;
+  }
+  if (guilds.some(({ id, registered }) => id === guildId && registered)) {
+    return guildId;
+  }
+  forgetLastServer();
+  return null;
+}
 
 const loginErrorMessages: Record<LoginError, string> = {
   cancelled: "Login was cancelled. You can try again whenever you’re ready.",

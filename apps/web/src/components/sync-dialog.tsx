@@ -220,21 +220,16 @@ export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaePro
         {unseen ? <span className="sync-trigger__badge" aria-hidden="true" /> : null}
       </button>
       <dialog
-        className={`sync-dialog${docked ? " sync-dialog--docked" : ""}`}
+        className={`dialog sync-dialog${docked ? " sync-dialog--docked" : ""}`}
         ref={dialogRef}
         aria-labelledby={titleId}
         onClose={closeDialog}
       >
-        <div className="sync-dialog__header">
-          <h2 className="sync-dialog__title" id={titleId}>
+        <div className="dialog__header">
+          <h2 className="dialog__title" id={titleId}>
             Sync with Mudae
           </h2>
-          <button
-            className="sync-dialog__close"
-            type="button"
-            aria-label="Close"
-            onClick={closeDialog}
-          >
+          <button className="dialog__close" type="button" aria-label="Close" onClick={closeDialog}>
             <CloseIcon />
           </button>
         </div>

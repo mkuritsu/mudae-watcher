@@ -84,6 +84,9 @@ function syncsPath(userId = user.id) {
   return `/api/guilds/${harem.id}/members/${userId}/syncs`;
 }
 
+const SETTINGS_KEY = "mudae-watcher:settings";
+const LAST_SERVER_KEY = "mudae-watcher:last-server";
+
 function viewKey(userId = user.id) {
   return `mudae-watcher:collection-view:${harem.id}:${userId}`;
 }
@@ -232,6 +235,142 @@ describe("landing page", () => {
 
     await screen.findByRole("heading", { name: "Your servers" });
     expect(router.state.location.pathname).toBe("/dashboard");
+  });
+
+  it("opens the server seen last, with its saved view", async () => {
+    renderApp(`/servers/${kakera.id}`);
+    await screen.findByRole("heading", { name: "Kakera Lounge", level: 1 });
+    localStorage.setItem(
+      `mudae-watcher:collection-view:${kakera.id}:${user.id}`,
+      JSON.stringify({ sort: "claimed" }),
+    );
+    cleanup();
+
+    const router = renderApp("/");
+
+    await screen.findByRole("heading", { name: "Kakera Lounge", level: 1 });
+    expect(router.state.location.pathname).toBe(`/servers/${kakera.id}`);
+    expect(router.state.location.search).toEqual({ sort: "claimed" });
+  });
+
+  it("forgets a last server that is no longer watched", async () => {
+    localStorage.setItem(LAST_SERVER_KEY, books.id);
+    const router = renderApp("/");
+
+    await screen.findByRole("heading", { name: "Your servers" });
+    expect(router.state.location.pathname).toBe("/dashboard");
+    expect(localStorage.getItem(LAST_SERVER_KEY)).toBeNull();
+  });
+
+  it("opens the dashboard while the last server is not remembered", async () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rememberServer: false }));
+    renderApp(`/servers/${harem.id}`);
+    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    expect(localStorage.getItem(LAST_SERVER_KEY)).toBeNull();
+    cleanup();
+
+    localStorage.setItem(LAST_SERVER_KEY, harem.id);
+    const router = renderApp("/");
+
+    await screen.findByRole("heading", { name: "Your servers" });
+    expect(router.state.location.pathname).toBe("/dashboard");
+  });
+});
+
+async function openSettings() {
+  fireEvent.click(await screen.findByRole("button", { name: "Nelly" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+  return within(await screen.findByRole("dialog", { name: "Settings" }));
+}
+
+describe("settings", () => {
+  it("opens from the account menu, with everything remembered by default", async () => {
+    renderApp("/dashboard");
+
+    const dialog = await openSettings();
+
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(dialog.getByText("Medium")).toBeTruthy();
+    const remember = ["Remember sort and filters", "Open the last server"].map((name) =>
+      dialog.getByRole<HTMLInputElement>("switch", { name: new RegExp(name) }),
+    );
+    expect(remember.map((setting) => setting.checked)).toEqual([true, true]);
+
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Nelly" }));
+  });
+
+  it("closes on a click outside it, but not inside it", async () => {
+    renderApp("/dashboard");
+    const dialog = await openSettings();
+    const element = screen.getByRole("dialog", { name: "Settings" });
+    element.getBoundingClientRect = () =>
+      DOMRect.fromRect({ x: 400, y: 200, width: 440, height: 320 });
+
+    fireEvent.click(element, { clientX: 500, clientY: 300 });
+    fireEvent.click(dialog.getByText("Card size"), { clientX: 10, clientY: 10 });
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBe(element);
+
+    fireEvent.click(element, { clientX: 10, clientY: 10 });
+
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    });
+  });
+
+  it("resizes the collection's cards", async () => {
+    renderApp(`/servers/${harem.id}`);
+    const grid = (await screen.findByRole("region", { name: "Your collection" })).querySelector(
+      ".collection-grid",
+    );
+    expect(grid?.getAttribute("data-card-size")).toBe("2");
+    const dialog = await openSettings();
+
+    const slider = dialog.getByRole<HTMLInputElement>("slider", { name: "Card size" });
+    expect(slider.getAttribute("aria-valuetext")).toBe("Medium");
+
+    fireEvent.change(slider, { target: { value: "4" } });
+
+    expect(grid?.getAttribute("data-card-size")).toBe("4");
+    expect(slider.getAttribute("aria-valuetext")).toBe("Largest");
+
+    fireEvent.change(slider, { target: { value: "3" } });
+
+    expect(grid?.getAttribute("data-card-size")).toBe("3");
+    expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null")).toMatchObject({
+      cardSize: 3,
+    });
+  });
+
+  it("forgets the saved sort and filters when they are no longer remembered", async () => {
+    localStorage.setItem(viewKey(), JSON.stringify({ sort: "claimed" }));
+    renderApp("/dashboard");
+    const dialog = await openSettings();
+
+    fireEvent.click(dialog.getByRole("switch", { name: /Remember sort and filters/ }));
+
+    expect(localStorage.getItem(viewKey())).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await vi.waitFor(() => {
+      expect(screen.getByRole("link", { name: "Harem Enjoyers" }).getAttribute("href")).toBe(
+        `/servers/${harem.id}`,
+      );
+    });
+  });
+
+  it("forgets the last server when it is no longer remembered", async () => {
+    renderApp(`/servers/${harem.id}`);
+    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    expect(localStorage.getItem(LAST_SERVER_KEY)).toBe(harem.id);
+    const dialog = await openSettings();
+
+    fireEvent.click(dialog.getByRole("switch", { name: /Open the last server/ }));
+
+    expect(localStorage.getItem(LAST_SERVER_KEY)).toBeNull();
   });
 });
 
@@ -434,6 +573,18 @@ describe("server page", () => {
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Some Character"]);
     });
+  });
+
+  it("focuses the search box on /, unless something is being typed", async () => {
+    renderApp(`/servers/${harem.id}`);
+    const toggle = await screen.findByRole("button", { name: "Search characters or series" });
+
+    expect(fireEvent.keyDown(document.body, { key: "/" })).toBe(false);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const search = screen.getByRole("searchbox", { name: "Search characters or series" });
+    expect(document.activeElement).toBe(search);
+    expect(fireEvent.keyDown(search, { key: "/" })).toBe(true);
   });
 
   it("opens the search box when the URL has a search", async () => {

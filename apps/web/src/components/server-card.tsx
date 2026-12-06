@@ -2,6 +2,7 @@ import type { Guild } from "@mudae-watcher/api-contract";
 import { Link } from "@tanstack/react-router";
 
 import { restoreView } from "../collection/saved-view.ts";
+import { useSettings } from "../settings.ts";
 import { GuildIcon } from "./guild-icon.tsx";
 import { useServerMorph } from "./server-morph.ts";
 
@@ -16,6 +17,7 @@ type ServerCardProps = {
 export function ServerCard({ guild, viewerId, wave, unwatchedHintId }: ServerCardProps) {
   const iconMorph = useServerMorph(guild.id, "icon");
   const nameMorph = useServerMorph(guild.id, "name");
+  const { saveViews } = useSettings();
   const content = (
     <>
       <span className="server-card__light" aria-hidden="true">
@@ -46,7 +48,7 @@ export function ServerCard({ guild, viewerId, wave, unwatchedHintId }: ServerCar
       className={`server-card wave-${wave}`}
       to="/servers/$guildId"
       params={{ guildId: guild.id }}
-      search={() => restoreView(guild.id, viewerId, {})}
+      search={() => (saveViews ? restoreView(guild.id, viewerId, {}) : {})}
       viewTransition
     >
       {content}

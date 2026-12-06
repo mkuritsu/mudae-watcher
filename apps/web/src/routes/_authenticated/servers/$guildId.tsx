@@ -25,8 +25,10 @@ import { useServerMorph } from "../../../components/server-morph.ts";
 import { SyncWithMudae } from "../../../components/sync-dialog.tsx";
 import { useFirstVisit } from "../../../first-visit.ts";
 import { entranceWave } from "../../../guilds.ts";
+import { rememberServer } from "../../../last-server.ts";
 import { collectionQuery, guildsQuery, membersQuery } from "../../../queries.ts";
 import { loadCollection, loadGuilds, loadMembers } from "../../../session.ts";
+import { useSettings } from "../../../settings.ts";
 import { possessive } from "../../../sync/progress.ts";
 import { useSyncs } from "../../../sync/use-syncs.ts";
 
@@ -156,6 +158,10 @@ function WatchedServer({ guildId }: { guildId: string }) {
   const owner = (member === undefined ? undefined : peopleById.get(member)) ?? viewer;
   const feed = useSyncs(guildId, owner.id);
 
+  useEffect(() => {
+    rememberServer(guildId);
+  }, [guildId]);
+
   return (
     <>
       <div className="server__actions">
@@ -185,6 +191,7 @@ type CollectionProps = {
 
 function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
   const { data: characters } = useSuspenseQuery(collectionQuery(guildId, ownerId));
+  const { cardSize } = useSettings();
   const firstVisit = useFirstVisit(`collection-${guildId}-${ownerId}`);
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -265,7 +272,7 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
           </button>
         </div>
       ) : (
-        <ul className="collection-grid" ref={gridRef}>
+        <ul className="collection-grid" data-card-size={cardSize} ref={gridRef}>
           {shown.map((character, index) => (
             <CharacterCard
               key={character.id}

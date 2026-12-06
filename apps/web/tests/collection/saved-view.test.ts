@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { isEmptyView, restoreView, saveView } from "../../src/collection/saved-view.ts";
+import {
+  forgetSavedViews,
+  isEmptyView,
+  restoreView,
+  saveView,
+} from "../../src/collection/saved-view.ts";
+import { updateSettings } from "../../src/settings.ts";
 
 function blocked(): never {
   throw new Error("blocked");
@@ -62,5 +68,28 @@ describe("saved collection view", () => {
 
     expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);
     expect(logged).toHaveBeenCalled();
+  });
+
+  it("neither saves nor restores views while the setting is off", () => {
+    saveView("1", "a", { sort: "name" });
+    updateSettings({ saveViews: false });
+
+    saveView("1", "b", { sort: "series" });
+
+    expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);
+    updateSettings({ saveViews: true });
+    expect(isEmptyView(restoreView("1", "b", {}))).toBe(true);
+  });
+
+  it("forgets every saved view, and only those", () => {
+    saveView("1", "a", { sort: "name" });
+    saveView("2", "b", { order: "desc" });
+    localStorage.setItem("mudae-watcher:last-server", "1");
+
+    forgetSavedViews();
+
+    expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);
+    expect(isEmptyView(restoreView("2", "b", {}))).toBe(true);
+    expect(localStorage.getItem("mudae-watcher:last-server")).toBe("1");
   });
 });
