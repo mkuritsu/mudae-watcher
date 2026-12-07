@@ -1,7 +1,7 @@
 import type { RecordTradeRequest } from "@mudae-watcher/service-contract";
-import { describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createApiService } from "../src/api-service.ts";
+import { createApiService, isTransient } from "../src/api-service.ts";
 
 const guildId = "123456789012345678";
 const registration = { guildId, registeredAt: "2026-12-04T12:00:00.000Z" };
@@ -22,6 +22,27 @@ function fakeFetch(status: number, body: unknown) {
   };
   const api = createApiService({ baseUrl: "https://worker.test", token: "secret", fetch: fetchFn });
   return { api, requests };
+}
+
+// Each call answers with the next outcome: a status code, or a network failure.
+function flakyFetch(outcomes: Array<number | "unreachable">, body: unknown) {
+  let calls = 0;
+  const fetchFn: typeof fetch = async () => {
+    const outcome = outcomes[Math.min(calls, outcomes.length - 1)] ?? "unreachable";
+    calls += 1;
+    await Promise.resolve();
+    if (outcome === "unreachable") {
+      throw new TypeError("fetch failed");
+    }
+    return Response.json(outcome === 200 ? body : { error: "Oops" }, { status: outcome });
+  };
+  const api = createApiService({
+    baseUrl: "https://worker.test",
+    token: "secret",
+    fetch: fetchFn,
+    sleep: () => Promise.resolve(),
+  });
+  return { api, calls: () => calls };
 }
 
 describe("createApiService", () => {
@@ -173,5 +194,57 @@ describe("createApiService", () => {
     const { api } = fakeFetch(200, { registrations: [{ guildId: "nope" }] });
 
     await expect(api.listRegistrations()).rejects.toThrow();
+  });
+
+  describe("retries", () => {
+    const changes = { moved: [], removed: [], unknown: [] };
+
+    beforeEach(() => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      return () => {
+        vi.restoreAllMocks();
+      };
+    });
+
+    it("retries registrations while the worker is unreachable or failing", async () => {
+      const { api, calls } = flakyFetch(["unreachable", 503, 500, 200], { registrations: [] });
+
+      await expect(api.listRegistrations()).resolves.toEqual([]);
+      expect(calls()).toBe(4);
+    });
+
+    it("gives up on registrations after eight attempts", async () => {
+      const { api, calls } = flakyFetch([503], { registrations: [] });
+
+      const error: unknown = await api.listRegistrations().catch((error_: unknown) => error_);
+      expect(isTransient(error)).toBe(true);
+      expect(calls()).toBe(8);
+    });
+
+    it("gives up on a Mudae message's request after four attempts", async () => {
+      const { api, calls } = flakyFetch(["unreachable"], changes);
+
+      await expect(
+        api.recordDivorce(guildId, { userId: "223456789012345678", characterName: "Rem" }),
+      ).rejects.toThrow("could not reach the worker");
+      expect(calls()).toBe(4);
+    });
+
+    it("never resends a trade", async () => {
+      const { api, calls } = flakyFetch([503, 200], changes);
+
+      await expect(api.recordTrade(guildId, { sides: [["Rem"], ["Ram"]] })).rejects.toThrow(
+        "failed with 503",
+      );
+      expect(calls()).toBe(1);
+    });
+
+    it("does not retry a request the worker rejected", async () => {
+      const { api, calls } = flakyFetch([401, 200], { registrations: [] });
+
+      const error: unknown = await api.listRegistrations().catch((error_: unknown) => error_);
+      expect(isTransient(error)).toBe(false);
+      expect(calls()).toBe(1);
+    });
   });
 });

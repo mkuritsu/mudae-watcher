@@ -68,6 +68,12 @@ async function answerWorker(client: Client, request: BotRequest): Promise<BotAns
   }
 }
 
+// The container restarts the bot, so a failure it cannot recover from ends the process.
+function exitForRestart(reason: string, error?: unknown): never {
+  console.error(`${reason}, exiting so the bot restarts`, ...(error === undefined ? [] : [error]));
+  process.exit(1);
+}
+
 function reply(message: Message, content: string) {
   return message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
 }
@@ -93,6 +99,9 @@ export async function startBot(config: Config) {
     onListening: (syncs) => {
       harems.setListening(syncs);
       console.info("[sync] listening for $mmk", { syncs });
+    },
+    onGiveUp: () => {
+      exitForRestart("Lost the sync connection to the worker");
     },
     onRequest: async (request) => {
       const answer = await answerWorker(client, request);
@@ -309,14 +318,14 @@ export async function startBot(config: Config) {
         console.info("[registrations] synced", { added: toAdd, removed: toRemove });
       })
       .catch((error: unknown) => {
-        console.error("Failed to sync guild registrations:", error);
+        exitForRestart("Failed to sync guild registrations", error);
       });
   });
 
   client.on(Events.GuildCreate, (guild) => {
     console.info("[registrations] joined guild", { guildId: guild.id, name: guild.name });
     registrations.add(guild.id).catch((error: unknown) => {
-      console.error(`Failed to register guild ${guild.id}:`, error);
+      exitForRestart(`Failed to register guild ${guild.id}`, error);
     });
   });
 
@@ -326,7 +335,7 @@ export async function startBot(config: Config) {
     }
     console.info("[registrations] left guild", { guildId: guild.id });
     registrations.remove(guild.id).catch((error: unknown) => {
-      console.error(`Failed to unregister guild ${guild.id}:`, error);
+      exitForRestart(`Failed to unregister guild ${guild.id}`, error);
     });
   });
 
@@ -358,6 +367,11 @@ export async function startBot(config: Config) {
 
   client.on(Events.Error, (error) => {
     console.error("Discord client error:", error);
+  });
+
+  // discord.js reconnects to the gateway on its own, except after a close it cannot recover from.
+  client.on(Events.ShardDisconnect, (event, shardId) => {
+    exitForRestart(`Discord gateway shard ${shardId} closed with ${event.code}`);
   });
 
   syncLink.start();

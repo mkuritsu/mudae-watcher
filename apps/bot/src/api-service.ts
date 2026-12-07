@@ -20,10 +20,48 @@ import {
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 
+import type { RetryPolicy } from "./retry.ts";
+import { withRetry } from "./retry.ts";
+
+const REQUEST_TIMEOUT_MS = 15_000;
+
+// The bot cannot work without its registrations, so these keep trying for about two minutes.
+const CRITICAL_RETRY: RetryPolicy = { attempts: 8, minDelayMs: 1000, maxDelayMs: 30_000 };
+const MESSAGE_RETRY: RetryPolicy = { attempts: 4, minDelayMs: 1000, maxDelayMs: 4000 };
+// A trade applied twice swaps the characters back, so it is never resent.
+const NO_RETRY: RetryPolicy = { attempts: 1, minDelayMs: 0, maxDelayMs: 0 };
+
+const apiRequestErrorBrand = Symbol("ApiRequestError");
+
+export class ApiRequestError extends Error {
+  override readonly name = "ApiRequestError";
+  readonly [apiRequestErrorBrand] = true;
+  // Whether the same request may succeed later: the worker was unreachable, timed out or failed.
+  readonly transient: boolean;
+
+  constructor(message: string, transient: boolean, options?: ErrorOptions) {
+    super(message, options);
+    this.transient = transient;
+  }
+
+  static is(error: unknown): error is ApiRequestError {
+    return typeof error === "object" && error !== null && apiRequestErrorBrand in error;
+  }
+}
+
+export function isTransient(error: unknown): boolean {
+  return ApiRequestError.is(error) && error.transient;
+}
+
+function isTransientStatus(status: number): boolean {
+  return status >= 500 || status === 429 || status === 408;
+}
+
 export type ApiServiceOptions = {
   baseUrl: string;
   token: string;
   fetch?: typeof fetch | undefined;
+  sleep?: ((ms: number) => Promise<void>) | undefined;
 };
 
 export type ApiService = {
@@ -42,42 +80,77 @@ export function createApiService({
   baseUrl,
   token,
   fetch: fetchFn = fetch,
+  sleep,
 }: ApiServiceOptions): ApiService {
-  async function call<T>(
+  async function send<T>(
     responseSchema: { parse(data: unknown): T },
     method: string,
     path: string,
-    body?: unknown,
+    body: unknown,
   ): Promise<T> {
     const headers = new Headers({ authorization: `Bearer ${token}` });
     if (body !== undefined) {
       headers.set("content-type", "application/json");
     }
-    const response = await fetchFn(new URL(path, baseUrl), {
-      method,
-      headers,
-      body: body === undefined ? null : JSON.stringify(body),
-    });
+    let response: Response;
+    try {
+      response = await fetchFn(new URL(path, baseUrl), {
+        method,
+        headers,
+        body: body === undefined ? null : JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error: unknown) {
+      throw new ApiRequestError(`${method} ${path} could not reach the worker`, true, {
+        cause: error,
+      });
+    }
     const json: unknown = await response.json().catch(() => undefined);
     if (!response.ok) {
       const detail = ApiError.safeParse(json).data?.error ?? response.statusText;
-      throw new Error(`${method} ${path} failed with ${response.status}: ${detail}`);
+      throw new ApiRequestError(
+        `${method} ${path} failed with ${response.status}: ${detail}`,
+        isTransientStatus(response.status),
+      );
     }
     return responseSchema.parse(json);
   }
 
+  function call<T>(
+    policy: RetryPolicy,
+    responseSchema: { parse(data: unknown): T },
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    return withRetry(() => send(responseSchema, method, path, body), {
+      ...policy,
+      shouldRetry: isTransient,
+      onRetry: (error, delayMs) => {
+        console.warn(`[api] ${method} ${path} failed, retrying in ${delayMs}ms`, error);
+      },
+      sleep,
+    });
+  }
+
   return {
     async listRegistrations() {
-      const { registrations } = await call(ListRegistrationsResponse, "GET", "/bot/registrations");
+      const { registrations } = await call(
+        CRITICAL_RETRY,
+        ListRegistrationsResponse,
+        "GET",
+        "/bot/registrations",
+      );
       return registrations;
     },
     addRegistration(guildId) {
-      return call(AddRegistrationResponse, "POST", "/bot/registrations", {
+      return call(CRITICAL_RETRY, AddRegistrationResponse, "POST", "/bot/registrations", {
         guildId,
       } satisfies AddRegistrationRequest);
     },
     async removeRegistration(guildId) {
       const { removed } = await call(
+        CRITICAL_RETRY,
         RemoveRegistrationResponse,
         "DELETE",
         `/bot/registrations/${guildId}`,
@@ -85,19 +158,32 @@ export function createApiService({
       return removed;
     },
     recordClaim(guildId, claim) {
-      return call(RecordClaimResponse, "POST", `/bot/guilds/${guildId}/claims`, claim);
+      return call(
+        MESSAGE_RETRY,
+        RecordClaimResponse,
+        "POST",
+        `/bot/guilds/${guildId}/claims`,
+        claim,
+      );
     },
     recordDivorce(guildId, divorce) {
-      return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/divorces`, divorce);
+      return call(
+        MESSAGE_RETRY,
+        OwnershipChanges,
+        "POST",
+        `/bot/guilds/${guildId}/divorces`,
+        divorce,
+      );
     },
     recordGift(guildId, gift) {
-      return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/gifts`, gift);
+      return call(MESSAGE_RETRY, OwnershipChanges, "POST", `/bot/guilds/${guildId}/gifts`, gift);
     },
     recordTrade(guildId, trade) {
-      return call(OwnershipChanges, "POST", `/bot/guilds/${guildId}/trades`, trade);
+      return call(NO_RETRY, OwnershipChanges, "POST", `/bot/guilds/${guildId}/trades`, trade);
     },
     async recordHaremPage(syncId, page) {
       const { accepted } = await call(
+        MESSAGE_RETRY,
         RecordHaremPageResponse,
         "POST",
         `/bot/syncs/${encodeURIComponent(syncId)}/pages`,

@@ -21,7 +21,14 @@ It has two deployables:
 The bot runs its `.ts` sources directly in development (`dev`, `start*`); for production, `vp pack`
 (`apps/bot/vite.config.ts`) bundles it with the workspace packages into `dist/index.mjs`, which
 `apps/bot/Dockerfile` runs on the pinned Node.js with only the production dependencies
-(`scripts/deploy.sh` ships that image to a server over SSH).
+(`scripts/deploy.sh` ships that image to a server over SSH, with `--restart unless-stopped`).
+The bot relies on that restart: what it cannot recover from ends the process (`exitForRestart` in
+`src/bot.ts`). Requests to the worker time out after 15s and retry transient failures (unreachable,
+timed out, 5xx, 408, 429) with backoff (`src/retry.ts`, policies in `src/api-service.ts`):
+registrations for about two minutes and then exit, a Mudae message's request a few times and then
+only log, and a trade never, since one applied twice swaps the characters back. The sync socket
+exits after ten reconnects in a row that never opened, and an unrecoverable gateway close
+(`ShardDisconnect`) exits too; discord.js reconnects the gateway on its own otherwise.
 
 The bot cannot run on Workers because it needs a persistent gateway WebSocket; the worker is stateless
 HTTP. Anything both sides need (Mudae data types, validation schemas, API contracts) belongs in a

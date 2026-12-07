@@ -2,7 +2,7 @@ import type { BotAnswer, BotRequest, ListeningSync } from "@mudae-watcher/servic
 import { BotReply } from "@mudae-watcher/service-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { SyncLink, reconnectDelay, syncSocketUrl } from "../src/sync-link.ts";
+import { MAX_RECONNECTS, SyncLink, reconnectDelay, syncSocketUrl } from "../src/sync-link.ts";
 
 class FakeSocket extends EventTarget {
   static readonly instances: Array<FakeSocket> = [];
@@ -43,16 +43,19 @@ const sync: ListeningSync = { syncId: "sync-1", guildId: "1", userId: "2", reque
 let received: Array<Array<ListeningSync>>;
 let requests: Array<BotRequest>;
 let answerWith: (request: BotRequest) => Promise<BotAnswer>;
+let gaveUp: number;
 let link: SyncLink;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
   FakeSocket.instances.length = 0;
   received = [];
   requests = [];
   answerWith = () => Promise.resolve({ kind: "member", member: null });
+  gaveUp = 0;
   link = new SyncLink({
     baseUrl: "https://worker.test",
     token: "secret",
@@ -62,6 +65,9 @@ beforeEach(() => {
     onRequest: (request) => {
       requests.push(request);
       return answerWith(request);
+    },
+    onGiveUp: () => {
+      gaveUp += 1;
     },
     createSocket: (url, init) => new FakeSocket(url, init),
   });
@@ -178,5 +184,38 @@ describe("SyncLink", () => {
     vi.advanceTimersByTime(10_000);
 
     expect(socket().closed).toBe(false);
+  });
+
+  it("closes a connection that does not open in time", () => {
+    vi.advanceTimersByTime(15_000);
+
+    expect(socket().closed).toBe(true);
+  });
+
+  it("gives up after every reconnect failed", () => {
+    for (let failures = 0; failures < MAX_RECONNECTS; failures += 1) {
+      socket(failures).close();
+      vi.advanceTimersByTime(reconnectDelay(failures));
+    }
+    expect(gaveUp).toBe(0);
+
+    socket(MAX_RECONNECTS).close();
+    vi.advanceTimersByTime(60_000);
+
+    expect(gaveUp).toBe(1);
+    expect(FakeSocket.instances).toHaveLength(MAX_RECONNECTS + 1);
+  });
+
+  it("starts counting failures again once a connection opens", () => {
+    for (let failures = 0; failures < MAX_RECONNECTS; failures += 1) {
+      socket(failures).close();
+      vi.advanceTimersByTime(reconnectDelay(failures));
+    }
+    socket(MAX_RECONNECTS).open();
+    socket(MAX_RECONNECTS).close();
+    vi.advanceTimersByTime(reconnectDelay(0));
+
+    expect(gaveUp).toBe(0);
+    expect(FakeSocket.instances).toHaveLength(MAX_RECONNECTS + 2);
   });
 });
