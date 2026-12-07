@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { entranceDelay, enteringIds } from "../../src/collection/use-entrances.ts";
-import { WAVES } from "../../src/guilds.ts";
+import { entranceDelays, enteringIds } from "../../src/collection/use-entrances.ts";
 
 describe("enteringIds", () => {
   it("enters every card on the first render", () => {
@@ -21,14 +20,37 @@ describe("enteringIds", () => {
   });
 });
 
-describe("entranceDelay", () => {
+describe("entranceDelays", () => {
   it("waits for the page on the first render only", () => {
-    expect(entranceDelay(0, true)).toBeGreaterThan(entranceDelay(0, false));
-    expect(entranceDelay(0, false)).toBe(0);
+    expect(entranceDelays([true], true)[0]).toBeGreaterThan(0);
+    expect(entranceDelays([true], false)).toEqual([0]);
   });
 
-  it("staggers the cards, the last waves entering together", () => {
-    expect(entranceDelay(1, false)).toBeGreaterThan(0);
-    expect(entranceDelay(WAVES + 3, false)).toBe(entranceDelay(WAVES - 1, false));
+  it("enters every card on screen one after another, in grid order", () => {
+    const delays = entranceDelays(
+      Array.from({ length: 30 }, () => true),
+      false,
+    );
+
+    for (const [index, delay] of delays.entries()) {
+      expect(delay).toBeGreaterThan(delays[index - 1] ?? -1);
+    }
+  });
+
+  it("keeps a full screen of cards from taking long", () => {
+    const delays = entranceDelays(
+      Array.from({ length: 500 }, () => true),
+      false,
+    );
+
+    expect(delays.at(-1)).toBeLessThanOrEqual(1800);
+    expect(delays[1]).toBeGreaterThan(0);
+  });
+
+  it("enters the cards off screen together, after the last one on screen", () => {
+    const delays = entranceDelays([true, true, false, false], false);
+
+    expect(delays[2]).toBe(delays[3]);
+    expect(delays[2]).toBeGreaterThan(delays[1] ?? Infinity);
   });
 });
