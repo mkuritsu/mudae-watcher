@@ -11,7 +11,6 @@ import type { HaremPage } from "./mudae/harem.ts";
 import { parseHaremPage } from "./mudae/harem.ts";
 import type { Divorce, Gift, Trade } from "./mudae/ownership.ts";
 import { mentionsOwnershipChange, parseOwnershipChange } from "./mudae/ownership.ts";
-import { parseCharacterClaim } from "./mudae/roll.ts";
 import { RegistrationSync } from "./registrations.ts";
 import {
   formatClaimReply,
@@ -20,6 +19,7 @@ import {
   formatTradeReply,
   formatUnknownClaimReply,
 } from "./replies.ts";
+import { RollTracker } from "./roll-tracker.ts";
 import { SyncLink } from "./sync-link.ts";
 
 const maxHandledMessages = 1000;
@@ -85,6 +85,7 @@ export async function startBot(config: Config) {
   });
   const registrations = new RegistrationSync(api);
   const harems = new HaremTracker();
+  const rolls = new RollTracker();
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -122,19 +123,26 @@ export async function startBot(config: Config) {
     }
   }
 
+  function noteRoll(message: Message) {
+    if (message.author.id === config.mudaeBotId && message.inGuild()) {
+      rolls.noteRoll(
+        message.id,
+        message.embeds.map((embed) => embed.data),
+      );
+    }
+  }
+
   async function handleMudaeEdit(message: Message) {
-    if (
-      message.author.id !== config.mudaeBotId ||
-      !message.inGuild() ||
-      handledMessages.has(message.id)
-    ) {
+    if (message.author.id !== config.mudaeBotId || !message.inGuild()) {
       return;
     }
-    const claim = parseCharacterClaim(message.embeds.map((embed) => embed.data));
+    const claim = rolls.claim(
+      message.id,
+      message.embeds.map((embed) => embed.data),
+    );
     if (!claim) {
       return;
     }
-    rememberMessage(message.id);
     const source = {
       guildId: message.guildId,
       channelId: message.channelId,
@@ -339,7 +347,7 @@ export async function startBot(config: Config) {
     });
   });
 
-  client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+  client.on(Events.MessageUpdate, (_oldMessage, newMessage) => {
     handleHaremEdit(newMessage).catch((error: unknown) => {
       console.error("Failed to read a $mmk page:", error);
     });
@@ -347,9 +355,6 @@ export async function startBot(config: Config) {
     handleMudaeMessage(newMessage).catch((error: unknown) => {
       console.error("Failed to handle a Mudae divorce, gift or trade:", error);
     });
-    if (!oldMessage.partial && parseCharacterClaim(oldMessage.embeds.map((embed) => embed.data))) {
-      return;
-    }
     handleMudaeEdit(newMessage).catch((error: unknown) => {
       console.error("Failed to handle Mudae claim:", error);
     });
@@ -357,6 +362,7 @@ export async function startBot(config: Config) {
 
   client.on(Events.MessageCreate, (message) => {
     noteHaremCommand(message);
+    noteRoll(message);
     handleHaremReply(message).catch((error: unknown) => {
       console.error("Failed to read a $mmk:", error);
     });

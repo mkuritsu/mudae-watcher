@@ -64,6 +64,9 @@ to" username to a guild member (`src/members.ts`) and posts the character ID and
 value to `POST /bot/guilds/:guildId/claims`. A character the catalog has is saved with its member in one
 transaction (`status: "claimed"`); one it lacks is not recorded (`status: "unknown-character"`), and
 the bot replies that the claim was not watched.
+A claim is Mudae editing a roll it posted unclaimed to add the "Belongs to" footer
+(`src/roll-tracker.ts`): a roll of a character someone already has carries that footer from the start,
+so its later edits (its kakera button) are not claims, and nor are edits of rolls the bot never saw.
 The bot also follows characters changing hands (`src/mudae/ownership.ts`): a divorce ("… and
 <username> are now divorced.") removes the character from that member, a gift ("… given to
 <@id>") moves the characters to the recipient and a trade ("The exchange is over: … vs …") swaps
