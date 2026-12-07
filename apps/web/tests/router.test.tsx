@@ -94,6 +94,10 @@ function syncsPath(userId = user.id) {
 const SETTINGS_KEY = "mudae-watcher:settings";
 const LAST_SERVER_KEY = "mudae-watcher:last-server";
 
+function rememberViews() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify({ saveViews: true }));
+}
+
 function viewKey(userId = user.id) {
   return `mudae-watcher:collection-view:${harem.id}:${userId}`;
 }
@@ -266,6 +270,7 @@ describe("landing page", () => {
   });
 
   it("opens the server seen last, with its saved view", async () => {
+    rememberViews();
     renderApp(`/servers/${kakera.id}`);
     await screen.findByRole("heading", { name: "Kakera Lounge", level: 1 });
     localStorage.setItem(
@@ -312,7 +317,7 @@ async function openSettings() {
 }
 
 describe("settings", () => {
-  it("opens from the account menu, with everything remembered by default", async () => {
+  it("opens from the account menu, remembering only the last server by default", async () => {
     renderApp("/dashboard");
 
     const dialog = await openSettings();
@@ -322,7 +327,7 @@ describe("settings", () => {
     const remember = ["Remember sort and filters", "Open the last server"].map((name) =>
       dialog.getByRole<HTMLInputElement>("switch", { name: new RegExp(name) }),
     );
-    expect(remember.map((setting) => setting.checked)).toEqual([true, true]);
+    expect(remember.map((setting) => setting.checked)).toEqual([false, true]);
 
     fireEvent.click(dialog.getByRole("button", { name: "Close" }));
 
@@ -375,6 +380,7 @@ describe("settings", () => {
   });
 
   it("forgets the saved sort and filters when they are no longer remembered", async () => {
+    rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ sort: "claimed" }));
     renderApp("/dashboard");
     const dialog = await openSettings();
@@ -707,6 +713,7 @@ describe("server page", () => {
   });
 
   it("totals the collection's kakera, of the characters shown when filtered", async () => {
+    rememberViews();
     withPriceyCharacter();
     localStorage.setItem(viewKey(), JSON.stringify({ kmax: 500 }));
     renderApp(`/servers/${harem.id}`);
@@ -716,6 +723,7 @@ describe("server page", () => {
   });
 
   it("filters by series and kakera in one panel", async () => {
+    rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ kmin: 100, hide: ["Another Series"] }));
     renderApp(`/servers/${harem.id}`);
 
@@ -731,6 +739,7 @@ describe("server page", () => {
   });
 
   it("filters by a saved kakera range", async () => {
+    rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ kmin: 100, kmax: 500 }));
     renderApp(`/servers/${harem.id}`);
 
@@ -740,6 +749,7 @@ describe("server page", () => {
   });
 
   it("filters by a kakera range typed in, then clears it", async () => {
+    rememberViews();
     const router = renderApp(`/servers/${harem.id}`);
     const panel = await openFilters("Kakera");
     expect(within(panel).getByText("2 of 2 shown")).toBeTruthy();
@@ -763,6 +773,7 @@ describe("server page", () => {
   });
 
   it("filters by kakera with the slider once the thumb is let go", async () => {
+    rememberViews();
     withPriceyCharacter();
     renderApp(`/servers/${harem.id}`);
     const panel = await openFilters("Kakera");
@@ -779,7 +790,18 @@ describe("server page", () => {
     expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({ kmin: 900 });
   });
 
+  it("neither saves nor restores the sort and filters by default", async () => {
+    localStorage.setItem(viewKey(), JSON.stringify({ sort: "name" }));
+    renderApp(`/servers/${harem.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Series" }));
+
+    await screen.findByRole("button", { name: "Sort: Series, a to z" });
+    expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({ sort: "name" });
+  });
+
   it("restores the saved sort", async () => {
+    rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ sort: "claimed", order: "asc" }));
     renderApp(`/servers/${harem.id}`);
 
@@ -789,6 +811,7 @@ describe("server page", () => {
   });
 
   it("enables every series by default and lets each one be turned off", async () => {
+    rememberViews();
     const router = renderApp(`/servers/${harem.id}`);
     const panel = await openFilters("Series");
     const someSeries = within(panel).getByRole<HTMLInputElement>("checkbox", {
@@ -835,6 +858,7 @@ describe("server page", () => {
   });
 
   it("disables every series, then shows only the ones turned back on", async () => {
+    rememberViews();
     renderApp(`/servers/${harem.id}`);
     const panel = await openFilters("Series");
 
@@ -889,6 +913,7 @@ describe("server page", () => {
   });
 
   it("restores the last sort and series filters when the server is opened again", async () => {
+    rememberViews();
     renderApp(`/servers/${harem.id}`);
     fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Name" }));
@@ -910,6 +935,7 @@ describe("server page", () => {
   });
 
   it("opens a server from the dashboard with its saved view", async () => {
+    rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ sort: "name" }));
     const router = renderApp("/dashboard");
 
@@ -921,6 +947,7 @@ describe("server page", () => {
   });
 
   it("forgets the series filters once every series is enabled again", async () => {
+    rememberViews();
     const saved = viewKey();
     localStorage.setItem(saved, JSON.stringify({ hide: ["Some Series"] }));
     renderApp(`/servers/${harem.id}`);
@@ -1245,6 +1272,7 @@ describe("other members' collections", () => {
   });
 
   it("keeps each member's sort and filters on their own", async () => {
+    rememberViews();
     localStorage.setItem(viewKey(rem.id), JSON.stringify({ sort: "name", order: "desc" }));
     const router = renderApp(`/servers/${harem.id}`);
     fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
@@ -1266,6 +1294,7 @@ describe("other members' collections", () => {
   });
 
   it("restores a member's saved view when their collection is opened directly", async () => {
+    rememberViews();
     localStorage.setItem(viewKey(rem.id), JSON.stringify({ hide: ["Re:Zero"] }));
     const router = renderApp(`/servers/${harem.id}?member=${rem.id}`);
 

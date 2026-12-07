@@ -11,7 +11,7 @@ const StoredSettings = z.object({
     .max(CARD_SIZES.length - 1)
     .catch(DEFAULT_CARD_SIZE),
   rememberServer: z.boolean().catch(true),
-  saveViews: z.boolean().catch(true),
+  saveViews: z.boolean().catch(false),
 });
 
 export type Settings = z.infer<typeof StoredSettings>;

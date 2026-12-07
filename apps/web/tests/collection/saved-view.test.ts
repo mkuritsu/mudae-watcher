@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { forgetSavedViews, restoreView, saveView } from "../../src/collection/saved-view.ts";
 import { updateSettings } from "../../src/settings.ts";
@@ -6,6 +6,10 @@ import { updateSettings } from "../../src/settings.ts";
 function blocked(): never {
   throw new Error("blocked");
 }
+
+beforeEach(() => {
+  updateSettings({ saveViews: true });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -49,7 +53,7 @@ describe("saved collection view", () => {
     saveView("1", "a", {});
 
     expect(restoreView("1", "a")).toEqual({});
-    expect(localStorage).toHaveLength(0);
+    expect(localStorage.getItem("mudae-watcher:collection-view:1:a")).toBeNull();
   });
 
   it("ignores saved values it does not understand", () => {
@@ -64,7 +68,14 @@ describe("saved collection view", () => {
   });
 
   it("keeps working when storage is unavailable", () => {
-    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked });
+    const settings = JSON.stringify({ saveViews: true });
+    const getItem = (key: string) => {
+      if (key === "mudae-watcher:settings") {
+        return settings;
+      }
+      return blocked();
+    };
+    vi.stubGlobal("localStorage", { getItem, setItem: blocked, removeItem: blocked });
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     saveView("1", "a", { sort: "name" });
