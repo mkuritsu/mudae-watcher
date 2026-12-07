@@ -8,6 +8,8 @@ const character = {
   series: "Some Series",
   claimedAt: "2026-12-05T12:00:00.000Z",
   imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
+  kakera: 345,
+  kakeraUpdatedAt: "2026-12-05T12:00:00.000Z",
 };
 
 describe("GetCollectionResponse", () => {
@@ -22,6 +24,14 @@ describe("GetCollectionResponse", () => {
 
     expect(GetCollectionResponse.parse({ characters: [imageless] })).toStrictEqual({
       characters: [imageless],
+    });
+  });
+
+  it("accepts a character whose kakera value was never seen", () => {
+    const unvalued = { ...character, kakera: null, kakeraUpdatedAt: null };
+
+    expect(GetCollectionResponse.parse({ characters: [unvalued] })).toStrictEqual({
+      characters: [unvalued],
     });
   });
 

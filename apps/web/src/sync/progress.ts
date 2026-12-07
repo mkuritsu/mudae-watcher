@@ -102,20 +102,20 @@ export function describeResult(sync: FinishedSync, owner: string | null = null):
   switch (sync.reason) {
     case "not-sent":
       return {
-        title: "No $mm arrived",
-        detail: `Mudae Watcher stopped waiting for ${whose} $mm after five minutes. ${unchanged}`,
+        title: "No $mmk arrived",
+        detail: `Mudae Watcher stopped waiting for ${whose} $mmk after five minutes. ${unchanged}`,
         tone: "failed",
       };
     case "expired":
       return {
         title: "The sync timed out",
-        detail: `Mudae Watcher didn’t see every page of ${whose} $mm in time. ${unchanged}`,
+        detail: `Mudae Watcher didn’t see every page of ${whose} $mmk in time. ${unchanged}`,
         tone: "failed",
       };
     case "not-found":
       return {
         title: "No character was found",
-        detail: `None of the names in ${whose} $mm are in Mudae Watcher’s database. ${unchanged}`,
+        detail: `None of the names in ${whose} $mmk are in Mudae Watcher’s database. ${unchanged}`,
         tone: "failed",
       };
     case "error":

@@ -1,9 +1,13 @@
 import type { SyncEvent } from "@mudae-watcher/api-contract";
-import type { BotSyncMessage, RecordHaremPageRequest } from "@mudae-watcher/service-contract";
+import type {
+  BotSyncMessage,
+  HaremCharacter,
+  RecordHaremPageRequest,
+} from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
-import { uniqueNames } from "./character-names.ts";
+import { uniqueByName } from "./character-names.ts";
 import { toCollectionCharacter } from "./collection-character.ts";
 import type { OwnedCharacter } from "./guild.ts";
 import type { SyncPhase, SyncRecord } from "./sync-state.ts";
@@ -45,7 +49,7 @@ function guildTag(guildId: string) {
   return `guild:${guildId}`;
 }
 
-// The one place that coordinates syncs: it tells the bot which `$mm` to read, collects its pages,
+// The one place that coordinates syncs: it tells the bot which `$mmk` to read, collects its pages,
 // has the guild match the names in the catalog and save them a batch at a time, and streams every
 // step, and every character added, to the website. Its WebSockets hibernate (pings are answered without waking it), and everything it
 // knows is in storage, so it can be evicted between any two events.
@@ -101,8 +105,8 @@ export class Syncs extends DurableObject<Env> {
     );
   }
 
-  // The bot listens for the requester's `$mm` of `userId`'s harem from now until the sync's first
-  // deadline. Other members may be syncing the same collection meanwhile, each with their own `$mm`.
+  // The bot listens for the requester's `$mmk` of `userId`'s harem from now until the sync's first
+  // deadline. Other members may be syncing the same collection meanwhile, each with their own `$mmk`.
   async startHarem(guildId: string, userId: string, requesterId: string): Promise<StartResult> {
     const existing = this.activeSync(guildId, userId, requesterId);
     if (existing) {
@@ -137,19 +141,19 @@ export class Syncs extends DurableObject<Env> {
     if (!record || !step) {
       return false;
     }
-    const pagesRead = this.tables.savePage(syncId, request.page, request.names, step.restart);
+    const pagesRead = this.tables.savePage(syncId, request.page, request.characters, step.restart);
     const reading = readPages({ ...record, user: request.user }, request, pagesRead, now);
     if (pagesRead < request.pageCount) {
       this.put(reading);
       await this.changed(record.guildId);
       return true;
     }
-    const names = uniqueNames(this.tables.pageNames(syncId));
-    const saving = startSaving(reading, names.length, now);
+    const characters = uniqueByName(this.tables.pageCharacters(syncId));
+    const saving = startSaving(reading, characters.length, now);
     this.put(saving);
     this.tables.dropPages(syncId);
     await this.changed(record.guildId);
-    await this.save(saving, names);
+    await this.save(saving, characters);
     return true;
   }
 
@@ -168,10 +172,10 @@ export class Syncs extends DurableObject<Env> {
     await this.scheduleAlarm();
   }
 
-  private async save(record: SyncRecord, names: ReadonlyArray<string>): Promise<void> {
+  private async save(record: SyncRecord, characters: ReadonlyArray<HaremCharacter>): Promise<void> {
     let phase: SyncPhase;
     try {
-      phase = await this.commit(record, names);
+      phase = await this.commit(record, characters);
     } catch (error: unknown) {
       console.error(`Could not save sync ${record.id}:`, error);
       phase = { status: "failed", reason: "error" };
@@ -183,9 +187,12 @@ export class Syncs extends DurableObject<Env> {
     }
   }
 
-  // Saves the names a batch at a time, so the website can show the collection fill up, then takes
-  // away what the `$mm` no longer lists. Unless not one name matched: then nothing changes.
-  private async commit(record: SyncRecord, names: ReadonlyArray<string>): Promise<SyncPhase> {
+  // Saves the characters a batch at a time, so the website can show the collection fill up, then
+  // takes away what the `$mmk` no longer lists. Unless not one name matched: then nothing changes.
+  private async commit(
+    record: SyncRecord,
+    characters: ReadonlyArray<HaremCharacter>,
+  ): Promise<SyncPhase> {
     const { user } = record;
     if (!user) {
       throw new Error(`Sync ${record.id} has no user to give the characters to`);
@@ -193,8 +200,8 @@ export class Syncs extends DurableObject<Env> {
     const guild = this.env.GUILDS.getByName(record.guildId);
     const kept = new Set<string>();
     let added = 0;
-    for (let start = 0; start < names.length; start += SAVE_BATCH) {
-      const batch = await guild.saveHaremBatch(user, names.slice(start, start + SAVE_BATCH));
+    for (let start = 0; start < characters.length; start += SAVE_BATCH) {
+      const batch = await guild.saveHaremBatch(user, characters.slice(start, start + SAVE_BATCH));
       for (const id of batch.kept) {
         kept.add(id);
       }
@@ -208,7 +215,7 @@ export class Syncs extends DurableObject<Env> {
         saveBatch(
           current,
           {
-            names: Math.min(SAVE_BATCH, names.length - start),
+            names: Math.min(SAVE_BATCH, characters.length - start),
             added: batch.added.length,
             missing: batch.missing.length,
           },
@@ -218,7 +225,7 @@ export class Syncs extends DurableObject<Env> {
       this.sendCharacters(current, batch.added);
       this.broadcast([record.guildId], { bot: false });
     }
-    if (kept.size === 0 && names.length > 0) {
+    if (kept.size === 0 && characters.length > 0) {
       return { status: "failed", reason: "not-found" };
     }
     const removed = await guild.keepOnly(user.userId, [...kept]);

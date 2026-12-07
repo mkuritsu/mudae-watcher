@@ -15,7 +15,7 @@ beforeEach(() => {
   tracker.setListening([target]);
 });
 
-function command(content = "$mm", at = 0, from = userId) {
+function command(content = "$mmk", at = 0, from = userId) {
   return tracker.noteCommand({
     guildId,
     channelId,
@@ -31,19 +31,19 @@ function reply(messageId = "m1", at = 1000, channel = channelId) {
 }
 
 describe("HaremTracker", () => {
-  it("matches a listened user's $mm to Mudae's reply", () => {
+  it("matches a listened user's $mmk to Mudae's reply", () => {
     expect(command()).toBe(true);
     expect(reply()).toEqual({ target, commandId: "command-0" });
     expect(tracker.tracked("m1")).toEqual(target);
   });
 
   it("ignores users nobody listens for", () => {
-    expect(command("$mm", 0, "999")).toBe(false);
+    expect(command("$mmk", 0, "999")).toBe(false);
     expect(reply()).toBeNull();
   });
 
   it("ignores other commands", () => {
-    expect(command("$mm Re:Zero")).toBe(false);
+    expect(command("$mmk Re:Zero")).toBe(false);
     expect(reply()).toBeNull();
   });
 
@@ -60,9 +60,9 @@ describe("HaremTracker", () => {
     expect(reply("m1", COMMAND_WINDOW_MS + 1)).toBeNull();
   });
 
-  it("answers each $mm with the reply that came after it", () => {
-    command("$mm", 0);
-    command("$mm", 500);
+  it("answers each $mmk with the reply that came after it", () => {
+    command("$mmk", 0);
+    command("$mmk", 500);
 
     expect(reply("m1", 1000)?.commandId).toBe("command-0");
     expect(reply("m2", 1200)?.commandId).toBe("command-500");
@@ -85,7 +85,7 @@ describe("HaremTracker", () => {
     expect(tracker.isListening()).toBe(false);
   });
 
-  it("ignores the reply to a $mm sent before the sync timed out", () => {
+  it("ignores the reply to a $mmk sent before the sync timed out", () => {
     command();
 
     tracker.setListening([]);
@@ -94,7 +94,7 @@ describe("HaremTracker", () => {
     expect(tracker.tracked("m1")).toBeNull();
   });
 
-  it("ignores the reply to a $mm of a sync that was replaced", () => {
+  it("ignores the reply to a $mmk of a sync that was replaced", () => {
     command();
 
     tracker.setListening([{ ...target, syncId: "sync-2" }]);
@@ -102,14 +102,14 @@ describe("HaremTracker", () => {
     expect(reply()).toBeNull();
   });
 
-  it("matches the $mm @owner of a member syncing someone else's harem", () => {
+  it("matches the $mmk @owner of a member syncing someone else's harem", () => {
     const theirs = { syncId: "sync-2", guildId, userId, requesterId };
     tracker.setListening([theirs]);
 
-    expect(command("$mm", 0, requesterId)).toBe(false);
-    expect(command("$mm", 0, userId)).toBe(false);
-    expect(command(`$mm <@${userId}>`, 0, userId)).toBe(false);
-    expect(command(`$mm <@${userId}>`, 100, requesterId)).toBe(true);
+    expect(command("$mmk", 0, requesterId)).toBe(false);
+    expect(command("$mmk", 0, userId)).toBe(false);
+    expect(command(`$mmk <@${userId}>`, 0, userId)).toBe(false);
+    expect(command(`$mmk <@${userId}>`, 100, requesterId)).toBe(true);
     expect(reply()).toEqual({ target: theirs, commandId: "command-100" });
   });
 
@@ -118,8 +118,8 @@ describe("HaremTracker", () => {
     const theirs = { syncId: "theirs", guildId, userId, requesterId };
     tracker.setListening([own, theirs]);
 
-    command(`$mm <@!${userId}>`, 0, requesterId);
-    command("$mm", 500, requesterId);
+    command(`$mmk <@!${userId}>`, 0, requesterId);
+    command("$mmk", 500, requesterId);
 
     expect(reply("m1", 1000)?.target).toEqual(theirs);
     expect(reply("m2", 1200)?.target).toEqual(own);

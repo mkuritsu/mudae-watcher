@@ -1,9 +1,9 @@
-import type { GuildUser } from "@mudae-watcher/service-contract";
+import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
 import type { CatalogCharacter } from "./catalog.ts";
 import { findCharactersByUniqueName, getCharacter, getCharacters } from "./catalog.ts";
-import type { NameMatches } from "./character-names.ts";
+import type { NameMatch, NameMatches } from "./character-names.ts";
 import { allNameQueries, charactersNamed, indexByName, matchNames } from "./character-names.ts";
 import { migrate } from "./migrations.ts";
 import type { OwnershipPlan } from "./ownership.ts";
@@ -13,16 +13,19 @@ export type GuildUserWithStats = GuildUser & {
   characterCount: number;
 };
 
+// `kakera`: the character's value in this guild when Mudae last showed it, at `kakeraUpdatedAt`.
 export type OwnedCharacter = CatalogCharacter & {
   ownerId: string;
   claimedAt: number;
+  kakera: number | null;
+  kakeraUpdatedAt: number | null;
 };
 
 export type ClaimResult =
   | { status: "claimed"; character: OwnedCharacter }
   | { status: "unknown-character" };
 
-// One batch of a `$mm`'s names: `kept` are the IDs of every character matched, `added` those
+// One batch of a `$mmk`'s names: `kept` are the IDs of every character matched, `added` those
 // that were not the user's yet, and `missing` the names that matched no character, or several.
 export type HaremBatch = {
   added: Array<OwnedCharacter>;
@@ -51,11 +54,15 @@ type ClaimRow = {
   character_id: string;
   user_id: string;
   claimed_at: number;
+  kakera: number | null;
+  kakera_updated_at: number | null;
 };
+
+type HaremMatch = NameMatch<HaremCharacter, CatalogCharacter>;
 
 const USER_COLUMNS = "user_id, username, display_name, avatar_url";
 
-const CLAIM_COLUMNS = "character_id, user_id, claimed_at";
+const CLAIM_COLUMNS = "character_id, user_id, claimed_at, kakera, kakera_updated_at";
 
 // Append only (see `migrate`).
 const MIGRATIONS: ReadonlyArray<string> = [
@@ -85,6 +92,10 @@ const MIGRATIONS: ReadonlyArray<string> = [
   ) STRICT;
   CREATE INDEX claims_user_id ON claims (user_id);
   `,
+  `
+  ALTER TABLE claims ADD COLUMN kakera INTEGER;
+  ALTER TABLE claims ADD COLUMN kakera_updated_at INTEGER;
+  `,
 ];
 
 function toUser(row: UserRow): GuildUser {
@@ -101,7 +112,13 @@ function toUserWithStats(row: UserWithStatsRow): GuildUserWithStats {
 }
 
 function toOwned(character: CatalogCharacter, claim: ClaimRow): OwnedCharacter {
-  return { ...character, ownerId: claim.user_id, claimedAt: claim.claimed_at };
+  return {
+    ...character,
+    ownerId: claim.user_id,
+    claimedAt: claim.claimed_at,
+    kakera: claim.kakera,
+    kakeraUpdatedAt: claim.kakera_updated_at,
+  };
 }
 
 function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
@@ -172,14 +189,14 @@ export class Guild extends DurableObject<Env> {
     return deleted.length > 0;
   }
 
-  async recordClaim(user: GuildUser, characterId: string): Promise<ClaimResult> {
+  async recordClaim(user: GuildUser, characterId: string, kakera: number): Promise<ClaimResult> {
     const character = await getCharacter(this.env.MUDAE_DB, characterId);
     if (!character) {
       return { status: "unknown-character" };
     }
     const claim = this.ctx.storage.transactionSync(() => {
       this.saveUser(user);
-      return this.saveClaim(characterId, user.userId, Date.now());
+      return this.saveClaim(characterId, user.userId, kakera, Date.now());
     });
     return { status: "claimed", character: toOwned(character, claim) };
   }
@@ -199,14 +216,17 @@ export class Guild extends DurableObject<Env> {
       .toSorted(compareByName);
   }
 
-  // Gives the user the characters of these names, part of their `$mm` (see `keepOnly`).
-  async saveHaremBatch(user: GuildUser, names: ReadonlyArray<string>): Promise<HaremBatch> {
-    const { found, missing } = await this.matchCatalog(names);
+  // Gives the user these characters, part of their `$mmk` (see `keepOnly`), and saves their kakera.
+  async saveHaremBatch(
+    user: GuildUser,
+    characters: ReadonlyArray<HaremCharacter>,
+  ): Promise<HaremBatch> {
+    const { found, missing } = await this.matchCatalog(characters);
     const added = this.ctx.storage.transactionSync(() => this.giveCharacters(user, found));
-    return { added, kept: found.map(({ characterId }) => characterId), missing };
+    return { added, kept: found.map(({ character }) => character.characterId), missing };
   }
 
-  // Once every batch of a `$mm` is saved: the user loses the characters it did not list. Returns
+  // Once every batch of a `$mmk` is saved: the user loses the characters it did not list. Returns
   // how many they lost.
   keepOnly(userId: string, characterIds: ReadonlyArray<string>): number {
     const kept = new Set(characterIds);
@@ -253,8 +273,11 @@ export class Guild extends DurableObject<Env> {
     });
   }
 
-  private async matchCatalog(names: ReadonlyArray<string>): Promise<NameMatches<CatalogCharacter>> {
-    return matchNames(names, await this.findCandidates(names));
+  private async matchCatalog(
+    characters: ReadonlyArray<HaremCharacter>,
+  ): Promise<NameMatches<HaremCharacter, CatalogCharacter>> {
+    const names = characters.map(({ name }) => name);
+    return matchNames(characters, await this.findCandidates(names));
   }
 
   private findCandidates(names: ReadonlyArray<string>): Promise<Array<CatalogCharacter>> {
@@ -284,18 +307,28 @@ export class Guild extends DurableObject<Env> {
       .toArray();
   }
 
-  // The owner must have been saved with `saveUser` first. A change of owner resets `claimed_at`.
-  private saveClaim(characterId: string, userId: string, now: number): ClaimRow {
+  // The owner must have been saved with `saveUser` first. A change of owner resets `claimed_at`;
+  // a null `kakera` keeps the value known so far.
+  private saveClaim(
+    characterId: string,
+    userId: string,
+    kakera: number | null,
+    now: number,
+  ): ClaimRow {
     return this.sql
       .exec<ClaimRow>(
-        `INSERT INTO claims (${CLAIM_COLUMNS}) VALUES (?, ?, ?)
+        `INSERT INTO claims (${CLAIM_COLUMNS}) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (character_id) DO UPDATE SET
            claimed_at = CASE WHEN user_id = excluded.user_id THEN claimed_at ELSE excluded.claimed_at END,
-           user_id = excluded.user_id
+           user_id = excluded.user_id,
+           kakera = COALESCE(excluded.kakera, kakera),
+           kakera_updated_at = COALESCE(excluded.kakera_updated_at, kakera_updated_at)
          RETURNING ${CLAIM_COLUMNS}`,
         characterId,
         userId,
         now,
+        kakera,
+        kakera === null ? null : now,
       )
       .one();
   }
@@ -303,13 +336,13 @@ export class Guild extends DurableObject<Env> {
   // Gives the user these characters, taking them from whoever had them; returns the new ones.
   private giveCharacters(
     user: GuildUser,
-    characters: ReadonlyArray<CatalogCharacter>,
+    matches: ReadonlyArray<HaremMatch>,
   ): Array<OwnedCharacter> {
     this.saveUser(user);
     const owned = new Set(this.userClaims(user.userId).map((claim) => claim.character_id));
     const now = Date.now();
-    return characters.flatMap((character) => {
-      const claim = this.saveClaim(character.characterId, user.userId, now);
+    return matches.flatMap(({ entry, character }) => {
+      const claim = this.saveClaim(character.characterId, user.userId, entry.kakera, now);
       return owned.has(character.characterId) ? [] : [toOwned(character, claim)];
     });
   }

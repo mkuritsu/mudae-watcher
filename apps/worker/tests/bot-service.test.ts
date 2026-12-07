@@ -52,6 +52,7 @@ class MemoryRegistrations {
 }
 
 const claimedAt = Date.parse("2026-12-05T12:00:00.000Z");
+const kakeraUpdatedAt = Date.parse("2026-12-05T11:00:00.000Z");
 
 const imageUrl = "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png";
 
@@ -105,13 +106,13 @@ class MemoryGuild {
     return this.apply(planTrade(sides, this.findByName));
   }
 
-  recordClaim(user: GuildUser, characterId: string) {
+  recordClaim(user: GuildUser, characterId: string, kakera: number) {
     const known = catalog.get(characterId);
     if (!known) {
       return { status: "unknown-character" } as const;
     }
     this.users.set(user.userId, user);
-    const claimed = { ...known, ownerId: user.userId, claimedAt };
+    const claimed = { ...known, ownerId: user.userId, claimedAt, kakera, kakeraUpdatedAt };
     this.claims.set(characterId, claimed);
     return { status: "claimed", character: claimed } as const;
   }
@@ -321,7 +322,7 @@ function postClaim(body: unknown, id = guildId) {
   });
 }
 
-const claim = { user, characterId: character.characterId };
+const claim = { user, characterId: character.characterId, kakera: 345 };
 
 describe("POST /guilds/:guildId/claims", () => {
   it("stores the claimer and the claim in the guild", async () => {
@@ -336,6 +337,8 @@ describe("POST /guilds/:guildId/claims", () => {
         ...character,
         ownerId: user.userId,
         claimedAt: "2026-12-05T12:00:00.000Z",
+        kakera: 345,
+        kakeraUpdatedAt: "2026-12-05T11:00:00.000Z",
       },
     });
     expect(guilds.get(guildId)?.users.get(user.userId)).toEqual(user);
@@ -344,7 +347,7 @@ describe("POST /guilds/:guildId/claims", () => {
   it("records nothing for a character the catalog does not have", async () => {
     store.add(guildId);
 
-    const response = await postClaim({ user, characterId: "1" });
+    const response = await postClaim({ user, characterId: "1", kakera: 345 });
 
     expect(response.status).toBe(200);
     expect(RecordClaimResponse.parse(await response.json())).toEqual({
@@ -363,18 +366,22 @@ describe("POST /guilds/:guildId/claims", () => {
     expect(guilds.size).toBe(0);
   });
 
-  it.each([{}, { user }, { user, characterId: "x" }, { user, character }])(
-    "rejects an invalid body %j",
-    async (body) => {
-      store.add(guildId);
+  it.each([
+    {},
+    { user },
+    { user, characterId: "x", kakera: 345 },
+    { user, character, kakera: 345 },
+    { user, characterId: character.characterId },
+    { user, characterId: character.characterId, kakera: "345" },
+  ])("rejects an invalid body %j", async (body) => {
+    store.add(guildId);
 
-      const response = await postClaim(body);
+    const response = await postClaim(body);
 
-      expect(response.status).toBe(400);
-      expect(ApiError.safeParse(await response.json()).success).toBe(true);
-      expect(guilds.size).toBe(0);
-    },
-  );
+    expect(response.status).toBe(400);
+    expect(ApiError.safeParse(await response.json()).success).toBe(true);
+    expect(guilds.size).toBe(0);
+  });
 
   it("rejects a body that is not JSON", async () => {
     store.add(guildId);
@@ -405,14 +412,16 @@ function postTo(path: string, body: unknown, id = guildId) {
 async function guildWithBothCollections() {
   store.add(guildId);
   await postClaim(claim);
-  await postClaim({ user: partner, characterId: partnerCharacter.characterId });
+  await postClaim({ user: partner, characterId: partnerCharacter.characterId, kakera: 87 });
   return guildStub(guildId);
 }
 
-const owned = (stored: CatalogCharacter, ownerId: string) => ({
+const owned = (stored: CatalogCharacter, ownerId: string, kakera: number) => ({
   ...stored,
   ownerId,
   claimedAt: "2026-12-05T12:00:00.000Z",
+  kakera,
+  kakeraUpdatedAt: "2026-12-05T11:00:00.000Z",
 });
 
 describe("POST /guilds/:guildId/divorces", () => {
@@ -427,7 +436,7 @@ describe("POST /guilds/:guildId/divorces", () => {
     expect(response.status).toBe(200);
     expect(OwnershipChanges.parse(await response.json())).toEqual({
       moved: [],
-      removed: [owned(character, user.userId)],
+      removed: [owned(character, user.userId, 345)],
       unknown: [],
     });
     expect(memory.claims.has(character.characterId)).toBe(false);
@@ -458,7 +467,7 @@ describe("POST /guilds/:guildId/gifts", () => {
     });
 
     expect(OwnershipChanges.parse(await response.json())).toEqual({
-      moved: [owned(character, recipient.userId)],
+      moved: [owned(character, recipient.userId, 345)],
       removed: [],
       unknown: ["Unseen Character"],
     });
@@ -483,7 +492,7 @@ describe("POST /guilds/:guildId/trades", () => {
     });
 
     expect(OwnershipChanges.parse(await response.json())).toEqual({
-      moved: [owned(character, partner.userId), owned(partnerCharacter, user.userId)],
+      moved: [owned(character, partner.userId, 345), owned(partnerCharacter, user.userId, 87)],
       removed: [],
       unknown: [],
     });
@@ -518,7 +527,10 @@ describe("POST /syncs/:syncId/pages", () => {
     messageId: "300000000000000003",
     page: 1,
     pageCount: 2,
-    names: ["Rem", "Emilia"],
+    characters: [
+      { name: "Rem", kakera: 1234 },
+      { name: "Emilia", kakera: null },
+    ],
   };
 
   it("hands the page to the sync", async () => {

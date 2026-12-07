@@ -121,6 +121,8 @@ describe("parseSyncEvent", () => {
         series: "Re:Zero",
         claimedAt: "2026-12-06T12:00:00.000Z",
         imageUrl: null,
+        kakera: 1234,
+        kakeraUpdatedAt: "2026-12-06T12:00:00.000Z",
       },
     ];
 

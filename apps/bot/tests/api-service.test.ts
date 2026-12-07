@@ -60,6 +60,7 @@ describe("createApiService", () => {
         avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
       },
       characterId: "7097270",
+      kakera: 345,
     };
     const character = {
       characterId: claim.characterId,
@@ -69,6 +70,8 @@ describe("createApiService", () => {
       ownerId: claim.user.userId,
       claimedAt: "2026-12-05T12:00:00.000Z",
       imageUrl: null,
+      kakera: claim.kakera,
+      kakeraUpdatedAt: "2026-12-05T12:00:00.000Z",
     };
     const { api, requests } = fakeFetch(200, { status: "claimed", character });
 
@@ -93,6 +96,7 @@ describe("createApiService", () => {
           avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
         },
         characterId: "7097270",
+        kakera: 345,
       }),
     ).resolves.toEqual({ status: "unknown-character" });
   });
@@ -135,7 +139,7 @@ describe("createApiService", () => {
     });
   });
 
-  it("records a $mm page", async () => {
+  it("records a $mmk page", async () => {
     const page = {
       user: {
         userId: "223456789012345678",
@@ -147,7 +151,7 @@ describe("createApiService", () => {
       messageId: "2",
       page: 1,
       pageCount: 1,
-      names: ["Rem"],
+      characters: [{ name: "Rem", kakera: 1234 }],
     };
     const { api, requests } = fakeFetch(200, { accepted: true });
 

@@ -1,3 +1,4 @@
+import type { HaremCharacter } from "@mudae-watcher/service-contract";
 import { z } from "zod";
 
 import { migrate } from "./migrations.ts";
@@ -48,11 +49,21 @@ const MIGRATIONS: ReadonlyArray<string> = [
     PRIMARY KEY (sync_id, position)
   ) STRICT;
   `,
+  // Pages read before `$mmk` listed names only.
+  `
+  ALTER TABLE harem_pages RENAME COLUMN names TO characters;
+  UPDATE harem_pages SET characters = (
+    SELECT json_group_array(json_object('name', value, 'kakera', NULL))
+    FROM json_each(harem_pages.characters)
+  );
+  `,
 ];
 
-const PageNames = z.compile(z.array(z.string()));
+const PageCharacters = z.compile(
+  z.array(z.object({ name: z.string(), kakera: z.int().nullable() })),
+);
 
-// The pages of each `$mm` being read and the names each sync could not match, which grow with the
+// The pages of each `$mmk` being read and the names each sync could not match, which grow with the
 // size of the harem.
 export class SyncTables {
   private readonly storage: DurableObjectStorage;
@@ -66,18 +77,23 @@ export class SyncTables {
     return this.storage.sql;
   }
 
-  // Returns how many pages of the `$mm` are now read.
-  savePage(syncId: string, page: number, names: ReadonlyArray<string>, restart: boolean): number {
+  // Returns how many pages of the `$mmk` are now read.
+  savePage(
+    syncId: string,
+    page: number,
+    characters: ReadonlyArray<HaremCharacter>,
+    restart: boolean,
+  ): number {
     return this.storage.transactionSync(() => {
       if (restart) {
         this.sql.exec("DELETE FROM harem_pages WHERE sync_id = ?", syncId);
       }
       this.sql.exec(
-        `INSERT INTO harem_pages (sync_id, page, names) VALUES (?, ?, ?)
-         ON CONFLICT (sync_id, page) DO UPDATE SET names = excluded.names`,
+        `INSERT INTO harem_pages (sync_id, page, characters) VALUES (?, ?, ?)
+         ON CONFLICT (sync_id, page) DO UPDATE SET characters = excluded.characters`,
         syncId,
         page,
-        JSON.stringify(names),
+        JSON.stringify(characters),
       );
       return this.sql
         .exec<{ count: number }>(
@@ -88,14 +104,14 @@ export class SyncTables {
     });
   }
 
-  pageNames(syncId: string): Array<string> {
+  pageCharacters(syncId: string): Array<HaremCharacter> {
     return this.sql
-      .exec<{ names: string }>(
-        "SELECT names FROM harem_pages WHERE sync_id = ? ORDER BY page",
+      .exec<{ characters: string }>(
+        "SELECT characters FROM harem_pages WHERE sync_id = ? ORDER BY page",
         syncId,
       )
       .toArray()
-      .flatMap(({ names }) => PageNames.parse(JSON.parse(names)));
+      .flatMap(({ characters }) => PageCharacters.parse(JSON.parse(characters)));
   }
 
   dropPages(syncId: string): void {

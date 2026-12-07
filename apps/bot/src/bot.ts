@@ -22,7 +22,7 @@ import {
 import { SyncLink } from "./sync-link.ts";
 
 const maxHandledMessages = 1000;
-// Tells the user Mudae Watcher picked up the `$mm` of their sync.
+// Tells the user Mudae Watcher picked up the `$mmk` of their sync.
 const HAREM_REACTION = "🔍";
 
 type GuildMessage = Message<true>;
@@ -40,7 +40,7 @@ async function reactToHaremCommand(message: GuildMessage, commandId: string) {
   try {
     await message.channel.messages.react(commandId, HAREM_REACTION);
   } catch (error: unknown) {
-    console.warn("[sync] could not react to the $mm", { commandId, error });
+    console.warn("[sync] could not react to the $mmk", { commandId, error });
   }
 }
 
@@ -60,7 +60,7 @@ export async function startBot(config: Config) {
     token: config.apiService.apiToken,
     onListening: (syncs) => {
       harems.setListening(syncs);
-      console.info("[sync] listening for $mm", { syncs });
+      console.info("[sync] listening for $mmk", { syncs });
     },
   });
   const client = new Client({
@@ -110,6 +110,7 @@ export async function startBot(config: Config) {
     const result = await api.recordClaim(message.guildId, {
       user: toGuildUser(claimer),
       characterId: claim.characterId,
+      kakera: claim.kakeraValue,
     });
     switch (result.status) {
       case "claimed":
@@ -164,7 +165,7 @@ export async function startBot(config: Config) {
   ): Promise<boolean> {
     const member = await message.guild.members.fetch(target.userId).catch(() => null);
     if (!member) {
-      console.warn("[sync] the $mm's owner is not a member", { messageId: message.id, target });
+      console.warn("[sync] the $mmk's owner is not a member", { messageId: message.id, target });
       return false;
     }
     const accepted = await api.recordHaremPage(target.syncId, {
@@ -173,12 +174,12 @@ export async function startBot(config: Config) {
       messageId: message.id,
       ...page,
     });
-    console.info("[sync] $mm page", {
+    console.info("[sync] $mmk page", {
       messageId: message.id,
       ...target,
       page: page.page,
       pageCount: page.pageCount,
-      names: page.names.length,
+      characters: page.characters.length,
       accepted,
     });
     if (!accepted) {
@@ -201,8 +202,8 @@ export async function startBot(config: Config) {
         at: message.createdTimestamp,
       });
     if (page && reply) {
-      // Kept until the $mm parser has been checked against real harems.
-      console.info("[sync] $mm reply", { messageId: message.id, embeds: message.embeds });
+      // Kept until the $mmk parser has been checked against real harems.
+      console.info("[sync] $mmk reply", { messageId: message.id, embeds: message.embeds });
       if (await recordHaremPage(message, reply.target, page)) {
         await reactToHaremCommand(message, reply.commandId);
       }
@@ -218,7 +219,7 @@ export async function startBot(config: Config) {
     if (page) {
       await recordHaremPage(message, target, page);
     } else {
-      console.warn("[sync] unrecognised $mm page", {
+      console.warn("[sync] unrecognised $mmk page", {
         messageId: message.id,
         embeds: message.embeds,
       });
@@ -238,7 +239,7 @@ export async function startBot(config: Config) {
       at: message.createdTimestamp,
     });
     if (noted) {
-      console.info("[sync] $mm sent", { messageId: message.id, userId: message.author.id });
+      console.info("[sync] $mmk sent", { messageId: message.id, userId: message.author.id });
     }
   }
 
@@ -302,7 +303,7 @@ export async function startBot(config: Config) {
 
   client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
     handleHaremEdit(newMessage).catch((error: unknown) => {
-      console.error("Failed to read a $mm page:", error);
+      console.error("Failed to read a $mmk page:", error);
     });
     // Mudae may post the end of a divorce, gift or trade by editing its confirmation prompt.
     handleMudaeMessage(newMessage).catch((error: unknown) => {
@@ -319,7 +320,7 @@ export async function startBot(config: Config) {
   client.on(Events.MessageCreate, (message) => {
     noteHaremCommand(message);
     handleHaremReply(message).catch((error: unknown) => {
-      console.error("Failed to read a $mm:", error);
+      console.error("Failed to read a $mmk:", error);
     });
     handleMudaeMessage(message).catch((error: unknown) => {
       console.error("Failed to handle a Mudae divorce, gift or trade:", error);

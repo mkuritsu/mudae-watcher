@@ -16,6 +16,8 @@ const layton = {
   ownerId: "223456789012345678",
   claimedAt: "2026-12-05T12:00:00.000Z",
   imageUrl: null,
+  kakera: 54,
+  kakeraUpdatedAt: "2026-12-05T12:00:00.000Z",
 };
 const laytonLink = "[Professor Layton](<https://mudae.net/character/7097270>)";
 

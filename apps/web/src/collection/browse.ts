@@ -1,7 +1,7 @@
 import type { CollectionCharacter } from "@mudae-watcher/api-contract";
 import Fuse from "fuse.js";
 
-export const SORT_KEYS = ["name", "series", "claimed"] as const;
+export const SORT_KEYS = ["name", "series", "claimed", "kakera"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 export const DEFAULT_SORT: SortKey = "name";
 
@@ -15,6 +15,12 @@ export type CollectionView = {
   order: SortOrder | undefined;
   onlySeries: ReadonlyArray<string>;
   hiddenSeries: ReadonlyArray<string>;
+} & KakeraRange;
+
+// Either bound left out is open. A range with either bound shows only characters with a value.
+export type KakeraRange = {
+  kakeraMin: number | undefined;
+  kakeraMax: number | undefined;
 };
 
 export type SeriesCount = { series: string; count: number };
@@ -32,7 +38,7 @@ const fuseOptions = {
 };
 
 export function defaultOrder(sort: SortKey): SortOrder {
-  return sort === "claimed" ? "desc" : "asc";
+  return sort === "claimed" || sort === "kakera" ? "desc" : "asc";
 }
 
 function compareBy(sort: SortKey, a: CollectionCharacter, b: CollectionCharacter): number {
@@ -46,7 +52,22 @@ function compareBy(sort: SortKey, a: CollectionCharacter, b: CollectionCharacter
     case "claimed": {
       return a.claimedAt.localeCompare(b.claimedAt) || collator.compare(a.name, b.name);
     }
+    case "kakera": {
+      return (a.kakera ?? 0) - (b.kakera ?? 0) || collator.compare(a.name, b.name);
+    }
   }
+}
+
+// Characters without a kakera value come last whichever way kakera is sorted, by name.
+function compareUnvalued(a: CollectionCharacter, b: CollectionCharacter): number | null {
+  if (a.kakera !== null && b.kakera !== null) {
+    return null;
+  }
+  return (
+    Number(a.kakera === null) - Number(b.kakera === null) ||
+    compareBy("name", a, b) ||
+    a.id.localeCompare(b.id)
+  );
 }
 
 export function sortCharacters(
@@ -56,7 +77,9 @@ export function sortCharacters(
 ): Array<CollectionCharacter> {
   const direction = order === "asc" ? 1 : -1;
   return characters.toSorted(
-    (a, b) => direction * compareBy(sort, a, b) || a.id.localeCompare(b.id),
+    (a, b) =>
+      (sort === "kakera" ? compareUnvalued(a, b) : null) ??
+      (direction * compareBy(sort, a, b) || a.id.localeCompare(b.id)),
   );
 }
 
@@ -72,6 +95,28 @@ export function filterBySeries(
   );
 }
 
+export function isKakeraFiltered({ kakeraMin, kakeraMax }: KakeraRange): boolean {
+  return kakeraMin !== undefined || kakeraMax !== undefined;
+}
+
+export function inKakeraRange(kakera: number | null, range: KakeraRange): boolean {
+  if (!isKakeraFiltered(range)) {
+    return true;
+  }
+  return (
+    kakera !== null &&
+    kakera >= (range.kakeraMin ?? 0) &&
+    kakera <= (range.kakeraMax ?? Number.POSITIVE_INFINITY)
+  );
+}
+
+export function filterByKakera(
+  characters: ReadonlyArray<CollectionCharacter>,
+  range: KakeraRange,
+): Array<CollectionCharacter> {
+  return characters.filter(({ kakera }) => inKakeraRange(kakera, range));
+}
+
 // Fuzzy, typo-tolerant search over names and series, best matches first; names weigh more.
 export function searchCharacters(
   characters: ReadonlyArray<CollectionCharacter>,
@@ -84,7 +129,10 @@ export function browseCollection(
   characters: ReadonlyArray<CollectionCharacter>,
   view: CollectionView,
 ): Array<CollectionCharacter> {
-  const filtered = filterBySeries(characters, view.onlySeries, view.hiddenSeries);
+  const filtered = filterByKakera(
+    filterBySeries(characters, view.onlySeries, view.hiddenSeries),
+    view,
+  );
   const query = view.query.trim();
   if (!query) {
     return sortCharacters(filtered, view.sort ?? DEFAULT_SORT, view.order);

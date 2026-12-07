@@ -25,7 +25,7 @@ import {
 } from "../sync/progress.ts";
 import type { SyncFeed } from "../sync/use-syncs.ts";
 
-// A member as the dialog shows them, in Discord's mock of the `$mm`.
+// A member as the dialog shows them, in Discord's mock of the `$mmk`.
 export type Person = { id: string; username: string; displayName: string; avatarUrl: string };
 
 type SyncWithMudaeProps = {
@@ -37,12 +37,12 @@ type SyncWithMudaeProps = {
 };
 
 const STEPS = [
-  { page: "send", label: "Send $mm" },
+  { page: "send", label: "Send $mmk" },
   { page: "read", label: "Turn pages" },
   { page: "save", label: "Add characters" },
 ] as const satisfies ReadonlyArray<{ page: SyncPage; label: string }>;
 
-// Pages a $mm has at most for one dot each; past that, a bar.
+// Pages a $mmk has at most for one dot each; past that, a bar.
 const MAX_PIPS = 20;
 const PILE_TILTS = 5;
 
@@ -126,7 +126,7 @@ function useNow(ticking: boolean) {
 }
 
 // Syncing a collection with its owner's harem: the button starts a sync (or shows the viewer's
-// running one) in a dialog that walks through its steps. The viewer sends `$mm`, or `$mm @owner`
+// running one) in a dialog that walks through its steps. The viewer sends `$mmk`, or `$mmk @owner`
 // for someone else's collection; anyone else syncing it meanwhile does so on their own. While the characters are saved, the dialog steps aside to the corner so the
 // collection can be watched filling up behind it.
 export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaeProps) {
@@ -369,7 +369,7 @@ function PageText({ title, children }: { title: string; children: ReactNode }) {
 
 type SendPageProps = {
   sync: Sync | undefined;
-  // Who sends the `$mm`.
+  // Who sends the `$mmk`.
   viewer: Person;
   owner: Person;
   error: string | null;
@@ -393,14 +393,14 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
 
   return (
     <>
-      <PageText title={found ? "Spotted your $mm" : "Send $mm in Discord"}>
+      <PageText title={found ? "Spotted your $mmk" : "Send $mmk in Discord"}>
         {ownHarem ? (
           <>
-            Just <code>$mm</code>, {where}.
+            Just <code>$mmk</code>, {where}.
           </>
         ) : (
           <>
-            Mention {owner.displayName}: <code>$mm @{owner.username}</code>, {where}.
+            Mention {owner.displayName}: <code>$mmk @{owner.username}</code>, {where}.
           </>
         )}{" "}
         It reacts with 🔍 when it spots it.
@@ -410,7 +410,7 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
         <div className="discord-message__body">
           <span className="discord-message__author">{viewer.displayName}</span>
           <span className="discord-message__content">
-            $mm
+            $mmk
             {ownHarem ? null : (
               <>
                 {" "}
@@ -455,7 +455,7 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
   );
 }
 
-// The five minutes the bot waits for the `$mm`, draining.
+// The five minutes the bot waits for the `$mmk`, draining.
 function Countdown({
   waiting,
   found,
@@ -521,7 +521,7 @@ function ReadPage({ sync, current, cancelling, onCancel }: ReadPageProps) {
   ) {
     setLast({ pagesRead: sync.pagesRead, pageCount: sync.pageCount });
   }
-  // The thumbnail of the `$mm` itself; a placeholder until one arrives, or if it fails to load.
+  // The thumbnail of the `$mmk` itself; a placeholder until one arrives, or if it fails to load.
   const [image, setImage] = useState<string | null>(null);
   const [brokenImage, setBrokenImage] = useState<string | null>(null);
   const thumbnail = sync?.status === "reading" || sync?.status === "saving" ? sync.imageUrl : null;
@@ -537,7 +537,7 @@ function ReadPage({ sync, current, cancelling, onCancel }: ReadPageProps) {
   return (
     <>
       <PageText title={complete ? "Every page read" : "Turn every page"}>
-        Flip through your <code>$mm</code> with Mudae’s arrows, all the way to the last page.
+        Flip through your <code>$mmk</code> with Mudae’s arrows, all the way to the last page.
       </PageText>
       <div className="page-turn">
         <PageStack
@@ -582,7 +582,7 @@ const TURN: Array<Keyframe> = [
   { opacity: 0, translate: "-70% -8%", rotate: "-14deg" },
 ];
 
-// A pile of `$mm` pages: each page read turns the top one away.
+// A pile of `$mmk` pages: each page read turns the top one away.
 function PageStack({
   cover,
   turns,
@@ -812,7 +812,7 @@ function ResultPage({
 
 const COPIED_MS = 1600;
 
-// Every name of the `$mm` that matched no character, or several, and was left out.
+// Every name of the `$mmk` that matched no character, or several, and was left out.
 function MissingNames({ names }: { names: ReadonlyArray<string> }) {
   const [copied, setCopied] = useState(false);
   const titleId = useId();

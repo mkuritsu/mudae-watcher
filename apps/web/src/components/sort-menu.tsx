@@ -17,12 +17,14 @@ const SORT_LABELS: Record<SortKey, string> = {
   claimed: "Claim date",
   name: "Name",
   series: "Series",
+  kakera: "Kakera",
 };
 
 const ORDER_LABELS: Record<SortKey, Record<SortOrder, string>> = {
   claimed: { desc: "Newest first", asc: "Oldest first" },
   name: { asc: "A to Z", desc: "Z to A" },
   series: { asc: "A to Z", desc: "Z to A" },
+  kakera: { desc: "Most first", asc: "Least first" },
 };
 
 function ordersFor(sort: SortKey): Array<SortOrder> {

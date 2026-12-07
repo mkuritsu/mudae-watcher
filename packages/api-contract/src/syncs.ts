@@ -4,11 +4,11 @@ import { CollectionCharacter } from "./collection.ts";
 
 // Why a sync ended without changing the collection.
 export const SyncFailure = z.enum([
-  // The user sent no `$mm` within five minutes of starting the sync.
+  // The user sent no `$mmk` within five minutes of starting the sync.
   "not-sent",
-  // The user stopped turning the pages of their `$mm`.
+  // The user stopped turning the pages of their `$mmk`.
   "expired",
-  // Not one name of the `$mm` matched a character of the catalog (`missing` lists them).
+  // Not one name of the `$mmk` matched a character of the catalog (`missing` lists them).
   "not-found",
   // The characters could not be saved.
   "error",
@@ -19,12 +19,12 @@ const progress = {
   id: z.string(),
   // Whose collection it changes.
   userId: z.string(),
-  // Who sends the `$mm`: the owner (a bare `$mm`) or another member (`$mm @owner`).
+  // Who sends the `$mmk`: the owner (a bare `$mmk`) or another member (`$mmk @owner`).
   requesterId: z.string(),
   startedAt: z.iso.datetime(),
 };
 
-// A sync reads a member's `$mm` and makes their collection exactly what it lists. Names that match
+// A sync reads a member's `$mmk` and makes their collection exactly what it lists. Names that match
 // no character of the catalog, or several, are left out and listed in `missing`.
 export const Sync = z.discriminatedUnion("status", [
   z.object({ ...progress, status: z.literal("waiting"), expiresAt: z.iso.datetime() }),
@@ -34,7 +34,7 @@ export const Sync = z.discriminatedUnion("status", [
     expiresAt: z.iso.datetime(),
     pagesRead: z.int(),
     pageCount: z.int(),
-    // The thumbnail of the `$mm` page read last.
+    // The thumbnail of the `$mmk` page read last.
     imageUrl: z.url().nullable(),
   }),
   // Names are matched and saved a few at a time: `processed` of `total` so far.

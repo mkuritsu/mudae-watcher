@@ -776,6 +776,8 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
         ownerId: userId,
         claimedAt,
         imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
+        kakera: 345,
+        kakeraUpdatedAt: claimedAt,
       },
       {
         characterId: "1",
@@ -785,6 +787,8 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
         ownerId: "1",
         claimedAt,
         imageUrl: null,
+        kakera: null,
+        kakeraUpdatedAt: null,
       },
     ];
 
@@ -799,6 +803,8 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
           series: "Series",
           claimedAt: "2026-12-05T12:00:00.000Z",
           imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
+          kakera: 345,
+          kakeraUpdatedAt: "2026-12-05T12:00:00.000Z",
         },
       ],
     });
@@ -818,6 +824,8 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
         ownerId: otherId,
         claimedAt,
         imageUrl: null,
+        kakera: null,
+        kakeraUpdatedAt: null,
       },
     ];
 
@@ -941,7 +949,7 @@ describe("GET /api/guilds/:guildId/members", () => {
 });
 
 describe("POST /api/guilds/:guildId/members/:userId/syncs", () => {
-  it("starts listening for the user's $mm", async () => {
+  it("starts listening for the user's $mmk", async () => {
     await storeSession();
     memberOf();
 
@@ -955,7 +963,7 @@ describe("POST /api/guilds/:guildId/members/:userId/syncs", () => {
     });
   });
 
-  it("starts listening for the user's $mm of another member's harem", async () => {
+  it("starts listening for the user's $mmk of another member's harem", async () => {
     await storeSession();
     memberOf();
     users = [otherUser];

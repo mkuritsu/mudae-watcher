@@ -1,3 +1,4 @@
+import type { CollectionCharacter } from "@mudae-watcher/api-contract";
 import { useMemo, useState } from "react";
 
 import type { CollectionView, SeriesCount } from "../collection/browse.ts";
@@ -7,17 +8,18 @@ import {
   enabledSeries,
   seriesFilterFor,
 } from "../collection/browse.ts";
+import { CollectionFilter } from "./collection-filter.tsx";
 import { CollectionSearch } from "./collection-search.tsx";
-import { SeriesFilter } from "./series-filter.tsx";
 import { SortMenu } from "./sort-menu.tsx";
 
 type CollectionToolbarProps = {
   view: CollectionView;
   series: ReadonlyArray<SeriesCount>;
+  characters: ReadonlyArray<CollectionCharacter>;
   onChange: (patch: Partial<CollectionView>) => void;
 };
 
-export function CollectionToolbar({ view, series, onChange }: CollectionToolbarProps) {
+export function CollectionToolbar({ view, series, characters, onChange }: CollectionToolbarProps) {
   const [query, setQuery] = useState(view.query);
   const searching = query.trim() !== "";
   const sort = view.sort ?? (searching ? undefined : DEFAULT_SORT);
@@ -39,12 +41,15 @@ export function CollectionToolbar({ view, series, onChange }: CollectionToolbarP
       />
       <div className="collection-toolbar__controls">
         <SortMenu sort={sort} order={order} searching={searching} onChange={onChange} />
-        <SeriesFilter
+        <CollectionFilter
+          characters={characters}
           series={series}
           enabled={enabled}
-          onChange={(next) => {
+          range={{ kakeraMin: view.kakeraMin, kakeraMax: view.kakeraMax }}
+          onSeriesChange={(next) => {
             onChange(seriesFilterFor(allSeries, next));
           }}
+          onRangeChange={onChange}
         />
       </div>
     </div>

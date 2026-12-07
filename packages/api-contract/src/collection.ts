@@ -6,6 +6,10 @@ export const CollectionCharacter = z.object({
   series: z.string(),
   claimedAt: z.iso.datetime(),
   imageUrl: z.url().nullable(),
+  // The character's kakera value in this guild, as Mudae last showed it (on a claim or a sync),
+  // and when that was. Null until one was seen.
+  kakera: z.int().min(0).nullable(),
+  kakeraUpdatedAt: z.iso.datetime().nullable(),
 });
 export type CollectionCharacter = z.infer<typeof CollectionCharacter>;
 

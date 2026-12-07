@@ -44,13 +44,16 @@ and whose `NOCASE` collation makes lookups ignore ASCII case.
 D1 binds at most 100 parameters, so many IDs or names travel as one JSON array read with `json_each`
 (a few hundred per statement, batched). Each guild's own data lives in its `Guild` Durable Object
 (`src/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users` table of the
-members who play Mudae and a `claims` table (character ID, owner, claim time) saying who claimed which
-character. A guild never copies character details; it joins its claims with the catalog when it reads
-them. A claimed character the catalog no longer has is left out of the collection. Its schema changes
+members who play Mudae and a `claims` table (character ID, owner, claim time, kakera value and when
+it was seen) saying who claimed which character. A guild never copies character details; it joins its
+claims with the catalog when it reads them. A character's kakera value differs between guilds and
+changes all the time, so a guild only stores the value Mudae last showed and when (`kakera`,
+`kakera_updated_at`, null until seen): a claim stores the roll's value, a sync each `$mmk` line's
+(a line without one keeps the stored value), and divorces, gifts and trades leave it alone. A claimed character the catalog no longer has is left out of the collection. Its schema changes
 are append-only entries of `MIGRATIONS`, applied once per guild on startup (tracked in
 `schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves the "Belongs
-to" username to a guild member (`src/members.ts`) and posts the character ID to
-`POST /bot/guilds/:guildId/claims`. A character the catalog has is saved with its member in one
+to" username to a guild member (`src/members.ts`) and posts the character ID and the roll's kakera
+value to `POST /bot/guilds/:guildId/claims`. A character the catalog has is saved with its member in one
 transaction (`status: "claimed"`); one it lacks is not recorded (`status: "unknown-character"`), and
 the bot replies that the claim was not watched.
 The bot also follows characters changing hands (`src/mudae/ownership.ts`): a divorce ("… and
@@ -65,32 +68,32 @@ their owner. The bot replies to each one like a claim and logs any Mudae message
 of them but does not parse. Only the divorce wording comes from a real sample so far; check the gift
 and trade parsers against real messages when you have them.
 Names are matched against `unique_name` by `src/character-names.ts` (pure, tested), ignoring case
-and spacing: a series tag that `$mm` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
+and spacing: a series tag that `$mmk` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
 unique name ("Kokoro {OP}") first, then as written. A name must match exactly one character. The
 characters the bot API reports as changed carry `uniqueName`, which the bot's replies link by.
 Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
 (`src/syncs.ts`) coordinates. Its pure, tested logic is `src/sync-state.ts` (each sync's phases and
-deadlines). A sync's record stays small in the DO's KV storage; the `$mm` pages and the names it
+deadlines). A sync's record stays small in the DO's KV storage; the `$mmk` pages and the names it
 could not match, which grow with the harem, are in its SQL tables (`src/sync-tables.ts`, append-only `MIGRATIONS` through
 `src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can hibernate between events.
 A "Sync with Mudae" of a member's collection (`POST /api/guilds/:guildId/members/:userId/syncs`) is
 the only thing that makes the bot listen. Any member of the guild can sync anyone's collection the bot
-has seen play (Mudae's reply is the only thing trusted): the sync's `requesterId` sends a bare `$mm`
-for their own harem or `$mm @owner` for someone else's (`haremCommandOwner` in `src/mudae/harem.ts`),
+has seen play (Mudae's reply is the only thing trusted): the sync's `requesterId` sends a bare `$mmk`
+for their own harem or `$mmk @owner` for someone else's (`haremCommandOwner` in `src/mudae/harem.ts`),
 and the bot matches that exact pair. The bot keeps a hibernating WebSocket to the DO (`GET /bot/syncs/socket`, `src/sync-link.ts`;
 its pings are auto-answered without waking the DO), which pushes the syncs waiting for or reading a
-`$mm` after every change. A sync waits five minutes for a bare `$mm` (then fails as `not-sent`, and
+`$mmk` after every change. A sync waits five minutes for a bare `$mmk` (then fails as `not-sent`, and
 the bot is told at once), and three minutes between pages. The bot matches Mudae's reply to the
-oldest pending `$mm` in that channel from a requester still listened for (`src/harem-tracker.ts`) and posts
+oldest pending `$mmk` in that channel from a requester still listened for (`src/harem-tracker.ts`) and posts
 each page as the user turns it (`POST /bot/syncs/:syncId/pages`; Mudae edits one message), with
-the embed's thumbnail (`imageUrl`), which the website shows on its stack of `$mm` pages. Once the
-worker takes the first page, the bot reacts to the user's `$mm` with 🔍 (it needs the Add Reactions
+the embed's thumbnail (`imageUrl`), which the website shows on its stack of `$mmk` pages. Once the
+worker takes the first page, the bot reacts to the user's `$mmk` with 🔍 (it needs the Add Reactions
 and Read Message History permissions; a failed reaction is only logged). Once every page is in, the
 sync is `saving`: the guild matches the names in the catalog and saves them a batch of 25 at a time
 (`Guild.saveHaremBatch`), and every batch's new characters are pushed to the website at once.
 Syncs are partial: a name that matches no character, or several, is left out and listed in the
 finished sync's `missing`; only when not one name matches does the sync fail as `not-found`, without
-changing anything. After the last batch, `Guild.keepOnly` takes away the characters the `$mm` did
+changing anything. After the last batch, `Guild.keepOnly` takes away the characters the `$mmk` did
 not list. A save that stops for over five minutes (an evicted DO) fails as `error`, having saved the
 batches before it, and only a sync still waiting or reading can be cancelled. Syncs are private to
 their requester: each member has at most one active sync per collection (member and guild),
@@ -98,8 +101,8 @@ independent of anyone else's sync of it, which only they see and cancel (`isRequ
 `src/sync-state.ts`). The website follows the viewer's syncs of the collection it shows over
 `GET /api/guilds/:guildId/members/:userId/syncs/socket`, which only accepts its own origin (cookies
 come with any site's WebSocket): a `syncs` event with the viewer's syncs of that collection after
-every change, and a `characters` event with the characters each batch of any sync added to it. The `$mm` parser (`src/mudae/harem.ts`) is not checked against a real harem yet:
-the bot logs the first page of every `$mm` it reads, so take samples from those logs and turn them
+every change, and a `characters` event with the characters each batch of any sync added to it. The `$mmk` parser (`src/mudae/harem.ts`), names and kakera values, is not checked against a real harem yet:
+the bot logs the first page of every `$mmk` it reads, so take samples from those logs and turn them
 into tests.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
@@ -245,11 +248,23 @@ rather than code that fights them:
   is one, picked by `placeholderCover` in `src/collection/placeholder-cover.ts`. Mudae covers have
   a 1px white frame baked in: the card crops it off and draws its own outline, which follows the
   rounded corners, and on hover a rim light on the edge the tilt raises (`rimLightFor` in `tilt.ts`).
-  Search (Fuse.js, fuzzy over name and series), sort and series filters live in the URL (the
+  A card with a kakera value shows it in its top corner; hovering it says when Mudae last showed it
+  (`kakeraAge` in `src/collection/kakera.ts`), since it may be out of date. The value tilts with
+  the card, but its tip sits on a layer over the card (`.character-card-overlay`) that scales with
+  it and never tilts, so it always faces the screen. The collection's header shows its kakera total (`totalKakera`; characters
+  without a value add nothing), "x of y" when filtered, like the character count.
+  Search (Fuse.js, fuzzy over name and series), sort and series and kakera filters live in the URL (the
   route's `validateSearch`); `src/collection/browse.ts` is the tested logic behind them. The search
-  box folds into its icon while empty; one sort menu holds the field and the direction; every series
+  box folds into its icon while empty; one sort menu holds the field and the direction (kakera
+  sorts characters without a value last either way); every series
   is enabled by default, and the URL stores whichever is shorter, the shown (`series`) or hidden
-  (`hide`) list. The sort and series filters are also saved in local storage for each collection (server and
+  (`hide`) list. Both filters share one "Filters" popover (`src/components/collection-filter.tsx`),
+  kakera above series, whose button counts the active filters. The kakera filter
+  (`src/components/kakera-filter.tsx`) is a range, `kmin` to
+  `kmax`, either end open: two fields over a two-thumb slider that steps through the collection's
+  own values, applied when a thumb is let go or a field left, so dragging never re-sorts the grid.
+  A bound reaching the collection's lowest or highest value is left open, and a range with any bound
+  hides the characters without a value. The sort and filters are also saved in local storage for each collection (server and
   member) on its own (`src/collection/saved-view.ts`): dashboard and member picker links carry them, and the route's
   `beforeLoad` restores them into a URL that sets neither (a redirect would lose the morph, hence
   the links). The search text is never saved. `/` anywhere on the page opens and focuses the search box. Cards play their entrance only on the first visit's first render; after that,
@@ -270,7 +285,7 @@ rather than code that fights them:
   done, for what it took away. Cards that join the collection while it is on screen pop into their
   slot in waves (`src/collection/use-arrivals.ts`, scaling the slot, since the card's own `scale` is
   its hover). "Sync with Mudae" opens a modal `<dialog>` (`src/components/sync-dialog.tsx`), which asks for
-  `$mm` or, on someone else's collection, `$mm @owner`, with a page per step (send `$mm`, turn its pages, add characters, result), sliding from one to the next.
+  `$mmk` or, on someone else's collection, `$mmk @owner`, with a page per step (send `$mmk`, turn its pages, add characters, result), sliding from one to the next.
   The pure, tested `src/sync/progress.ts` decides the pages: one step at a time, each up for at
   least `PAGE_DWELL_MS` and held `PAGE_HOLD_MS` after its step ends so its last change (the 🔍
   reaction landing, the last page turning) is seen; failures go straight to the result. Every page

@@ -6,27 +6,37 @@ import {
   browseCollection,
   countSeries,
   enabledSeries,
+  filterByKakera,
   filterBySeries,
   searchCharacters,
   seriesFilterFor,
   sortCharacters,
 } from "../../src/collection/browse.ts";
 
-function character(id: string, name: string, series: string, day: number): CollectionCharacter {
+function character(
+  id: string,
+  name: string,
+  series: string,
+  day: number,
+  kakera: number | null = null,
+): CollectionCharacter {
+  const claimedAt = `2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z`;
   return {
     id,
     name,
     series,
-    claimedAt: `2026-12-${String(day).padStart(2, "0")}T12:00:00.000Z`,
+    claimedAt,
     imageUrl: null,
+    kakera,
+    kakeraUpdatedAt: kakera === null ? null : claimedAt,
   };
 }
 
-const frieren = character("1", "Frieren", "Sousou no Frieren", 3);
-const fern = character("2", "Fern", "Sousou no Frieren", 5);
-const megumin = character("3", "Megumin", "KonoSuba", 1);
+const frieren = character("1", "Frieren", "Sousou no Frieren", 3, 1200);
+const fern = character("2", "Fern", "Sousou no Frieren", 5, 450);
+const megumin = character("3", "Megumin", "KonoSuba", 1, 800);
 const aqua = character("4", "Aqua", "KonoSuba", 4);
-const sadayo = character("5", "Sadayo Kawakami", "Persona 5", 2);
+const sadayo = character("5", "Sadayo Kawakami", "Persona 5", 2, 60);
 const all = [frieren, fern, megumin, aqua, sadayo];
 
 function names(characters: ReadonlyArray<CollectionCharacter>) {
@@ -39,6 +49,8 @@ const view: CollectionView = {
   order: undefined,
   onlySeries: [],
   hiddenSeries: [],
+  kakeraMin: undefined,
+  kakeraMax: undefined,
 };
 
 describe("sortCharacters", () => {
@@ -105,6 +117,70 @@ describe("sortCharacters", () => {
     );
 
     expect(names(sorted)).toEqual(["Echidna", "émilia", "Unit 9", "Unit 10"]);
+  });
+
+  it("sorts by kakera, most first unless asked otherwise", () => {
+    expect(names(sortCharacters(all, "kakera"))).toEqual([
+      "Frieren",
+      "Megumin",
+      "Fern",
+      "Sadayo Kawakami",
+      "Aqua",
+    ]);
+    expect(names(sortCharacters(all, "kakera", "asc"))).toEqual([
+      "Sadayo Kawakami",
+      "Fern",
+      "Megumin",
+      "Frieren",
+      "Aqua",
+    ]);
+  });
+
+  it("puts characters without a kakera value last either way, by name", () => {
+    const unvalued = [character("6", "Zero", "S", 1), character("7", "Alpha", "S", 1)];
+    const sorted = [...unvalued, fern, megumin];
+
+    expect(names(sortCharacters(sorted, "kakera"))).toEqual(["Megumin", "Fern", "Alpha", "Zero"]);
+    expect(names(sortCharacters(sorted, "kakera", "asc"))).toEqual([
+      "Fern",
+      "Megumin",
+      "Alpha",
+      "Zero",
+    ]);
+  });
+
+  it("breaks kakera ties by name", () => {
+    const tied = [character("6", "Zero", "S", 1, 100), character("7", "Alpha", "S", 1, 100)];
+
+    expect(names(sortCharacters(tied, "kakera"))).toEqual(["Zero", "Alpha"]);
+    expect(names(sortCharacters(tied, "kakera", "asc"))).toEqual(["Alpha", "Zero"]);
+  });
+});
+
+describe("filterByKakera", () => {
+  const open = { kakeraMin: undefined, kakeraMax: undefined };
+
+  it("keeps everything, even characters without a value, while the range is open", () => {
+    expect(filterByKakera(all, open)).toEqual(all);
+  });
+
+  it("keeps the values within the range, both ends included", () => {
+    expect(names(filterByKakera(all, { kakeraMin: 450, kakeraMax: 800 }))).toEqual([
+      "Fern",
+      "Megumin",
+    ]);
+  });
+
+  it("leaves either end open", () => {
+    expect(names(filterByKakera(all, { ...open, kakeraMin: 800 }))).toEqual(["Frieren", "Megumin"]);
+    expect(names(filterByKakera(all, { ...open, kakeraMax: 450 }))).toEqual([
+      "Fern",
+      "Sadayo Kawakami",
+    ]);
+  });
+
+  it("drops characters without a value once a bound is set", () => {
+    expect(names(filterByKakera(all, { ...open, kakeraMin: 0 }))).not.toContain("Aqua");
   });
 });
 
@@ -179,6 +255,12 @@ describe("browseCollection", () => {
         browseCollection(all, { ...view, query: "frieren", hiddenSeries: ["Sousou no Frieren"] }),
       ),
     ).toEqual([]);
+  });
+
+  it("filters by series and kakera together", () => {
+    expect(
+      names(browseCollection(all, { ...view, hiddenSeries: ["KonoSuba"], kakeraMin: 100 })),
+    ).toEqual(["Fern", "Frieren"]);
   });
 
   it("ignores a blank search", () => {

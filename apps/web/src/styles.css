@@ -2182,7 +2182,7 @@ a.server-card:hover .server-card__light {
   background: var(--danger-soft);
 }
 
-/* Step 1: the `$mm` as Discord shows it, typed in once; the bot's 🔍 lands on it when spotted. */
+/* Step 1: the `$mmk` as Discord shows it, typed in once; the bot's 🔍 lands on it when spotted. */
 .discord-message {
   display: grid;
   grid-template-columns: 40px 1fr;
@@ -2287,7 +2287,7 @@ a.server-card:hover .server-card__light {
   }
 }
 
-/* The time left for the `$mm`, draining: a Web Animation scales the fill down to nothing. */
+/* The time left for the `$mmk`, draining: a Web Animation scales the fill down to nothing. */
 .countdown {
   display: flex;
   align-items: center;
@@ -2324,7 +2324,7 @@ a.server-card:hover .server-card__light {
   text-align: right;
 }
 
-/* Step 2: a pile of `$mm` pages; each page read turns the top one away. */
+/* Step 2: a pile of `$mmk` pages; each page read turns the top one away. */
 .page-turn {
   display: flex;
   align-items: center;
@@ -2686,10 +2686,34 @@ a.server-card:hover .server-card__light {
 /* The user's collection: cards that lean away from the mouse, like holding a trading card. */
 .collection__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: 6px 16px;
   margin-bottom: 20px;
+}
+
+.collection__stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+/* The collection's kakera, of the characters shown when filtered; values not seen yet add nothing. */
+.collection__kakera {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--kakera);
+}
+
+.collection__kakera .mudae-icon {
+  width: 16px;
+  height: 16px;
 }
 
 /* Floats in the corner as soon as the page is scrolled; rises in with a little spring. */
@@ -3189,10 +3213,62 @@ a.server-card:hover .server-card__light {
   height: 1.1em;
 }
 
-.series-filter {
-  gap: 8px;
+/* One panel for every filter: the kakera range on top, then the series, each under its own header. */
+.collection-filter {
+  gap: 0;
   width: min(360px, calc(100vw - 32px));
+  padding: 0;
+}
+
+.filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 10px;
+}
+
+.filter-section + .filter-section {
+  border-top: 1px solid var(--border);
+}
+
+.filter-section__header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 26px;
+  padding: 0 2px 0 6px;
+}
+
+.filter-section__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.filter-section__title--kakera {
+  color: var(--kakera);
+}
+
+.filter-section__title .mudae-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.filter-section__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
 }
 
 .series-filter__find {
@@ -3214,21 +3290,7 @@ a.server-card:hover .server-card__light {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.series-filter__actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 2px 0 8px;
-}
-
-.series-filter__summary {
-  flex: 1;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text-faint);
-}
-
-.series-filter__action {
+.filter-section__action {
   padding: 4px 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -3243,18 +3305,18 @@ a.server-card:hover .server-card__light {
     background-color 150ms var(--ease);
 }
 
-.series-filter__action:hover:not(:disabled) {
+.filter-section__action:hover:not(:disabled) {
   color: var(--text);
   background: var(--surface-hover);
 }
 
-.series-filter__action:disabled {
+.filter-section__action:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
 .series-filter__list {
-  max-height: min(360px, 50dvh);
+  max-height: min(280px, 36dvh);
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -3335,7 +3397,181 @@ a.server-card:hover .server-card__light {
   scale: 1;
 }
 
-.series-filter__empty {
+/* The kakera range: two fields over a slider through the collection's own values. */
+.kakera-filter__note {
+  padding: 0 6px 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.kakera-filter__fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.kakera-filter__dash {
+  padding-bottom: 7px;
+  font-weight: 800;
+  color: var(--text-faint);
+}
+
+.kakera-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kakera-field__label {
+  padding-left: 12px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.kakera-field__input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--kakera);
+  background: var(--surface);
+}
+
+.kakera-field__input::placeholder {
+  font-weight: 600;
+  color: var(--text-faint);
+}
+
+.kakera-field__input:focus-visible {
+  border-color: var(--accent-ring);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Two transparent range inputs share one rail; only their thumbs take the pointer. */
+.kakera-slider {
+  --from: 0;
+  --to: 1;
+  --thumb: 20px;
+  position: relative;
+  height: 28px;
+  margin: 0 4px;
+}
+
+.kakera-slider::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--border-strong) calc(var(--thumb) / 2 + var(--from) * (100% - var(--thumb))),
+    var(--kakera) 0 calc(var(--thumb) / 2 + var(--to) * (100% - var(--thumb))),
+    var(--border-strong) 0
+  );
+  translate: 0 -50%;
+}
+
+.kakera-slider__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+  appearance: none;
+}
+
+.kakera-slider__input[data-raised] {
+  z-index: 1;
+}
+
+.kakera-slider__input:focus-visible {
+  outline: none;
+}
+
+.kakera-slider__input::-webkit-slider-runnable-track {
+  height: 28px;
+  background: transparent;
+}
+
+.kakera-slider__input::-moz-range-track {
+  height: 28px;
+  background: transparent;
+}
+
+.kakera-slider__input::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((28px - var(--thumb)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--kakera) 18%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+  pointer-events: auto;
+  appearance: none;
+  transition: scale 180ms var(--ease);
+}
+
+.kakera-slider__input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--kakera) 18%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: scale 180ms var(--ease);
+}
+
+.kakera-slider__input::-webkit-slider-thumb:hover,
+.kakera-slider__input:active::-webkit-slider-thumb {
+  scale: 1.1;
+}
+
+.kakera-slider__input::-moz-range-thumb:hover,
+.kakera-slider__input:active::-moz-range-thumb {
+  scale: 1.1;
+}
+
+.kakera-slider__input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--popover-solid),
+    0 0 0 4px var(--accent-ring),
+    0 2px 6px rgb(0 0 0 / 0.45);
+}
+
+.kakera-slider__input:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 2px var(--popover-solid),
+    0 0 0 4px var(--accent-ring),
+    0 2px 6px rgb(0 0 0 / 0.45);
+}
+
+.series-filter__empty,
+.filter-section__empty {
   padding: 12px 8px;
   font-size: 0.9rem;
   color: var(--text-muted);
@@ -3476,6 +3712,86 @@ a.server-card:hover .server-card__light {
   object-fit: cover;
   object-position: 50% 15%;
   clip-path: inset(1px round 0.7em);
+}
+
+/* The kakera value in the top corner, over the art; hovering it tells how old it is. */
+.character-card__kakera {
+  position: absolute;
+  top: 0.55em;
+  right: 0.55em;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0.2em 0.5em 0.2em 0.35em;
+  border-radius: 999px;
+  font-size: 0.85em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  color: var(--kakera);
+  background: rgb(8 12 26 / 0.78);
+  cursor: default;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kakera) 30%, transparent);
+}
+
+/* Scales with the card on hover but never tilts, so the kakera tip always faces the screen. */
+.character-card-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  font-size: 9cqi;
+  line-height: 1.2;
+  cursor: default;
+  user-select: none;
+  pointer-events: none;
+  transition: scale 220ms var(--ease);
+}
+
+.collection-slot:hover .character-card-overlay {
+  scale: 1.2;
+}
+
+.character-card__kakera .mudae-icon {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* Under the badge: --tip-top and --tip-right follow it as the card tilts (character-card.tsx). */
+.character-card__kakera-tip {
+  position: absolute;
+  top: calc(var(--tip-top, 0px) + 6px);
+  right: var(--tip-right, 0px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0.45em 0.8em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--popover);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  translate: 0 -4px;
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--ease),
+    translate 150ms var(--ease);
+}
+
+.collection-slot:has(.character-card__kakera:hover) .character-card__kakera-tip {
+  opacity: 1;
+  translate: 0 0;
+  transition-delay: 120ms;
+}
+
+.character-card__kakera-date {
+  font-weight: 500;
+  color: var(--text-faint);
 }
 
 .character-card__info {

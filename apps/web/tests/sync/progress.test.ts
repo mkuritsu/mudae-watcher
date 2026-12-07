@@ -62,7 +62,15 @@ function failed(reason: string, missing: Array<string> = []) {
 }
 
 function character(id: string, name = `Character ${id}`): CollectionCharacter {
-  return { id, name, series: "Series", claimedAt: "2026-12-06T12:00:00.000Z", imageUrl: null };
+  return {
+    id,
+    name,
+    series: "Series",
+    claimedAt: "2026-12-06T12:00:00.000Z",
+    imageUrl: null,
+    kakera: null,
+    kakeraUpdatedAt: null,
+  };
 }
 
 describe("isActiveSync", () => {
@@ -156,7 +164,7 @@ describe("describeResult", () => {
       "1,200 characters in Nelly’s collection: 3 new, 1 gone.",
     );
     expect(describeResult(failed("not-sent"), "Nelly").detail).toBe(
-      "Mudae Watcher stopped waiting for Nelly’s $mm after five minutes. Nelly’s collection didn’t change.",
+      "Mudae Watcher stopped waiting for Nelly’s $mmk after five minutes. Nelly’s collection didn’t change.",
     );
   });
 
@@ -165,7 +173,7 @@ describe("describeResult", () => {
   });
 
   it.each([
-    ["not-sent", "No $mm arrived"],
+    ["not-sent", "No $mmk arrived"],
     ["expired", "The sync timed out"],
     ["not-found", "No character was found"],
     ["error", "The sync failed"],

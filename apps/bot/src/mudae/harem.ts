@@ -1,3 +1,4 @@
+import type { HaremCharacter } from "@mudae-watcher/service-contract";
 import type { APIEmbed } from "discord.js";
 
 import { parseCharacterRoll } from "./roll.ts";
@@ -6,24 +7,28 @@ import { parseCharacterRoll } from "./roll.ts";
 export type HaremPage = {
   page: number;
   pageCount: number;
-  names: Array<string>;
+  characters: Array<HaremCharacter>;
   imageUrl: string | null;
 };
 
-// The bare command shows the sender's harem and a mention someone else's (`$mm @user`). Anything
-// else can filter the harem (`$mm Re:Zero`), and a sync must read the whole collection.
-const haremCommandPattern = /^\$(?:mm|mymarry|harem)(?:\s+<@!?(\d+)>)?$/i;
+// A sync reads `$mmk`, the harem with each character's kakera value: the bare command shows the
+// sender's harem and a mention someone else's (`$mmk @user`). Anything else can filter the harem
+// (`$mmk Re:Zero`), and a sync must read the whole collection.
+const haremCommandPattern = /^\$(?:mm|mymarry|harem)k(?:\s+<@!?(\d+)>)?$/i;
 
 const pageCounterPattern = /(\d+)\s*\/\s*(\d+)/;
 
 const customEmojiPattern = /<a?:\w+:\d+>/g;
 const markupPattern = /\*\*|__|~~|\|\||[*`]|​/g;
+// "345 ka", "(345 ka)" or "345<:kakera:…>", with the separator before it.
+const kakeraPattern = /(?:\s+[-·|])?(?:^|\s+)\(?(\d[\d,.]*)\s*(?:ka\b|<a?:kakera\w*:\d+>)\)?/giu;
 const imageLinkPattern = /\s+-\s+<?https?:\/\/\S+>?$/;
 const keysPattern = /\s+·\s+.*$/;
-const kakeraPattern = /\s+\(?[\d,.]+\s*ka\)?$/i;
+const leadingSeparatorPattern = /^[\s\-·|]+/;
+const trailingSeparatorPattern = /[\s\-·|]+$/;
 const edgeEmojiPattern =
   /^(?:\p{Extended_Pictographic}️?\s*)+|(?:\s*\p{Extended_Pictographic}️?)+$/gu;
-const summaryPattern = /total value|kakera|^[\d,.]+\s*ka$/i;
+const summaryPattern = /total value|kakera/i;
 
 function httpsUrl(url: string | undefined): string | null {
   return url && URL.canParse(url) && new URL(url).protocol === "https:" ? url : null;
@@ -35,17 +40,30 @@ export function haremCommandOwner(content: string, senderId: string): string | n
   return match ? (match[1] ?? senderId) : null;
 }
 
-// A harem line is a character's name, which flags may follow with keys, kakera or an image link.
-export function parseHaremLine(line: string): string | null {
-  const name = line
+function parseKakera(digits: string): number | null {
+  const value = Number(digits.replaceAll(/[,.]/g, ""));
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+// A harem line is a character's name, which flags may follow with keys, the character's kakera
+// value or an image link.
+export function parseHaremLine(line: string): HaremCharacter | null {
+  const text = line.replaceAll(markupPattern, "");
+  const values = [...text.matchAll(kakeraPattern)];
+  const digits = values.at(-1)?.[1];
+  const name = text
+    .replaceAll(kakeraPattern, "")
     .replaceAll(customEmojiPattern, "")
-    .replaceAll(markupPattern, "")
+    .replace(leadingSeparatorPattern, "")
     .replace(imageLinkPattern, "")
     .replace(keysPattern, "")
-    .replace(kakeraPattern, "")
     .replaceAll(edgeEmojiPattern, "")
+    .replace(trailingSeparatorPattern, "")
     .trim();
-  return name && !summaryPattern.test(name) ? name : null;
+  if (!name || summaryPattern.test(name)) {
+    return null;
+  }
+  return { name, kakera: digits === undefined ? null : parseKakera(digits) };
 }
 
 // Mudae shows one page at a time and edits the message as its owner turns them; the footer counts
@@ -61,9 +79,9 @@ export function parseHaremPage(embeds: ReadonlyArray<APIEmbed>): HaremPage | nul
   if (page < 1 || page > pageCount) {
     return null;
   }
-  const names = embed.description.split("\n").flatMap((line) => {
-    const name = parseHaremLine(line);
-    return name ? [name] : [];
+  const characters = embed.description.split("\n").flatMap((line) => {
+    const character = parseHaremLine(line);
+    return character ? [character] : [];
   });
-  return { page, pageCount, names, imageUrl: httpsUrl(embed.thumbnail?.url) };
+  return { page, pageCount, characters, imageUrl: httpsUrl(embed.thumbnail?.url) };
 }

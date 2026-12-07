@@ -12,6 +12,7 @@ import {
   browseCollection,
   countSeries,
 } from "../../../collection/browse.ts";
+import { formatKakera, totalKakera } from "../../../collection/kakera.ts";
 import { isEmptyView, restoreView, saveView } from "../../../collection/saved-view.ts";
 import { useArrivals } from "../../../collection/use-arrivals.ts";
 import { useFlip } from "../../../collection/use-flip.ts";
@@ -25,6 +26,7 @@ import { useServerMorph } from "../../../components/server-morph.ts";
 import { SyncWithMudae } from "../../../components/sync-dialog.tsx";
 import { useFirstVisit } from "../../../first-visit.ts";
 import { entranceWave } from "../../../guilds.ts";
+import { KakeraIcon } from "../../../landing/mudae-icons.tsx";
 import { rememberServer } from "../../../last-server.ts";
 import { collectionQuery, guildsQuery, membersQuery } from "../../../queries.ts";
 import { loadCollection, loadGuilds, loadMembers } from "../../../session.ts";
@@ -32,9 +34,12 @@ import { useSettings } from "../../../settings.ts";
 import { possessive } from "../../../sync/progress.ts";
 import { useSyncs } from "../../../sync/use-syncs.ts";
 
-// Whose collection is shown (`member`, the viewer's own without it) and its search, sort and
-// series filters, kept in the URL. The sort and filters are also saved in local storage for each
-// member's collection and restored on the next visit (`saved-view.ts`).
+// Digits in the URL stay strings (see router.tsx).
+const KakeraBound = z.coerce.number().int().min(0).optional().catch(undefined);
+
+// Whose collection is shown (`member`, the viewer's own without it) and its search, sort, series
+// and kakera filters, kept in the URL. The sort and filters are also saved in local storage for
+// each member's collection and restored on the next visit (`saved-view.ts`).
 const CollectionSearch = z.object({
   member: z.string().regex(/^\d+$/).optional().catch(undefined),
   q: z.string().optional().catch(undefined),
@@ -42,6 +47,8 @@ const CollectionSearch = z.object({
   order: z.enum(SORT_ORDERS).optional().catch(undefined),
   series: z.array(z.string()).optional().catch(undefined),
   hide: z.array(z.string()).optional().catch(undefined),
+  kmin: KakeraBound,
+  kmax: KakeraBound,
 });
 type CollectionSearch = z.infer<typeof CollectionSearch>;
 
@@ -52,6 +59,8 @@ function toView(search: CollectionSearch): CollectionView {
     order: search.order,
     onlySeries: search.series ?? [],
     hiddenSeries: search.hide ?? [],
+    kakeraMin: search.kmin,
+    kakeraMax: search.kmax,
   };
 }
 
@@ -62,6 +71,8 @@ function toSearch(view: CollectionView): Omit<CollectionSearch, "member"> {
     order: view.order,
     series: view.onlySeries.length > 0 ? [...view.onlySeries] : undefined,
     hide: view.hiddenSeries.length > 0 ? [...view.hiddenSeries] : undefined,
+    kmin: view.kakeraMin,
+    kmax: view.kakeraMax,
   };
 }
 
@@ -197,12 +208,14 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
   const navigate = useNavigate({ from: Route.fullPath });
   const view = toView(search);
   const query = useDeferredValue(view.query);
-  const { sort, order, series, hide } = search;
+  const { sort, order, series, hide, kmin, kmax } = search;
   const shown = useMemo(
-    () => browseCollection(characters, toView({ q: query, sort, order, series, hide })),
-    [characters, query, sort, order, series, hide],
+    () => browseCollection(characters, toView({ q: query, sort, order, series, hide, kmin, kmax })),
+    [characters, query, sort, order, series, hide, kmin, kmax],
   );
   const seriesCounts = useMemo(() => countSeries(characters), [characters]);
+  const kakera = useMemo(() => totalKakera(characters), [characters]);
+  const shownKakera = useMemo(() => totalKakera(shown), [shown]);
   const ids = useMemo(() => characters.map(({ id }) => id), [characters]);
   const [toolbarKey, setToolbarKey] = useState(0);
   const entranceRef = useRef(firstVisit);
@@ -231,7 +244,14 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
 
   // The toolbar keeps its own copy of the search text, so it starts over once the URL is cleared.
   function clearAll() {
-    show({ ...view, query: "", onlySeries: [], hiddenSeries: [] })
+    show({
+      ...view,
+      query: "",
+      onlySeries: [],
+      hiddenSeries: [],
+      kakeraMin: undefined,
+      kakeraMax: undefined,
+    })
       .then(() => {
         setToolbarKey((key) => key + 1);
       })
@@ -258,12 +278,28 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
         <h2 className="collection__title" id="collection-title" tabIndex={-1} ref={titleRef}>
           {ownerName === null ? "Your collection" : `${possessive(ownerName)} collection`}
         </h2>
-        <p className="collection__count">
-          {shown.length === characters.length ? "" : `${shown.length} of `}
-          {characters.length} {characters.length === 1 ? "character" : "characters"}
-        </p>
+        <div className="collection__stats">
+          <p className="collection__count">
+            {shown.length === characters.length ? "" : `${shown.length} of `}
+            {characters.length} {characters.length === 1 ? "character" : "characters"}
+          </p>
+          {kakera > 0 ? (
+            <p className="collection__kakera">
+              <KakeraIcon />
+              {shownKakera === kakera ? "" : `${formatKakera(shownKakera)} of `}
+              {formatKakera(kakera)}
+              <span className="visually-hidden"> kakera</span>
+            </p>
+          ) : null}
+        </div>
       </div>
-      <CollectionToolbar key={toolbarKey} view={view} series={seriesCounts} onChange={update} />
+      <CollectionToolbar
+        key={toolbarKey}
+        view={view}
+        series={seriesCounts}
+        characters={characters}
+        onChange={update}
+      />
       {shown.length === 0 ? (
         <div className="collection__empty">
           <p>No characters match.</p>

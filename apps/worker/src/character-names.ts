@@ -2,20 +2,23 @@ const parenthesizedTagPattern = /^(.*\S)\s*\(([^()]+)\)$/;
 
 export type Named = { characterId: string; uniqueName: string };
 
-export type NameMatches<T> = { found: Array<T>; missing: Array<string> };
+// `entry`: what named the character, such as a `$mmk` line.
+export type NameMatch<E, T> = { entry: E; character: T };
+
+export type NameMatches<E, T> = { found: Array<NameMatch<E, T>>; missing: Array<string> };
 
 export function nameKey(name: string): string {
   return name.normalize("NFKC").trim().replaceAll(/\s+/g, " ").toLowerCase();
 }
 
-// Uniquely named, keeping the first spelling of each name.
-export function uniqueNames(names: Iterable<string>): Array<string> {
-  const byKey = new Map<string, string>();
-  for (const name of names) {
-    const trimmed = name.trim();
-    const key = nameKey(trimmed);
+// Uniquely named, keeping the first of each name, its name trimmed.
+export function uniqueByName<E extends { name: string }>(entries: Iterable<E>): Array<E> {
+  const byKey = new Map<string, E>();
+  for (const entry of entries) {
+    const name = entry.name.trim();
+    const key = nameKey(name);
     if (key && !byKey.has(key)) {
-      byKey.set(key, trimmed);
+      byKey.set(key, { ...entry, name });
     }
   }
   return [...byKey.values()];
@@ -60,19 +63,20 @@ export function charactersNamed<T extends Named>(name: string, index: NameIndex<
   return [];
 }
 
-export function matchNames<T extends Named>(
-  names: ReadonlyArray<string>,
+// A character named by several entries is found once, with the last of them.
+export function matchNames<E extends { name: string }, T extends Named>(
+  entries: ReadonlyArray<E>,
   characters: Iterable<T>,
-): NameMatches<T> {
+): NameMatches<E, T> {
   const index = indexByName(characters);
-  const found = new Map<string, T>();
+  const found = new Map<string, NameMatch<E, T>>();
   const missing: Array<string> = [];
-  for (const name of names) {
-    const [match, ...others] = charactersNamed(name, index);
+  for (const entry of entries) {
+    const [match, ...others] = charactersNamed(entry.name, index);
     if (match && others.length === 0) {
-      found.set(match.characterId, match);
+      found.set(match.characterId, { entry, character: match });
     } else {
-      missing.push(name);
+      missing.push(entry.name);
     }
   }
   return { found: [...found.values()], missing };

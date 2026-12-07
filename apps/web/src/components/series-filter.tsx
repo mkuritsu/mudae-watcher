@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { SeriesCount } from "../collection/browse.ts";
-import { usePopover } from "./use-popover.ts";
 
 type SeriesFilterProps = {
   series: ReadonlyArray<SeriesCount>;
@@ -17,9 +16,9 @@ function normalize(text: string) {
 }
 
 export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
-  const { open, rootRef, triggerRef, panelId, toggle } = usePopover();
   const [find, setFind] = useState("");
   const findRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
   const disabled = series.length - enabled.size;
 
   const shown = useMemo(() => {
@@ -28,10 +27,8 @@ export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
   }, [series, find]);
 
   useEffect(() => {
-    if (open) {
-      findRef.current?.focus();
-    }
-  }, [open]);
+    findRef.current?.focus();
+  }, []);
 
   function setAll(on: boolean) {
     onChange(new Set(on ? series.map((entry) => entry.series) : []));
@@ -46,98 +43,70 @@ export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
   }
 
   return (
-    <div className="toolbar-popover toolbar-popover--wide" ref={rootRef}>
-      <button
-        className={`toolbar-button${disabled > 0 ? " toolbar-button--active" : ""}`}
-        type="button"
-        ref={triggerRef}
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        aria-label={disabled > 0 ? `Series, ${disabled} hidden` : "Series"}
-        onClick={toggle}
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M4 5h16l-6 7.5V19l-4 1.5v-8z" />
-        </svg>
-        Series
-        {disabled > 0 ? (
-          <span className="toolbar-button__badge" aria-hidden="true">
-            {disabled}
-          </span>
-        ) : null}
-        <svg className="toolbar-button__caret" viewBox="0 0 12 12" aria-hidden="true">
-          <path d="m3 4.5 3 3 3-3" />
-        </svg>
-      </button>
-      {open ? (
-        <div
-          className="toolbar-popover__panel series-filter"
-          id={panelId}
-          role="dialog"
-          aria-label="Filter by series"
+    <section className="filter-section series-filter" aria-labelledby={titleId}>
+      <div className="filter-section__header">
+        <h3 className="filter-section__title" id={titleId}>
+          Series
+        </h3>
+        <span className="filter-section__summary">
+          {enabled.size} of {series.length} shown
+        </span>
+        <button
+          className="filter-section__action"
+          type="button"
+          disabled={disabled === 0}
+          onClick={() => {
+            setAll(true);
+          }}
         >
-          <input
-            className="series-filter__find"
-            type="search"
-            ref={findRef}
-            value={find}
-            placeholder="Find a series"
-            aria-label="Find a series"
-            onChange={(event) => {
-              setFind(event.target.value);
-            }}
-          />
-          <div className="series-filter__actions">
-            <span className="series-filter__summary">
-              {enabled.size} of {series.length} shown
-            </span>
-            <button
-              className="series-filter__action"
-              type="button"
-              disabled={disabled === 0}
-              onClick={() => {
-                setAll(true);
-              }}
-            >
-              Enable all
-            </button>
-            <button
-              className="series-filter__action"
-              type="button"
-              disabled={enabled.size === 0}
-              onClick={() => {
-                setAll(false);
-              }}
-            >
-              Disable all
-            </button>
-          </div>
-          {shown.length === 0 ? (
-            <p className="series-filter__empty">No series match.</p>
-          ) : (
-            <ul className="series-filter__list">
-              {shown.map(({ series: name, count }) => (
-                <li key={name}>
-                  <label className="series-option">
-                    <input
-                      className="checkbox"
-                      type="checkbox"
-                      checked={enabled.has(name)}
-                      onChange={() => {
-                        toggleSeries(name);
-                      }}
-                    />
-                    <span className="series-option__name" title={name}>
-                      {name}
-                    </span>
-                    <span className="series-option__count">{count}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-    </div>
+          Enable all
+        </button>
+        <button
+          className="filter-section__action"
+          type="button"
+          disabled={enabled.size === 0}
+          onClick={() => {
+            setAll(false);
+          }}
+        >
+          Disable all
+        </button>
+      </div>
+      <input
+        className="series-filter__find"
+        type="search"
+        ref={findRef}
+        value={find}
+        placeholder="Find a series"
+        aria-label="Find a series"
+        onChange={(event) => {
+          setFind(event.target.value);
+        }}
+      />
+      {shown.length === 0 ? (
+        <p className="filter-section__empty">No series match.</p>
+      ) : (
+        <ul className="series-filter__list">
+          {shown.map(({ series: name, count }) => (
+            <li key={name}>
+              <label className="series-option">
+                <input
+                  className="checkbox"
+                  type="checkbox"
+                  checked={enabled.has(name)}
+                  onChange={() => {
+                    toggleSeries(name);
+                  }}
+                />
+                <span className="series-option__name" title={name}>
+                  {name}
+                </span>
+                <span className="series-option__count">{count}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

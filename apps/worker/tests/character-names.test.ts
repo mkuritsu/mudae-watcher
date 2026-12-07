@@ -7,7 +7,7 @@ import {
   matchNames,
   nameKey,
   nameQueries,
-  uniqueNames,
+  uniqueByName,
 } from "../src/character-names.ts";
 
 function character(characterId: string, uniqueName: string) {
@@ -32,11 +32,15 @@ describe("nameKey", () => {
   });
 });
 
-describe("uniqueNames", () => {
+function named(...names: Array<string>) {
+  return names.map((name, index) => ({ name, kakera: index }));
+}
+
+describe("uniqueByName", () => {
   it("drops blank names and repeats, ignoring case and spacing", () => {
-    expect(uniqueNames(["Rem", " rem ", "", "Satoru  Gojo", "satoru gojo"])).toEqual([
-      "Rem",
-      "Satoru  Gojo",
+    expect(uniqueByName(named(" Rem ", "rem", "", "Satoru  Gojo", "satoru gojo"))).toEqual([
+      { name: "Rem", kakera: 0 },
+      { name: "Satoru  Gojo", kakera: 3 },
     ]);
   });
 });
@@ -90,16 +94,24 @@ describe("charactersNamed", () => {
 });
 
 describe("matchNames", () => {
-  it("finds each name's character once", () => {
-    expect(matchNames(["Rem", "Rem (DN)", "rem {dn}", "Kokoro"], catalog)).toEqual({
-      found: [rem, remDn, kokoro],
+  it("finds each name's character once, with the last entry naming it", () => {
+    const entries = named("Rem", "Rem (DN)", "rem {dn}", "Kokoro");
+
+    expect(matchNames(entries, catalog)).toEqual({
+      found: [
+        { entry: entries[0], character: rem },
+        { entry: entries[2], character: remDn },
+        { entry: entries[3], character: kokoro },
+      ],
       missing: [],
     });
   });
 
   it("reports names that match no character", () => {
-    expect(matchNames(["Rem", "Nobody", "Kokoro (XX)"], catalog)).toEqual({
-      found: [rem],
+    const entries = named("Rem", "Nobody", "Kokoro (XX)");
+
+    expect(matchNames(entries, catalog)).toEqual({
+      found: [{ entry: entries[0], character: rem }],
       missing: ["Nobody", "Kokoro (XX)"],
     });
   });
@@ -107,10 +119,10 @@ describe("matchNames", () => {
   it("reports a name that several characters share", () => {
     const twin = character("2", "rem");
 
-    expect(matchNames(["Rem"], [rem, twin])).toEqual({ found: [], missing: ["Rem"] });
+    expect(matchNames(named("Rem"), [rem, twin])).toEqual({ found: [], missing: ["Rem"] });
   });
 
   it("matches nothing in an empty catalog", () => {
-    expect(matchNames(["Rem"], [])).toEqual({ found: [], missing: ["Rem"] });
+    expect(matchNames(named("Rem"), [])).toEqual({ found: [], missing: ["Rem"] });
   });
 });

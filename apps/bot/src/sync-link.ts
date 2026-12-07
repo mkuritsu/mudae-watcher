@@ -42,7 +42,7 @@ export function reconnectDelay(failures: number): number {
   return Math.min(MIN_RECONNECT_MS * 2 ** failures, MAX_RECONNECT_MS);
 }
 
-// Keeps a WebSocket open to the worker, which tells the bot whose `$mm` to read. It reconnects
+// Keeps a WebSocket open to the worker, which tells the bot whose `$mmk` to read. It reconnects
 // with a growing delay, and pings to notice a connection that died silently.
 export class SyncLink {
   private readonly options: SyncLinkOptions;

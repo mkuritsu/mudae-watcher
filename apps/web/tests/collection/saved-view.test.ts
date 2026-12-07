@@ -36,6 +36,19 @@ describe("saved collection view", () => {
     expect(isEmptyView(restoreView("2", "a", {}))).toBe(true);
   });
 
+  it("restores the kakera range", () => {
+    saveView("1", "a", { kmin: 100, kmax: 1500 });
+
+    expect(restoreView("1", "a", {})).toEqual({ kmin: 100, kmax: 1500 });
+    expect(restoreView("1", "a", { kmax: 300 })).toEqual({});
+  });
+
+  it("keeps a kakera range of 0", () => {
+    saveView("1", "a", { kmin: 0 });
+
+    expect(restoreView("1", "a", {})).toEqual({ kmin: 0 });
+  });
+
   it("restores only what the URL does not set", () => {
     saveView("1", "a", { sort: "name", series: ["Bleach"] });
 
@@ -53,7 +66,10 @@ describe("saved collection view", () => {
   });
 
   it("ignores saved values it does not understand", () => {
-    localStorage.setItem("mudae-watcher:collection-view:1:a", JSON.stringify({ sort: "kakera" }));
+    localStorage.setItem(
+      "mudae-watcher:collection-view:1:a",
+      JSON.stringify({ sort: "rarity", kmin: -5 }),
+    );
     localStorage.setItem("mudae-watcher:collection-view:1:b", "{not json");
 
     expect(isEmptyView(restoreView("1", "a", {}))).toBe(true);

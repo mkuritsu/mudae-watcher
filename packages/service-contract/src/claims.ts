@@ -13,10 +13,14 @@ export type GuildUser = z.infer<typeof GuildUser>;
 export const RecordClaimParams = z.compile(z.object({ guildId: z.string() }));
 export type RecordClaimParams = z.infer<typeof RecordClaimParams>;
 
+export const Kakera = z.int().min(0);
+
+// `kakera`: the character's value in this guild, as the claimed roll shows it.
 export const RecordClaimRequest = z.compile(
   z.object({
     user: GuildUser,
     characterId: z.string().regex(/^\d+$/, "must be a Mudae character ID"),
+    kakera: Kakera,
   }),
 );
 export type RecordClaimRequest = z.infer<typeof RecordClaimRequest>;
@@ -30,6 +34,8 @@ export const OwnedCharacter = z.compile(
     ownerId: z.string(),
     claimedAt: z.iso.datetime(),
     imageUrl: z.url().nullable(),
+    kakera: Kakera.nullable(),
+    kakeraUpdatedAt: z.iso.datetime().nullable(),
   }),
 );
 export type OwnedCharacter = z.infer<typeof OwnedCharacter>;

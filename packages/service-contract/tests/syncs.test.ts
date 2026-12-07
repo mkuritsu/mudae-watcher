@@ -3,6 +3,7 @@ import { compile } from "zod";
 
 import {
   BotSyncMessage,
+  HaremCharacter,
   ListeningSync,
   RecordHaremPageRequest,
   RecordHaremPageResponse,
@@ -22,7 +23,10 @@ const page = {
   messageId: "300000000000000003",
   page: 2,
   pageCount: 3,
-  names: ["Megumi Sakura", "Tsubame Koyasu"],
+  characters: [
+    { name: "Megumi Sakura", kakera: 512 },
+    { name: "Tsubame Koyasu", kakera: null },
+  ],
 };
 
 describe("RecordHaremPageRequest", () => {
@@ -37,9 +41,9 @@ describe("RecordHaremPageRequest", () => {
   });
 
   it("accepts an empty page", () => {
-    expect(RecordHaremPageRequest.parse({ ...page, names: [] })).toStrictEqual({
+    expect(RecordHaremPageRequest.parse({ ...page, characters: [] })).toStrictEqual({
       ...page,
-      names: [],
+      characters: [],
     });
   });
 
@@ -47,7 +51,10 @@ describe("RecordHaremPageRequest", () => {
     ["page 0", { ...page, page: 0 }],
     ["a fractional page", { ...page, page: 1.5 }],
     ["no pages", { ...page, pageCount: 0 }],
-    ["an empty name", { ...page, names: [""] }],
+    ["an empty name", { ...page, characters: [{ name: "", kakera: 1 }] }],
+    ["negative kakera", { ...page, characters: [{ name: "Rem", kakera: -1 }] }],
+    ["fractional kakera", { ...page, characters: [{ name: "Rem", kakera: 1.5 }] }],
+    ["names without kakera", { ...page, characters: undefined, names: ["Rem"] }],
     ["a thumbnail that is not https", { ...page, imageUrl: "http://mudae.net/a.png" }],
   ])("rejects %s", (_, body) => {
     expect(RecordHaremPageRequest.safeParse(body).success).toBe(false);
@@ -71,6 +78,7 @@ describe("compiled schemas", () => {
       ListeningSync,
       BotSyncMessage,
       SyncParams,
+      HaremCharacter,
       RecordHaremPageRequest,
       RecordHaremPageResponse,
     }),

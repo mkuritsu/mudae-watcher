@@ -27,6 +27,7 @@ import { timingSafeEqual } from "hono/utils/buffer";
 import type { z } from "zod";
 import { prettifyError } from "zod";
 
+import { isoTime } from "./collection-character.ts";
 import type { CharacterChanges, ClaimResult, OwnedCharacter as StoredCharacter } from "./guild.ts";
 import { guild, registrations, syncs } from "./stubs.ts";
 
@@ -100,10 +101,8 @@ async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claim
   if (!(await registrations(c.env).has(guildId))) {
     return c.json({ error: `Guild ${guildId} is not registered` } satisfies ApiError, 404);
   }
-  const result = await guild(c.env, guildId).recordClaim(
-    request.data.user,
-    request.data.characterId,
-  );
+  const { user, characterId, kakera } = request.data;
+  const result = await guild(c.env, guildId).recordClaim(user, characterId, kakera);
   return c.json(toClaimResponse(result) satisfies RecordClaimResponse);
 }
 
@@ -117,7 +116,11 @@ function toClaimResponse(result: ClaimResult): RecordClaimResponse {
 }
 
 function toOwnedCharacter(character: StoredCharacter): OwnedCharacter {
-  return { ...character, claimedAt: new Date(character.claimedAt).toISOString() };
+  return {
+    ...character,
+    claimedAt: new Date(character.claimedAt).toISOString(),
+    kakeraUpdatedAt: isoTime(character.kakeraUpdatedAt),
+  };
 }
 
 function toOwnershipChanges(changes: CharacterChanges): OwnershipChanges {
@@ -193,7 +196,7 @@ async function recordTrade(c: Context<{ Bindings: Env }, "/guilds/:guildId/trade
   return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
-// The bot keeps this socket open to learn whose `$mm` to read (see `Syncs`).
+// The bot keeps this socket open to learn whose `$mmk` to read (see `Syncs`).
 async function syncSocket(c: Context<{ Bindings: Env }>) {
   if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
     return c.json({ error: "Expected a WebSocket upgrade" } satisfies ApiError, 426);
