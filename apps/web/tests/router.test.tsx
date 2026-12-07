@@ -761,7 +761,7 @@ describe("server page", () => {
     fireEvent.change(min, { target: { value: "400" } });
     fireEvent.keyDown(min, { key: "Enter" });
     await screen.findByRole("button", { name: "Clear search and filters" });
-    expect(router.state.location.search).toMatchObject({ kmin: 400 });
+    expect(router.state.location.search).toMatchObject({ kmin: "400" });
     expect(screen.getByRole("button", { name: "Filters, kakera 400+" })).toBeTruthy();
 
     fireEvent.click(within(panel).getByRole("button", { name: "Reset" }));
@@ -785,7 +785,7 @@ describe("server page", () => {
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Pricey Character"]);
     });
-    expect(router.state.location.search).toMatchObject({ kmin: 900 });
+    expect(router.state.location.search).toMatchObject({ kmin: "900" });
   });
 
   it("restores the sort from the URL", async () => {
@@ -1225,7 +1225,20 @@ describe("other members' collections", () => {
     ).toBeTruthy();
   });
 
+  it("keeps a member ID that a number could hold exactly as a string", async () => {
+    const nan: Member = { ...rem, id: "930479212752691300", displayName: "Nan" };
+    routes.set(`GET /api/guilds/${harem.id}/members`, () => Response.json({ members: [nan] }));
+    routes.set(`GET ${collectionPath(harem.id, nan.id)}`, () => Response.json({ characters: [] }));
+    const router = renderApp(`/servers/${harem.id}?member=${nan.id}`);
+
+    expect(
+      await screen.findByRole("heading", { name: "Nan hasn’t claimed anyone here yet" }),
+    ).toBeTruthy();
+    expect(router.state.location.search).toEqual({ member: nan.id });
+  });
+
   it("shows the viewer's own collection for someone who isn't a member", async () => {
+    routes.set(`GET ${collectionPath(harem.id, "12345")}`, () => Response.json({ characters: [] }));
     const router = renderApp(`/servers/${harem.id}?member=12345`);
 
     await screen.findByRole("region", { name: "Your collection" });
