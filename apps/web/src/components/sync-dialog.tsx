@@ -11,6 +11,7 @@ import type { FinishedSync, SyncPage } from "../sync/progress.ts";
 import {
   SYNC_PAGES,
   describeResult,
+  failedStep,
   formatCountdown,
   fraction,
   isActiveSync,
@@ -21,6 +22,7 @@ import {
   pageOf,
   plural,
   possessive,
+  readEveryPage,
   switchDelay,
 } from "../sync/progress.ts";
 import type { SyncFeed } from "../sync/use-syncs.ts";
@@ -329,21 +331,6 @@ function PageFrame({
   );
 }
 
-function failedStep(sync: Sync | undefined): SyncPage | null {
-  if (sync?.status !== "failed") {
-    return null;
-  }
-  switch (sync.reason) {
-    case "not-sent":
-      return "send";
-    case "expired":
-      return "read";
-    case "not-found":
-    case "error":
-      return "save";
-  }
-}
-
 function SyncStepper({ page, sync }: { page: SyncPage; sync: Sync | undefined }) {
   const failed = failedStep(sync);
   const reached = page === "result" && failed ? pageIndex(failed) : pageIndex(page);
@@ -563,7 +550,7 @@ function ReadPage({ sync, current, cancelling, onCancel }: ReadPageProps) {
   if (thumbnail && thumbnail !== image) {
     setImage(thumbnail);
   }
-  const complete = sync?.status === "saving" || sync?.status === "done";
+  const complete = readEveryPage(sync);
   const pageCount = last?.pageCount ?? null;
   const pagesRead = complete ? (pageCount ?? 1) : (last?.pagesRead ?? 0);
   const cover =

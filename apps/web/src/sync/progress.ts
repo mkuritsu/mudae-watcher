@@ -38,6 +38,27 @@ export function pageOf(sync: Sync | undefined): SyncPage {
   }
 }
 
+// The step a failed sync stopped at.
+export function failedStep(sync: Sync | undefined): SyncPage | null {
+  if (sync?.status !== "failed") {
+    return null;
+  }
+  switch (sync.reason) {
+    case "not-sent":
+      return "send";
+    case "expired":
+      return "read";
+    case "not-found":
+    case "error":
+      return "save";
+  }
+}
+
+// Whether every page of the `$mmk` was read, even if saving its characters then failed.
+export function readEveryPage(sync: Sync | undefined): boolean {
+  return sync?.status === "saving" || sync?.status === "done" || failedStep(sync) === "save";
+}
+
 export function pageIndex(page: SyncPage): number {
   return SYNC_PAGES.indexOf(page);
 }

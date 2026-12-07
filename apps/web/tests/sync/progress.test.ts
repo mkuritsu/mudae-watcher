@@ -8,6 +8,7 @@ import {
   PAGE_HOLD_MS,
   addToCollection,
   describeResult,
+  failedStep,
   formatCountdown,
   fraction,
   isActiveSync,
@@ -15,6 +16,7 @@ import {
   latestSync,
   nextPage,
   pageOf,
+  readEveryPage,
   switchDelay,
 } from "../../src/sync/progress.ts";
 
@@ -121,6 +123,36 @@ describe("nextPage", () => {
   it("goes straight to the result of a failure", () => {
     expect(nextPage("send", failed("not-sent"))).toBe("result");
     expect(nextPage("read", failed("expired"))).toBe("result");
+  });
+});
+
+describe("failedStep", () => {
+  it("is the step a failed sync stopped at", () => {
+    expect(failedStep(reading)).toBeNull();
+    expect(failedStep(failed("not-sent"))).toBe("send");
+    expect(failedStep(failed("expired"))).toBe("read");
+    expect(failedStep(failed("not-found"))).toBe("save");
+    expect(failedStep(failed("error"))).toBe("save");
+  });
+});
+
+describe("readEveryPage", () => {
+  it("is false while pages are still being turned", () => {
+    expect(readEveryPage(undefined)).toBe(false);
+    expect(readEveryPage(waiting)).toBe(false);
+    expect(readEveryPage(reading)).toBe(false);
+  });
+
+  it("stays true when saving the characters fails", () => {
+    expect(readEveryPage(saving)).toBe(true);
+    expect(readEveryPage(done())).toBe(true);
+    expect(readEveryPage(failed("not-found"))).toBe(true);
+    expect(readEveryPage(failed("error"))).toBe(true);
+  });
+
+  it("is false when the pages stopped coming", () => {
+    expect(readEveryPage(failed("not-sent"))).toBe(false);
+    expect(readEveryPage(failed("expired"))).toBe(false);
   });
 });
 
