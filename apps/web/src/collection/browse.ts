@@ -3,7 +3,7 @@ import Fuse from "fuse.js";
 
 export const SORT_KEYS = ["name", "series", "claimed", "kakera"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
-export const DEFAULT_SORT: SortKey = "name";
+export const DEFAULT_SORT: SortKey = "claimed";
 
 export const SORT_ORDERS = ["asc", "desc"] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];

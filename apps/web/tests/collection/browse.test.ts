@@ -229,13 +229,13 @@ describe("searchCharacters", () => {
 });
 
 describe("browseCollection", () => {
-  it("sorts by name by default", () => {
+  it("sorts by claim date, newest first, by default", () => {
     expect(names(browseCollection(all, view))).toEqual([
-      "Aqua",
       "Fern",
+      "Aqua",
       "Frieren",
-      "Megumin",
       "Sadayo Kawakami",
+      "Megumin",
     ]);
   });
 
