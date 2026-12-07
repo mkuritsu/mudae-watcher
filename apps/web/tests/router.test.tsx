@@ -818,6 +818,27 @@ describe("server page", () => {
     });
   });
 
+  it("plays the entrance of the cards a filter shows again, not of those already shown", async () => {
+    const entered = watchEntrances();
+    renderApp(`/servers/${harem.id}`);
+    const panel = await openFilters("Series");
+    await vi.waitFor(() => {
+      expect(entered()).toHaveLength(2);
+    });
+
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /Some Series/ }));
+    await vi.waitFor(() => {
+      expect(cardNames()).toEqual(["Another Character"]);
+    });
+    expect(entered()).toEqual([]);
+
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /Some Series/ }));
+    await vi.waitFor(() => {
+      expect(cardNames()).toHaveLength(2);
+    });
+    expect(entered()).toEqual(["Some Character"]);
+  });
+
   it("disables every series, then shows only the ones turned back on", async () => {
     const router = renderApp(`/servers/${harem.id}`);
     const panel = await openFilters("Series");
@@ -1145,12 +1166,55 @@ describe("syncing with Mudae", () => {
   });
 });
 
+// The names of the cards that played their entrance since the last call.
+function watchEntrances() {
+  const animate = vi.spyOn(Element.prototype, "animate");
+  return () => {
+    const entered = animate.mock.calls.flatMap(([keyframes], index) => {
+      const card = animate.mock.contexts[index];
+      const first = Array.isArray(keyframes) ? keyframes[0] : undefined;
+      return isElement(card) &&
+        card.classList.contains("character-card") &&
+        first?.["opacity"] === 0
+        ? [card.querySelector(".character-card__name")?.textContent ?? ""]
+        : [];
+    });
+    animate.mockClear();
+    return entered;
+  };
+}
+
+function isElement(value: unknown): value is Element {
+  return typeof value === "object" && value !== null && "classList" in value;
+}
+
 async function openPicker() {
   fireEvent.click(await screen.findByRole("button", { name: "Showing your collection" }));
   return within(screen.getByRole("dialog", { name: "Collections" }));
 }
 
 describe("other members' collections", () => {
+  it("plays the cards' entrance every time a collection is opened", async () => {
+    const entered = watchEntrances();
+    renderApp(`/servers/${harem.id}`);
+    await vi.waitFor(() => {
+      expect(cardNames()).toHaveLength(2);
+    });
+    expect(entered()).toEqual(cardNames());
+
+    fireEvent.click((await openPicker()).getByRole("link", { name: /Rem/ }));
+    await vi.waitFor(() => {
+      expect(entered()).toEqual(["Rem's Pick"]);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Showing Rem’s collection" }));
+    const picker = within(screen.getByRole("dialog", { name: "Collections" }));
+    fireEvent.click(picker.getByRole("link", { name: /Nelly/ }));
+    await vi.waitFor(() => {
+      expect(cardNames()).toHaveLength(2);
+    });
+    expect(entered()).toEqual(cardNames());
+  });
   it("lists the viewer first, then the server's members", async () => {
     renderApp(`/servers/${harem.id}`);
 

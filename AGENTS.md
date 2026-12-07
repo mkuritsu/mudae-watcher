@@ -293,9 +293,10 @@ rather than code that fights them:
   hides the characters without a value. The sort and filters are also saved in local storage for each collection (server and
   member) on its own (`src/collection/saved-view.ts`): dashboard and member picker links carry them, and the route's
   `beforeLoad` restores them into a URL that sets neither (a redirect would lose the morph, hence
-  the links). The search text is never saved. `/` anywhere on the page opens and focuses the search box. Cards play their entrance only on the first visit's first render; after that,
-  sorting and filtering only slide the cards to their new places (`use-flip.ts`, FLIP with
-  `translate` on the slot). As soon as the page is scrolled, a back-to-top button rises into the
+  the links). The search text is never saved. `/` anywhere on the page opens and focuses the search box. Cards play their entrance in waves whenever a collection opens (a
+  member switch remounts it) and when a filter shows them again (`use-entrances.ts`); the cards
+  already shown only slide to their new places (`use-flip.ts`, FLIP with `translate` on the slot,
+  which forgets the cards a filter hides). As soon as the page is scrolled, a back-to-top button rises into the
   bottom-right corner (`src/components/back-to-top.tsx`). It is portalled into `<body>`, since a
   transformed or contained ancestor would pin a `position: fixed` element to itself.
 - Settings (the account menu's "Settings", a modal `<dialog>` in `src/components/settings-dialog.tsx`,

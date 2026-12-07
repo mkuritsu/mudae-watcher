@@ -24,7 +24,8 @@ function layoutPosition(slot: HTMLElement): Point {
 
 // Slides every card from where it was to where a new order or filter puts it ("FLIP"). Positions
 // are layout offsets, which transforms never change; a card still sliding starts again from where it
-// is on screen. A card that was filtered out comes back from where it last was.
+// is on screen. A card a filter hid is forgotten, so it enters in place when shown again
+// (`useEntrances`).
 export function useFlip(gridRef: RefObject<HTMLElement | null>, order: unknown) {
   const positions = useRef(new Map<string, Point>());
   const moves = useRef(new WeakMap<HTMLElement, Animation>());
@@ -43,8 +44,8 @@ export function useFlip(gridRef: RefObject<HTMLElement | null>, order: unknown) 
       const first = previous && { x: previous.x + offset.x, y: previous.y + offset.y };
       return { slot, id, first, last };
     });
-    for (const { slot, id, first, last } of plans) {
-      positions.current.set(id, last);
+    positions.current = new Map(plans.map(({ id, last }) => [id, last]));
+    for (const { slot, first, last } of plans) {
       if (reduced || !first) {
         continue;
       }

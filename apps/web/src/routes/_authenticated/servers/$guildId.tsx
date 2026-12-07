@@ -15,6 +15,7 @@ import {
 import { formatKakera, totalKakera } from "../../../collection/kakera.ts";
 import { isEmptyView, restoreView, saveView } from "../../../collection/saved-view.ts";
 import { useArrivals } from "../../../collection/use-arrivals.ts";
+import { useEntrances } from "../../../collection/use-entrances.ts";
 import { useFlip } from "../../../collection/use-flip.ts";
 import { BackToTop } from "../../../components/back-to-top.tsx";
 import { CharacterCard } from "../../../components/character-card.tsx";
@@ -24,8 +25,6 @@ import { GuildIcon } from "../../../components/guild-icon.tsx";
 import { MemberPicker } from "../../../components/member-picker.tsx";
 import { useServerMorph } from "../../../components/server-morph.ts";
 import { SyncWithMudae } from "../../../components/sync-dialog.tsx";
-import { useFirstVisit } from "../../../first-visit.ts";
-import { entranceWave } from "../../../guilds.ts";
 import { KakeraIcon } from "../../../landing/mudae-icons.tsx";
 import { rememberServer } from "../../../last-server.ts";
 import { collectionQuery, guildsQuery, membersQuery } from "../../../queries.ts";
@@ -204,7 +203,6 @@ type CollectionProps = {
 function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
   const { data: characters } = useSuspenseQuery(collectionQuery(guildId, ownerId));
   const { cardSize } = useSettings();
-  const firstVisit = useFirstVisit(`collection-${guildId}-${ownerId}`);
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const view = toView(search);
@@ -218,16 +216,13 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
   const kakera = useMemo(() => totalKakera(characters), [characters]);
   const shownKakera = useMemo(() => totalKakera(shown), [shown]);
   const ids = useMemo(() => characters.map(({ id }) => id), [characters]);
+  const shownIds = useMemo(() => shown.map(({ id }) => id), [shown]);
   const [toolbarKey, setToolbarKey] = useState(0);
-  const entranceRef = useRef(firstVisit);
   const gridRef = useRef<HTMLUListElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useFlip(gridRef, shown);
   useArrivals(gridRef, ids);
-
-  useEffect(() => {
-    entranceRef.current = false;
-  }, []);
+  useEntrances(gridRef, shownIds, ids);
 
   function show(next: CollectionView) {
     const view = toSearch(next);
@@ -310,13 +305,8 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
         </div>
       ) : (
         <ul className="collection-grid" data-card-size={cardSize} ref={gridRef}>
-          {shown.map((character, index) => (
-            <CharacterCard
-              key={character.id}
-              character={character}
-              wave={entranceWave(index)}
-              entranceRef={entranceRef}
-            />
+          {shown.map((character) => (
+            <CharacterCard key={character.id} character={character} />
           ))}
         </ul>
       )}
