@@ -104,8 +104,12 @@ sync is `saving`: the guild matches the names in the catalog and saves them a ba
 (`Guild.saveHaremBatch`), and every batch's new characters are pushed to the website at once.
 Syncs are partial: a name that matches no character, or several, is left out and listed in the
 finished sync's `missing`; only when not one name matches does the sync fail as `not-found`, without
-changing anything. After the last batch, `Guild.keepOnly` takes away the characters the `$mmk` did
-not list. A save that stops for over five minutes (an evicted DO) fails as `error`, having saved the
+changing anything. After the last batch, `Guild.finishHarem` takes away the characters the `$mmk`
+did not list and dates the claims in its order, which is Mudae's claim order (oldest first;
+`orderClaimDates` in `src/claim-order.ts`, pure and tested): a character the member already had keeps
+its claim date unless it is out of that order (only the fewest such dates change), and the new ones
+(batches give them the time they were saved) are placed between their neighbours, those at the end
+just before now. A save that stops for over five minutes (an evicted DO) fails as `error`, having saved the
 batches before it, and only a sync still waiting or reading can be cancelled. Syncs are private to
 their requester: each member has at most one active sync per collection (member and guild),
 independent of anyone else's sync of it, which only they see and cancel (`isRequesterSync` in

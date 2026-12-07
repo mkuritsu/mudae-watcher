@@ -5,6 +5,7 @@ import type { CatalogCharacter } from "./catalog.ts";
 import { findCharactersByUniqueName, getCharacter, getCharacters } from "./catalog.ts";
 import type { NameMatch, NameMatches } from "./character-names.ts";
 import { allNameQueries, charactersNamed, indexByName, matchNames } from "./character-names.ts";
+import { orderClaimDates } from "./claim-order.ts";
 import { migrate } from "./migrations.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planTrade } from "./ownership.ts";
@@ -204,7 +205,8 @@ export class Guild extends DurableObject<Env> {
       .toSorted(compareByName);
   }
 
-  // Gives the user these characters, part of their `$mmk` (see `keepOnly`), and saves their kakera.
+  // Gives the user these characters, part of their `$mmk` (see `finishHarem`, which dates the new
+  // ones), and saves their kakera.
   async saveHaremBatch(
     user: GuildUser,
     characters: ReadonlyArray<HaremCharacter>,
@@ -214,15 +216,35 @@ export class Guild extends DurableObject<Env> {
     return { added, kept: found.map(({ character }) => character.characterId), missing };
   }
 
-  // Once every batch of a `$mmk` is saved: the user loses the characters it did not list. Returns
-  // how many they lost.
-  keepOnly(userId: string, characterIds: ReadonlyArray<string>): number {
-    const kept = new Set(characterIds);
+  // Once every batch of a `$mmk` is saved, with `characterIds` in its order (the claim order) and
+  // `addedIds` the ones its batches added: the user loses the characters it did not list, and the
+  // claim dates follow its order. Returns how many they lost.
+  finishHarem(
+    userId: string,
+    characterIds: ReadonlyArray<string>,
+    addedIds: ReadonlyArray<string>,
+    now: number,
+  ): number {
+    const listed = new Set(characterIds);
+    const added = new Set(addedIds);
     return this.ctx.storage.transactionSync(() => {
-      const removed = this.userClaims(userId).filter((claim) => !kept.has(claim.character_id));
+      const claims = this.userClaims(userId);
+      const removed = claims.filter((claim) => !listed.has(claim.character_id));
       for (const claim of removed) {
         this.removeClaim(claim.character_id);
       }
+      const claimedAt = new Map(claims.map((claim) => [claim.character_id, claim.claimed_at]));
+      const owned = characterIds.filter((id) => claimedAt.has(id));
+      const dates = orderClaimDates(
+        owned.map((id) => (added.has(id) ? null : (claimedAt.get(id) ?? null))),
+        now,
+      );
+      owned.forEach((id, index) => {
+        const date = dates[index];
+        if (date !== undefined && date !== claimedAt.get(id)) {
+          this.sql.exec("UPDATE claims SET claimed_at = ? WHERE character_id = ?", date, id);
+        }
+      });
       return removed.length;
     });
   }

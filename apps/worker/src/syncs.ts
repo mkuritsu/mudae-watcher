@@ -230,13 +230,13 @@ export class Syncs extends DurableObject<Env> {
     }
     const guild = this.env.GUILDS.getByName(record.guildId);
     const kept = new Set<string>();
-    let added = 0;
+    const addedIds: Array<string> = [];
     for (let start = 0; start < characters.length; start += SAVE_BATCH) {
       const batch = await guild.saveHaremBatch(user, characters.slice(start, start + SAVE_BATCH));
       for (const id of batch.kept) {
         kept.add(id);
       }
-      added += batch.added.length;
+      addedIds.push(...batch.added.map(({ characterId }) => characterId));
       this.tables.addMissing(record.id, batch.missing);
       const current = this.get(record.id);
       if (current?.phase.status !== "saving") {
@@ -259,8 +259,8 @@ export class Syncs extends DurableObject<Env> {
     if (kept.size === 0 && characters.length > 0) {
       return { status: "failed", reason: "not-found" };
     }
-    const removed = await guild.keepOnly(user.userId, [...kept]);
-    return { status: "done", added, removed, total: kept.size };
+    const removed = await guild.finishHarem(user.userId, [...kept], addedIds, Date.now());
+    return { status: "done", added: addedIds.length, removed, total: kept.size };
   }
 
   private end(record: SyncRecord, phase: SyncPhase): void {
