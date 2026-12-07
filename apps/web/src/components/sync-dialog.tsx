@@ -407,6 +407,9 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
   }
 
   const ownHarem = viewer.id === owner.id;
+  // Discord turns `<@id>` into a mention when the message is sent.
+  const command = ownHarem ? "$mmk" : `$mmk <@${owner.id}>`;
+  const { copied, copy } = useCopy(command, "command");
   const where = "in any channel of this server Mudae Watcher can see";
 
   return (
@@ -423,9 +426,15 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
         )}{" "}
         It reacts with 🔍 when it spots it.
       </PageText>
-      <div className="discord-message" data-found={found ? "" : undefined} aria-hidden="true">
-        <img className="discord-message__avatar" src={viewer.avatarUrl} alt="" draggable={false} />
-        <div className="discord-message__body">
+      <div className="discord-message" data-found={found ? "" : undefined}>
+        <img
+          className="discord-message__avatar"
+          src={viewer.avatarUrl}
+          alt=""
+          draggable={false}
+          aria-hidden="true"
+        />
+        <div className="discord-message__body" aria-hidden="true">
           <span className="discord-message__author">{viewer.displayName}</span>
           <span className="discord-message__content">
             $mmk
@@ -440,6 +449,14 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
             <span className="discord-message__emoji">🔍</span>1
           </span>
         </div>
+        <button
+          className="copy-button discord-message__copy"
+          type="button"
+          aria-label={copied ? "Copied" : `Copy ${command}`}
+          onClick={copy}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
       </div>
       {error ? (
         <p className="sync-page__error" role="alert">
@@ -830,10 +847,9 @@ function ResultPage({
 
 const COPIED_MS = 1600;
 
-// Every name of the `$mmk` that matched no character, or several, and was left out.
-function MissingNames({ names }: { names: ReadonlyArray<string> }) {
+// Copies `text` to the clipboard; `copied` stays true for a moment after it lands.
+function useCopy(text: string, what: string) {
   const [copied, setCopied] = useState(false);
-  const titleId = useId();
 
   useEffect(() => {
     if (!copied) {
@@ -848,15 +864,23 @@ function MissingNames({ names }: { names: ReadonlyArray<string> }) {
   }, [copied]);
 
   function copy() {
-    navigator.clipboard.writeText(names.join("\n")).then(
+    navigator.clipboard.writeText(text).then(
       () => {
         setCopied(true);
       },
       (error: unknown) => {
-        console.error("Could not copy the names:", error);
+        console.error(`Could not copy the ${what}:`, error);
       },
     );
   }
+
+  return { copied, copy };
+}
+
+// Every name of the `$mmk` that matched no character, or several, and was left out.
+function MissingNames({ names }: { names: ReadonlyArray<string> }) {
+  const { copied, copy } = useCopy(names.join("\n"), "names");
+  const titleId = useId();
 
   return (
     <section className="missing-names" aria-labelledby={titleId}>
@@ -864,7 +888,7 @@ function MissingNames({ names }: { names: ReadonlyArray<string> }) {
         <h4 className="missing-names__title" id={titleId}>
           {plural(names.length, "name")} not found
         </h4>
-        <button className="missing-names__copy" type="button" onClick={copy}>
+        <button className="copy-button" type="button" onClick={copy}>
           {copied ? "Copied" : "Copy"}
         </button>
       </div>

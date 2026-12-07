@@ -313,7 +313,8 @@ rather than code that fights them:
   done, for what it took away. Cards that join the collection while it is on screen pop into their
   slot in waves (`src/collection/use-arrivals.ts`, scaling the slot, since the card's own `scale` is
   its hover). "Sync with Mudae" opens a modal `<dialog>` (`src/components/sync-dialog.tsx`), which asks for
-  `$mmk` or, on someone else's collection, `$mmk @owner`, with a page per step (send `$mmk`, turn its pages, add characters, result), sliding from one to the next.
+  `$mmk` or, on someone else's collection, `$mmk @owner` (its Copy button copies `$mmk <@id>`,
+  which Discord sends as a mention), with a page per step (send `$mmk`, turn its pages, add characters, result), sliding from one to the next.
   The pure, tested `src/sync/progress.ts` decides the pages: one step at a time, each up for at
   least `PAGE_DWELL_MS` and held `PAGE_HOLD_MS` after its step ends so its last change (the 🔍
   reaction landing, the last page turning) is seen; failures go straight to the result. Every page

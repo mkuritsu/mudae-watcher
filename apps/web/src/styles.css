@@ -2185,7 +2185,7 @@ a.server-card:hover .server-card__light {
 /* Step 1: the `$mmk` as Discord shows it, typed in once; the bot's 🔍 lands on it when spotted. */
 .discord-message {
   display: grid;
-  grid-template-columns: 40px 1fr;
+  grid-template-columns: 40px 1fr auto;
   gap: 12px;
   align-items: start;
   padding: 12px 14px;
@@ -2193,6 +2193,10 @@ a.server-card:hover .server-card__light {
   border-radius: var(--radius);
   background: rgb(0 0 0 / 0.18);
   user-select: none;
+}
+
+.discord-message__copy {
+  align-self: center;
 }
 
 .sync-page[data-state="current"] .discord-message {
@@ -2652,7 +2656,7 @@ a.server-card:hover .server-card__light {
   color: var(--text-muted);
 }
 
-.missing-names__copy {
+.copy-button {
   padding: 0.2em 0.75em;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
@@ -2667,7 +2671,7 @@ a.server-card:hover .server-card__light {
     background-color 150ms var(--ease);
 }
 
-.missing-names__copy:hover {
+.copy-button:hover {
   color: var(--text);
   background: var(--surface-hover);
 }
