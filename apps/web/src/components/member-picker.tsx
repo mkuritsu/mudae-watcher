@@ -4,10 +4,8 @@ import type { KeyboardEvent } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { restoreView } from "../collection/saved-view.ts";
 import { ClaimIcon } from "../landing/mudae-icons.tsx";
 import { matchesName } from "../members/roster.ts";
-import { useSettings } from "../settings.ts";
 import { possessive } from "../sync/progress.ts";
 import { AddMemberDialog } from "./add-member-dialog.tsx";
 import { CursorTip } from "./cursor-tip.tsx";
@@ -37,7 +35,6 @@ export function MemberPicker({ guild, members, viewerId, selected }: MemberPicke
   const findRef = useRef<HTMLInputElement>(null);
   const findable = members.length > FIND_FROM;
   const own = selected.id === viewerId;
-  const { saveViews } = useSettings();
 
   const shown = useMemo(
     () => members.filter((member) => matchesName(member, find)),
@@ -129,10 +126,7 @@ export function MemberPicker({ guild, members, viewerId, selected }: MemberPicke
                       className="member-option"
                       to="/servers/$guildId"
                       params={{ guildId }}
-                      search={() => ({
-                        member: member.id === viewerId ? undefined : member.id,
-                        ...(saveViews && restoreView(guildId, member.id, {})),
-                      })}
+                      search={{ member: member.id === viewerId ? undefined : member.id }}
                       aria-current={member.id === selected.id ? "page" : undefined}
                       // Else the viewer's `member: undefined` matches any URL and the router marks it current.
                       activeOptions={{ explicitUndefined: true }}

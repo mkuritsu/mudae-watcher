@@ -4,8 +4,7 @@ import { readSettings } from "../settings.ts";
 import type { SortKey, SortOrder } from "./browse.ts";
 import { SORT_KEYS, SORT_ORDERS } from "./browse.ts";
 
-// The sort, series and kakera filters as the URL holds them, saved for each collection (a member
-// of a server) on its own.
+// The sort, series and kakera filters, saved for each collection (a member of a server) on its own.
 export type SavedView = {
   sort?: SortKey | undefined;
   order?: SortOrder | undefined;
@@ -57,20 +56,11 @@ function read(key: string): SavedView {
   }
 }
 
-// The saved sort and filters of a member's collection that `search` does not set itself.
-export function restoreView(guildId: string, userId: string, search: SavedView): SavedView {
+export function restoreView(guildId: string, userId: string): SavedView {
   if (!readSettings().saveViews) {
     return {};
   }
-  const { sort, order, series, hide, kmin, kmax } = read(storageKey(guildId, userId));
-  const hasSort = search.sort !== undefined || search.order !== undefined;
-  const hasSeries = search.series !== undefined || search.hide !== undefined;
-  const hasKakera = search.kmin !== undefined || search.kmax !== undefined;
-  return definedOnly({
-    ...(!hasSort && { sort, order }),
-    ...(!hasSeries && { series, hide }),
-    ...(!hasKakera && { kmin, kmax }),
-  });
+  return read(storageKey(guildId, userId));
 }
 
 export function saveView(guildId: string, userId: string, view: SavedView) {
@@ -86,7 +76,7 @@ export function saveView(guildId: string, userId: string, view: SavedView) {
       localStorage.setItem(key, JSON.stringify(saved));
     }
   } catch (error: unknown) {
-    // Storage can be blocked or full; the view still works from the URL.
+    // Storage can be blocked or full; the view still works for this visit.
     console.error("Could not save the collection view:", error);
   }
 }
@@ -102,8 +92,4 @@ export function forgetSavedViews() {
   } catch {
     // Nothing could have been saved.
   }
-}
-
-export function isEmptyView(view: SavedView) {
-  return Object.keys(view).length === 0;
 }

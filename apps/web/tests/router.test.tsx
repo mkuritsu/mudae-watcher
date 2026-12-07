@@ -278,7 +278,7 @@ describe("landing page", () => {
 
     await screen.findByRole("heading", { name: "Kakera Lounge", level: 1 });
     expect(router.state.location.pathname).toBe(`/servers/${kakera.id}`);
-    expect(router.state.location.search).toEqual({ sort: "claimed" });
+    expect(router.state.location.search).toEqual({});
   });
 
   it("forgets a last server that is no longer watched", async () => {
@@ -594,7 +594,7 @@ describe("server page", () => {
     expect(tip?.textContent).toMatch(/Updated (yesterday|\d+ \w+ ago|just now)/);
   });
 
-  it("searches characters and series in one box, keeping the search in the URL", async () => {
+  it("searches characters and series in one box, keeping the search out of the URL", async () => {
     const router = renderApp(`/servers/${harem.id}`);
     const toggle = await screen.findByRole("button", { name: "Search characters or series" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -609,7 +609,7 @@ describe("server page", () => {
       expect(cardNames()).toEqual(["Another Character"]);
     });
     expect(screen.getByText("1 of 2 characters")).toBeTruthy();
-    expect(router.state.location.search).toMatchObject({ q: "anothr" });
+    expect(router.state.location.search).toEqual({});
 
     fireEvent.change(search, { target: { value: "some series" } });
 
@@ -628,14 +628,6 @@ describe("server page", () => {
     const search = screen.getByRole("searchbox", { name: "Search characters or series" });
     expect(document.activeElement).toBe(search);
     expect(fireEvent.keyDown(search, { key: "/" })).toBe(true);
-  });
-
-  it("opens the search box when the URL has a search", async () => {
-    renderApp(`/servers/${harem.id}?q=anothr`);
-
-    const toggle = await screen.findByRole("button", { name: "Search characters or series" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(cardNames()).toEqual(["Another Character"]);
   });
 
   it("folds an empty search back into its icon on Escape", async () => {
@@ -721,14 +713,16 @@ describe("server page", () => {
 
   it("totals the collection's kakera, of the characters shown when filtered", async () => {
     withPriceyCharacter();
-    renderApp(`/servers/${harem.id}?kmax=500`);
+    localStorage.setItem(viewKey(), JSON.stringify({ kmax: 500 }));
+    renderApp(`/servers/${harem.id}`);
 
     await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
     expect(document.querySelector(".collection__kakera")?.textContent).toBe("345 of 1,245 kakera");
   });
 
   it("filters by series and kakera in one panel", async () => {
-    renderApp(`/servers/${harem.id}?kmin=100&hide=${encodeURIComponent('["Another Series"]')}`);
+    localStorage.setItem(viewKey(), JSON.stringify({ kmin: 100, hide: ["Another Series"] }));
+    renderApp(`/servers/${harem.id}`);
 
     const kakera = await openFilters("Kakera");
     expect(within(kakera).getByRole<HTMLInputElement>("textbox", { name: "Min" }).value).toBe(
@@ -741,8 +735,9 @@ describe("server page", () => {
     ).toContain("2");
   });
 
-  it("filters by a kakera range from the URL", async () => {
-    renderApp(`/servers/${harem.id}?kmin=100&kmax=500`);
+  it("filters by a saved kakera range", async () => {
+    localStorage.setItem(viewKey(), JSON.stringify({ kmin: 100, kmax: 500 }));
+    renderApp(`/servers/${harem.id}`);
 
     await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
     expect(cardNames()).toEqual(["Some Character"]);
@@ -761,19 +756,20 @@ describe("server page", () => {
     fireEvent.change(min, { target: { value: "400" } });
     fireEvent.keyDown(min, { key: "Enter" });
     await screen.findByRole("button", { name: "Clear search and filters" });
-    expect(router.state.location.search).toMatchObject({ kmin: "400" });
+    expect(router.state.location.search).toEqual({});
+    expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({ kmin: 400 });
     expect(screen.getByRole("button", { name: "Filters, kakera 400+" })).toBeTruthy();
 
     fireEvent.click(within(panel).getByRole("button", { name: "Reset" }));
     await vi.waitFor(() => {
       expect(cardNames()).toHaveLength(2);
     });
-    expect(router.state.location.search).not.toHaveProperty("kmin");
+    expect(localStorage.getItem(viewKey())).toBeNull();
   });
 
   it("filters by kakera with the slider once the thumb is let go", async () => {
     withPriceyCharacter();
-    const router = renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}`);
     const panel = await openFilters("Kakera");
     const low = within(panel).getByRole("slider", { name: "Minimum kakera" });
 
@@ -785,11 +781,12 @@ describe("server page", () => {
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Pricey Character"]);
     });
-    expect(router.state.location.search).toMatchObject({ kmin: "900" });
+    expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({ kmin: 900 });
   });
 
-  it("restores the sort from the URL", async () => {
-    renderApp(`/servers/${harem.id}?sort=claimed&order=asc`);
+  it("restores the saved sort", async () => {
+    localStorage.setItem(viewKey(), JSON.stringify({ sort: "claimed", order: "asc" }));
+    renderApp(`/servers/${harem.id}`);
 
     await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
     expect(cardNames()).toEqual(["Another Character", "Some Character"]);
@@ -809,7 +806,10 @@ describe("server page", () => {
       expect(cardNames()).toEqual(["Another Character"]);
     });
     expect(someSeries.checked).toBe(false);
-    expect(router.state.location.search).toMatchObject({ hide: ["Some Series"] });
+    expect(router.state.location.search).toEqual({});
+    expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({
+      hide: ["Some Series"],
+    });
     expect(screen.getByRole("button", { name: "Filters, 1 series hidden" })).toBeTruthy();
 
     fireEvent.click(within(panel).getByRole("button", { name: "Enable all" }));
@@ -840,7 +840,7 @@ describe("server page", () => {
   });
 
   it("disables every series, then shows only the ones turned back on", async () => {
-    const router = renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}`);
     const panel = await openFilters("Series");
 
     fireEvent.click(within(panel).getByRole("button", { name: "Disable all" }));
@@ -851,7 +851,9 @@ describe("server page", () => {
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Another Character"]);
     });
-    expect(router.state.location.search).toMatchObject({ hide: ["Some Series"] });
+    expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({
+      hide: ["Some Series"],
+    });
   });
 
   it("enables and disables every series whatever the find box shows", async () => {
@@ -874,7 +876,11 @@ describe("server page", () => {
   });
 
   it("offers to clear a search that matches nothing", async () => {
-    renderApp(`/servers/${harem.id}?q=zzzzzz`);
+    renderApp(`/servers/${harem.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Search characters or series" }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search characters or series" }), {
+      target: { value: "zzzzzz" },
+    });
 
     fireEvent.click(await screen.findByRole("button", { name: "Clear search and filters" }));
 
@@ -904,7 +910,7 @@ describe("server page", () => {
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Another Character"]);
     });
-    expect(router.state.location.search).toEqual({ sort: "claimed", hide: ["Some Series"] });
+    expect(router.state.location.search).toEqual({});
     expect(screen.getByRole("button", { name: "Sort: Claim date, newest first" })).toBeTruthy();
   });
 
@@ -915,7 +921,7 @@ describe("server page", () => {
     fireEvent.click(await screen.findByRole("link", { name: "Harem Enjoyers" }));
 
     await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
-    expect(router.state.location.search).toEqual({ sort: "claimed" });
+    expect(router.state.location.search).toEqual({});
     expect(cardNames()).toEqual(["Some Character", "Another Character"]);
   });
 
@@ -931,14 +937,6 @@ describe("server page", () => {
       expect(cardNames()).toHaveLength(2);
     });
     expect(localStorage.getItem(saved)).toBeNull();
-  });
-
-  it("lets a link with its own view override the saved one", async () => {
-    localStorage.setItem(viewKey(), JSON.stringify({ sort: "name" }));
-    const router = renderApp(`/servers/${harem.id}?sort=claimed&order=asc`);
-
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
-    expect(router.state.location.search).toEqual({ sort: "claimed", order: "asc" });
   });
 
   it("explains an empty collection", async () => {
@@ -1261,14 +1259,14 @@ describe("other members' collections", () => {
     fireEvent.click((await openPicker()).getByRole("link", { name: /Rem/ }));
 
     await screen.findByRole("button", { name: "Sort: Name, z to a" });
-    expect(router.state.location.search).toEqual({ member: rem.id, sort: "name", order: "desc" });
+    expect(router.state.location.search).toEqual({ member: rem.id });
 
     fireEvent.click(await screen.findByRole("button", { name: "Showing Rem’s collection" }));
     const picker = within(screen.getByRole("dialog", { name: "Collections" }));
     fireEvent.click(picker.getByRole("link", { name: /Nelly/ }));
 
     await screen.findByRole("button", { name: "Sort: Series, a to z" });
-    expect(router.state.location.search).toEqual({ sort: "series" });
+    expect(router.state.location.search).toEqual({});
     expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({ sort: "series" });
   });
 
@@ -1277,7 +1275,7 @@ describe("other members' collections", () => {
     const router = renderApp(`/servers/${harem.id}?member=${rem.id}`);
 
     await screen.findByRole("button", { name: "Filters, 1 series hidden" });
-    expect(router.state.location.search).toEqual({ member: rem.id, hide: ["Re:Zero"] });
+    expect(router.state.location.search).toEqual({ member: rem.id });
   });
 
   it("explains another member's empty collection", async () => {

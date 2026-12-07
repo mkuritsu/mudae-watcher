@@ -1,19 +1,15 @@
 import type { Guild, Member, User } from "@mudae-watcher/api-contract";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
 import type { CollectionView } from "../../../collection/browse.ts";
-import {
-  SORT_KEYS,
-  SORT_ORDERS,
-  browseCollection,
-  countSeries,
-} from "../../../collection/browse.ts";
+import { browseCollection, countSeries } from "../../../collection/browse.ts";
 import { formatKakera, totalKakera } from "../../../collection/kakera.ts";
-import { isEmptyView, restoreView, saveView } from "../../../collection/saved-view.ts";
+import type { SavedView } from "../../../collection/saved-view.ts";
+import { restoreView, saveView } from "../../../collection/saved-view.ts";
 import { useArrivals } from "../../../collection/use-arrivals.ts";
 import { useEntrances } from "../../../collection/use-entrances.ts";
 import { useFlip } from "../../../collection/use-flip.ts";
@@ -33,39 +29,26 @@ import { useSettings } from "../../../settings.ts";
 import { possessive } from "../../../sync/progress.ts";
 import { useSyncs } from "../../../sync/use-syncs.ts";
 
-// Digits in the URL stay strings (see router.tsx).
-const KakeraBound = z.coerce.number().int().min(0).optional().catch(undefined);
-
-// Whose collection is shown (`member`, the viewer's own without it) and its search, sort, series
-// and kakera filters, kept in the URL. The sort and filters are also saved in local storage for
-// each member's collection and restored on the next visit (`saved-view.ts`).
+// Whose collection is shown: `member`, the viewer's own without it. Its search, sort and filters
+// stay out of the URL; the sort and filters are saved for each collection (`saved-view.ts`).
 const CollectionSearch = z.object({
   member: z.string().regex(/^\d+$/).optional().catch(undefined),
-  q: z.string().optional().catch(undefined),
-  sort: z.enum(SORT_KEYS).optional().catch(undefined),
-  order: z.enum(SORT_ORDERS).optional().catch(undefined),
-  series: z.array(z.string()).optional().catch(undefined),
-  hide: z.array(z.string()).optional().catch(undefined),
-  kmin: KakeraBound,
-  kmax: KakeraBound,
 });
-type CollectionSearch = z.infer<typeof CollectionSearch>;
 
-function toView(search: CollectionSearch): CollectionView {
+function toView(saved: SavedView): CollectionView {
   return {
-    query: search.q ?? "",
-    sort: search.sort,
-    order: search.order,
-    onlySeries: search.series ?? [],
-    hiddenSeries: search.hide ?? [],
-    kakeraMin: search.kmin,
-    kakeraMax: search.kmax,
+    query: "",
+    sort: saved.sort,
+    order: saved.order,
+    onlySeries: saved.series ?? [],
+    hiddenSeries: saved.hide ?? [],
+    kakeraMin: saved.kmin,
+    kakeraMax: saved.kmax,
   };
 }
 
-function toSearch(view: CollectionView): Omit<CollectionSearch, "member"> {
+function toSaved(view: CollectionView): SavedView {
   return {
-    q: view.query.trim() ? view.query : undefined,
     sort: view.sort,
     order: view.order,
     series: view.onlySeries.length > 0 ? [...view.onlySeries] : undefined,
@@ -77,22 +60,6 @@ function toSearch(view: CollectionView): Omit<CollectionSearch, "member"> {
 
 export const Route = createFileRoute("/_authenticated/servers/$guildId")({
   validateSearch: CollectionSearch,
-  // Links from the dashboard and the member picker carry the saved view already; this covers URLs
-  // opened directly.
-  beforeLoad: ({ cause, context, params, search }) => {
-    if (cause !== "enter") {
-      return;
-    }
-    const restored = restoreView(params.guildId, search.member ?? context.user.id, search);
-    if (!isEmptyView(restored)) {
-      throw redirect({
-        to: "/servers/$guildId",
-        params,
-        search: { ...search, ...restored },
-        replace: true,
-      });
-    }
-  },
   loaderDeps: ({ search }) => ({ member: search.member }),
   loader: async ({ context: { queryClient, user }, deps: { member }, params: { guildId } }) => {
     const guilds = await loadGuilds(queryClient);
@@ -111,7 +78,7 @@ export const Route = createFileRoute("/_authenticated/servers/$guildId")({
       throw redirect({
         to: "/servers/$guildId",
         params: { guildId },
-        search: restoreView(guildId, user.id, {}),
+        search: {},
         replace: true,
       });
     }
@@ -189,10 +156,6 @@ function WatchedServer({ guild }: { guild: Guild }) {
   );
 }
 
-function logViewError(error: unknown) {
-  console.error("Could not update the collection view:", error);
-}
-
 type CollectionProps = {
   guildId: string;
   ownerId: string;
@@ -203,14 +166,11 @@ type CollectionProps = {
 function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
   const { data: characters } = useSuspenseQuery(collectionQuery(guildId, ownerId));
   const { cardSize } = useSettings();
-  const search = Route.useSearch();
-  const navigate = useNavigate({ from: Route.fullPath });
-  const view = toView(search);
+  const [view, setView] = useState(() => toView(restoreView(guildId, ownerId)));
   const query = useDeferredValue(view.query);
-  const { sort, order, series, hide, kmin, kmax } = search;
   const shown = useMemo(
-    () => browseCollection(characters, toView({ q: query, sort, order, series, hide, kmin, kmax })),
-    [characters, query, sort, order, series, hide, kmin, kmax],
+    () => browseCollection(characters, { ...view, query }),
+    [characters, view, query],
   );
   const seriesCounts = useMemo(() => countSeries(characters), [characters]);
   const kakera = useMemo(() => totalKakera(characters), [characters]);
@@ -225,20 +185,15 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
   useEntrances(gridRef, shownIds, ids);
 
   function show(next: CollectionView) {
-    const view = toSearch(next);
-    saveView(guildId, ownerId, view);
-    return navigate({
-      search: { member: search.member, ...view },
-      replace: true,
-      resetScroll: false,
-    });
+    setView(next);
+    saveView(guildId, ownerId, toSaved(next));
   }
 
   function update(patch: Partial<CollectionView>) {
-    show({ ...view, ...patch }).catch(logViewError);
+    show({ ...view, ...patch });
   }
 
-  // The toolbar keeps its own copy of the search text, so it starts over once the URL is cleared.
+  // The toolbar keeps its own copy of the search text, so it starts over once cleared.
   function clearAll() {
     show({
       ...view,
@@ -247,11 +202,8 @@ function Collection({ guildId, ownerId, ownerName }: CollectionProps) {
       hiddenSeries: [],
       kakeraMin: undefined,
       kakeraMax: undefined,
-    })
-      .then(() => {
-        setToolbarKey((key) => key + 1);
-      })
-      .catch(logViewError);
+    });
+    setToolbarKey((key) => key + 1);
   }
 
   if (characters.length === 0) {

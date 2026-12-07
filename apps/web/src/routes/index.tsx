@@ -7,7 +7,6 @@ import { z } from "zod";
 
 import { LOGIN_URL } from "../api.ts";
 import logoUrl from "../assets/logo-large.jpg";
-import { restoreView } from "../collection/saved-view.ts";
 import { DiscordLogo } from "../components/discord-logo.tsx";
 import type { RevealKind } from "../landing/intro.ts";
 import { Magnifier } from "../landing/magnifier.tsx";
@@ -30,7 +29,6 @@ export const Route = createFileRoute("/")({
       throw redirect({
         to: "/servers/$guildId",
         params: { guildId },
-        search: restoreView(guildId, user.id, {}),
       });
     }
     throw redirect({ to: "/dashboard" });

@@ -18,7 +18,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 });
 
 function DashboardPage() {
-  const { user } = Route.useRouteContext();
   const { data: guilds } = useSuspenseQuery(guildsQuery);
   const firstVisit = useFirstVisit("dashboard");
   const gridRef = useRef<HTMLUListElement>(null);
@@ -38,7 +37,6 @@ function DashboardPage() {
             <li key={guild.id}>
               <ServerCard
                 guild={guild}
-                viewerId={user.id}
                 wave={entranceWave(index)}
                 unwatchedHintId={unwatchedHintId}
               />

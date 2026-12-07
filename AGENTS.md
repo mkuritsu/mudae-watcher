@@ -258,8 +258,7 @@ rather than code that fights them:
 - A watched server's page shows one member's collection
   (`GET /api/guilds/:guildId/members/:userId/collection`): the viewer's own, or the one the `member`
   search param names, picked from every member the bot has seen play in the member picker
-  (`src/components/member-picker.tsx`, the viewer first, each one a link carrying that collection's
-  saved view). The list always ends in an "Add someone" button, even under a search that finds no
+  (`src/components/member-picker.tsx`, the viewer first, each one a link to that collection). The list always ends in an "Add someone" button, even under a search that finds no
   one: admins (`Guild.canManage`) get `src/components/add-member-dialog.tsx`, the server's
   addable members spread around its icon (`src/members/spread.ts`, tested: a ring for a few, a
   sunflower spiral for more), grayscale until hovered or picked, which adds the one picked and
@@ -279,21 +278,19 @@ rather than code that fights them:
   the card, but its tip sits on a layer over the card (`.character-card-overlay`) that scales with
   it and never tilts, so it always faces the screen. The collection's header shows its kakera total (`totalKakera`; characters
   without a value add nothing), "x of y" when filtered, like the character count.
-  Search (Fuse.js, fuzzy over name and series), sort and series and kakera filters live in the URL (the
-  route's `validateSearch`); `src/collection/browse.ts` is the tested logic behind them. The search
+  Search (Fuse.js, fuzzy over name and series), sort and series and kakera filters are the collection's own state,
+  never in the URL (which only holds `member`); `src/collection/browse.ts` is the tested logic behind them. The search
   box folds into its icon while empty; one sort menu holds the field and the direction (kakera
   sorts characters without a value last either way); every series
-  is enabled by default, and the URL stores whichever is shorter, the shown (`series`) or hidden
+  is enabled by default, and the view stores whichever is shorter, the shown (`series`) or hidden
   (`hide`) list. Both filters share one "Filters" popover (`src/components/collection-filter.tsx`),
   kakera above series, whose button counts the active filters. The kakera filter
-  (`src/components/kakera-filter.tsx`) is a range, `kmin` to
-  `kmax`, either end open: two fields over a two-thumb slider that steps through the collection's
+  (`src/components/kakera-filter.tsx`) is a range, either end open: two fields over a two-thumb slider that steps through the collection's
   own values, applied when a thumb is let go or a field left, so dragging never re-sorts the grid.
   A bound reaching the collection's lowest or highest value is left open, and a range with any bound
-  hides the characters without a value. The sort and filters are also saved in local storage for each collection (server and
-  member) on its own (`src/collection/saved-view.ts`): dashboard and member picker links carry them, and the route's
-  `beforeLoad` restores them into a URL that sets neither (a redirect would lose the morph, hence
-  the links). The search text is never saved. `/` anywhere on the page opens and focuses the search box. Cards play their entrance one after another, in grid order, whenever a collection opens (a
+  hides the characters without a value. The sort and filters are saved in local storage for each collection (server and
+  member) on its own (`src/collection/saved-view.ts`, as `sort`, `order`, `series`, `hide`, `kmin`
+  and `kmax`) and restored whenever the collection mounts. The search text is never saved. `/` anywhere on the page opens and focuses the search box. Cards play their entrance one after another, in grid order, whenever a collection opens (a
   member switch remounts it) and when a filter shows them again (`use-entrances.ts`: the ones on
   screen follow each other within 1.8s, those off screen enter together after them); the cards
   already shown only slide to their new places (`use-flip.ts`, FLIP with `translate` on the slot,
