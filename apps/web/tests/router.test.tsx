@@ -2,6 +2,7 @@ import type {
   CollectionCharacter,
   Guild,
   Member,
+  ServerMember,
   Sync,
   SyncEvent,
   User,
@@ -1279,6 +1280,116 @@ describe("other members' collections", () => {
     await vi.waitFor(() => {
       expect(cardNames("Rem’s collection")).toContain("Rem's New One");
     });
+  });
+});
+
+const emilia: ServerMember = {
+  id: "70000000000000007",
+  username: "emilia",
+  displayName: "Emilia",
+  avatarUrl: "https://cdn.discordapp.com/embed/avatars/2.png",
+};
+const ram: ServerMember = {
+  id: "60000000000000006",
+  username: "ram",
+  displayName: "Ram",
+  avatarUrl: "https://cdn.discordapp.com/embed/avatars/3.png",
+};
+
+function asAdmin() {
+  routes.set("GET /api/guilds", () =>
+    Response.json({ guilds: [{ ...harem, canManage: true }, kakera, books] }),
+  );
+  routes.set(`GET /api/guilds/${harem.id}/addable-members`, () =>
+    Response.json({ members: [emilia, ram] }),
+  );
+}
+
+async function openAddDialog() {
+  const picker = await openPicker();
+  fireEvent.click(picker.getByRole("button", { name: "Add someone" }));
+  return within(await screen.findByRole("dialog", { name: "Add someone" }));
+}
+
+describe("adding someone the bot hasn’t seen play", () => {
+  it("shows non-admins a faded button that explains itself", async () => {
+    renderApp(`/servers/${harem.id}`);
+    const picker = await openPicker();
+
+    const add = picker.getByRole("button", { name: "Add someone" });
+    expect(add.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(add.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Only admins can add people",
+    );
+
+    fireEvent.click(add);
+
+    expect(screen.queryByRole("dialog", { name: "Add someone" })).toBeNull();
+    expect(requests).not.toContain(`GET /api/guilds/${harem.id}/addable-members`);
+  });
+
+  it("keeps the button under a search that finds no one", async () => {
+    asAdmin();
+    const crowd = Array.from({ length: 9 }, (_, index) => ({
+      ...rem,
+      id: `9000000000000000${index}`,
+      displayName: `Rem ${index}`,
+    }));
+    routes.set(`GET /api/guilds/${harem.id}/members`, () => Response.json({ members: crowd }));
+    renderApp(`/servers/${harem.id}`);
+    const picker = await openPicker();
+
+    fireEvent.change(picker.getByRole("searchbox", { name: "Find a member" }), {
+      target: { value: "emi" },
+    });
+
+    expect(picker.queryAllByRole("link")).toEqual([]);
+    fireEvent.click(picker.getByRole("button", { name: "Add someone" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Add someone" }));
+    expect(dialog.getByRole<HTMLInputElement>("searchbox", { name: "Find someone" }).value).toBe(
+      "emi",
+    );
+    await vi.waitFor(() => {
+      expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Ram" }).disabled).toBe(true);
+    });
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Emilia" }).disabled).toBe(false);
+  });
+
+  it("adds the one picked and opens their collection", async () => {
+    asAdmin();
+    routes.set(`POST /api/guilds/${harem.id}/members`, () =>
+      Response.json({ member: { ...emilia, characterCount: 0 } }, { status: 201 }),
+    );
+    routes.set(`GET ${collectionPath(harem.id, emilia.id)}`, () =>
+      Response.json({ characters: [] }),
+    );
+    const router = renderApp(`/servers/${harem.id}`);
+    const dialog = await openAddDialog();
+
+    fireEvent.click(await dialog.findByRole("button", { name: "Emilia" }));
+    expect(dialog.getByRole("button", { name: "Emilia" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Add Emilia" }));
+
+    await vi.waitFor(() => {
+      expect(router.state.location.search).toEqual({ member: emilia.id });
+    });
+    expect(bodies.get(`POST /api/guilds/${harem.id}/members`)).toEqual({ userId: emilia.id });
+    expect(await screen.findByRole("button", { name: "Showing Emilia’s collection" })).toBeTruthy();
+    await vi.waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Add someone" })).toBeNull();
+    });
+  });
+
+  it("says when everyone is already watched", async () => {
+    asAdmin();
+    routes.set(`GET /api/guilds/${harem.id}/addable-members`, () => Response.json({ members: [] }));
+    renderApp(`/servers/${harem.id}`);
+
+    const dialog = await openAddDialog();
+
+    expect(await dialog.findByText("Everyone here is already watched.")).toBeTruthy();
   });
 });
 

@@ -1,12 +1,17 @@
 import type { SyncEvent } from "@mudae-watcher/api-contract";
 import type {
+  BotAnswer,
+  BotRequest,
   BotSyncMessage,
   HaremCharacter,
   RecordHaremPageRequest,
+  WorkerMessage,
 } from "@mudae-watcher/service-contract";
+import { BotReply } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
+import { BotQuestions } from "./bot-questions.ts";
 import { uniqueByName } from "./character-names.ts";
 import { toCollectionCharacter } from "./collection-character.ts";
 import type { OwnedCharacter } from "./guild.ts";
@@ -34,6 +39,8 @@ const MIN_ALARM_DELAY_MS = 1000;
 const BOT_TAG = "bot";
 // Names matched and saved at a time: the website shows each batch arrive in the collection.
 const SAVE_BATCH = 25;
+// Listing a large guild takes the bot a request to Discord per thousand members.
+const BOT_ANSWER_TIMEOUT_MS = 20_000;
 
 // `userId`: whose collection the viewer is looking at; `viewerId`: the logged-in viewer, who only
 // sees their own syncs of it.
@@ -52,9 +59,12 @@ function guildTag(guildId: string) {
 // The one place that coordinates syncs: it tells the bot which `$mmk` to read, collects its pages,
 // has the guild match the names in the catalog and save them a batch at a time, and streams every
 // step, and every character added, to the website. Its WebSockets hibernate (pings are answered without waking it), and everything it
-// knows is in storage, so it can be evicted between any two events.
+// knows is in storage, so it can be evicted between any two events. Since it holds the bot's
+// socket, it also passes on the worker's questions for the bot (`askBot`); the call waiting for
+// the answer keeps the object in memory until it comes.
 export class Syncs extends DurableObject<Env> {
   private readonly tables: SyncTables;
+  private readonly questions = new BotQuestions();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -89,7 +99,27 @@ export class Syncs extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override webSocketMessage(): void {}
+  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+    if (typeof message !== "string" || !this.ctx.getTags(ws).includes(BOT_TAG)) {
+      return;
+    }
+    const reply = parseReply(message);
+    if (reply) {
+      this.questions.answer(reply);
+    }
+  }
+
+  // Null when the bot is not connected or does not answer in time.
+  askBot(request: BotRequest): Promise<BotAnswer | null> {
+    const bot = this.ctx.getWebSockets(BOT_TAG).at(-1);
+    if (!bot) {
+      return Promise.resolve(null);
+    }
+    return this.questions.ask(
+      (id) => send(bot, JSON.stringify({ type: "request", id, request } satisfies WorkerMessage)),
+      BOT_ANSWER_TIMEOUT_MS,
+    );
+  }
 
   override webSocketClose(ws: WebSocket, code: number, reason: string): void {
     closeSocket(ws, code, reason);
@@ -334,11 +364,21 @@ export class Syncs extends DurableObject<Env> {
   }
 }
 
-function send(socket: WebSocket, message: string) {
+function send(socket: WebSocket, message: string): boolean {
   try {
     socket.send(message);
+    return true;
   } catch (error: unknown) {
     console.error("Could not send to a sync socket:", error);
+    return false;
+  }
+}
+
+function parseReply(text: string): BotReply | null {
+  try {
+    return BotReply.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
   }
 }
 

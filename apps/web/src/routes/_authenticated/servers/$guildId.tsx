@@ -1,4 +1,4 @@
-import type { Member, User } from "@mudae-watcher/api-contract";
+import type { Guild, Member, User } from "@mudae-watcher/api-contract";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, redirect, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -143,7 +143,7 @@ function ServerPage() {
         </h1>
       </div>
       {guild.registered ? (
-        <WatchedServer guildId={guildId} />
+        <WatchedServer guild={guild} />
       ) : (
         <EmptyState title="Mudae Watcher isn’t in this server yet">
           <p>Once the bot joins this server, its collections will show up here.</p>
@@ -159,7 +159,8 @@ function pickable(viewer: User, members: ReadonlyArray<Member>): Array<Member> {
   return [own, ...members.filter(({ id }) => id !== viewer.id)];
 }
 
-function WatchedServer({ guildId }: { guildId: string }) {
+function WatchedServer({ guild }: { guild: Guild }) {
+  const guildId = guild.id;
   const { user } = Route.useRouteContext();
   const { member } = Route.useSearch();
   const { data: members } = useSuspenseQuery(membersQuery(guildId));
@@ -176,7 +177,7 @@ function WatchedServer({ guildId }: { guildId: string }) {
   return (
     <>
       <div className="server__actions">
-        <MemberPicker guildId={guildId} members={people} viewerId={user.id} selected={owner} />
+        <MemberPicker guild={guild} members={people} viewerId={user.id} selected={owner} />
         <SyncWithMudae key={owner.id} guildId={guildId} viewer={viewer} owner={owner} feed={feed} />
       </div>
       <Collection

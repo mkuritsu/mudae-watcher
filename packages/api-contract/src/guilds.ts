@@ -5,7 +5,7 @@ export const Guild = z.object({
   name: z.string(),
   iconUrl: z.url().nullable(),
   registered: z.boolean(),
-  // Owners and members with Manage Server can add characters to anyone's collection.
+  // Owners and members with Administrator or Manage Server can add members to the server.
   canManage: z.boolean(),
 });
 export type Guild = z.infer<typeof Guild>;

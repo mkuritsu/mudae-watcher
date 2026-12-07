@@ -1,9 +1,10 @@
-import type { MouseEvent, ReactNode } from "react";
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import type { ReactNode } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 
 import { forgetSavedViews } from "../collection/saved-view.ts";
 import { forgetLastServer } from "../last-server.ts";
 import { CARD_SIZES, updateSettings, useSettings } from "../settings.ts";
+import { isBackdropClick, useModal } from "./dialog.ts";
 
 type SettingsDialogProps = {
   open: boolean;
@@ -13,33 +14,8 @@ type SettingsDialogProps = {
 // Every setting applies at once and is kept in this browser.
 export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
   const settings = useSettings();
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogRef = useModal(open);
   const titleId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog?.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  // A click on the backdrop lands on the dialog itself, outside its box.
-  function closeOutside(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-    const box = event.currentTarget.getBoundingClientRect();
-    const inside =
-      event.clientX >= box.left &&
-      event.clientX <= box.right &&
-      event.clientY >= box.top &&
-      event.clientY <= box.bottom;
-    if (!inside) {
-      onClose();
-    }
-  }
 
   return (
     <dialog
@@ -47,7 +23,11 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      onClick={closeOutside}
+      onClick={(event) => {
+        if (isBackdropClick(event)) {
+          onClose();
+        }
+      }}
     >
       <div className="dialog__header">
         <h2 className="dialog__title" id={titleId}>

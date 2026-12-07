@@ -1,12 +1,19 @@
 import {
+  AddMemberResponse,
   ApiError,
   GetCollectionResponse,
   GetMeResponse,
+  ListAddableMembersResponse,
   ListGuildsResponse,
   ListMembersResponse,
   StartSyncResponse,
 } from "@mudae-watcher/api-contract";
-import type { GuildUser, Registration } from "@mudae-watcher/service-contract";
+import type {
+  BotAnswer,
+  BotRequest,
+  GuildUser,
+  Registration,
+} from "@mudae-watcher/service-contract";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -14,6 +21,7 @@ import { sha256Hex } from "../src/crypto.ts";
 import type { GuildUserWithStats, OwnedCharacter } from "../src/guild.ts";
 import type { SessionTokens, StoredSession } from "../src/session.ts";
 import { SESSION_TTL_MS } from "../src/session.ts";
+import type { CachedGuild } from "../src/sessions.ts";
 import type { SyncRecord } from "../src/sync-state.ts";
 import { isRequesterSync, newSync } from "../src/sync-state.ts";
 import { webService } from "../src/web-service.ts";
@@ -42,15 +50,15 @@ const discordUser = {
 
 class MemorySessions {
   readonly sessions = new Map<string, StoredSession>();
-  readonly memberships = new Map<string, { guildIds: Array<string>; checkedAt: number }>();
+  readonly memberships = new Map<string, { guilds: Array<CachedGuild>; checkedAt: number }>();
 
-  guildIds(idHash: string, checkedAfter: number) {
+  guilds(idHash: string, checkedAfter: number) {
     const membership = this.memberships.get(idHash);
-    return membership && membership.checkedAt > checkedAfter ? membership.guildIds : undefined;
+    return membership && membership.checkedAt > checkedAfter ? membership.guilds : undefined;
   }
 
-  saveGuildIds(idHash: string, guildIds: Array<string>) {
-    this.memberships.set(idHash, { guildIds: [...guildIds], checkedAt: Date.now() });
+  saveGuilds(idHash: string, guilds: Array<CachedGuild>) {
+    this.memberships.set(idHash, { guilds: [...guilds], checkedAt: Date.now() });
   }
 
   create(idHash: string, session: StoredSession) {
@@ -78,6 +86,13 @@ class MemorySessions {
 
 class MemorySyncs {
   readonly records: Array<SyncRecord> = [];
+  readonly questions: Array<BotRequest> = [];
+  bot: ((request: BotRequest) => BotAnswer | null) | null = null;
+
+  askBot(request: BotRequest) {
+    this.questions.push(request);
+    return this.bot ? this.bot(request) : null;
+  }
 
   private active(guildId: string, userId: string, requesterId: string) {
     return this.records.find((record) => isRequesterSync(record, guildId, userId, requesterId));
@@ -154,6 +169,15 @@ function env(overrides: Partial<Env> = {}) {
             characters.filter((character) => character.ownerId === ownerId),
           listUsers: () => users,
           getUser: (id: string): GuildUser | undefined => users.find((user) => user.userId === id),
+          addUser: (user: GuildUser): GuildUserWithStats => {
+            const added = {
+              ...user,
+              characterCount:
+                users.find(({ userId: id }) => id === user.userId)?.characterCount ?? 0,
+            };
+            users = [...users.filter(({ userId: id }) => id !== user.userId), added];
+            return added;
+          },
         };
       },
     },
@@ -945,6 +969,173 @@ describe("GET /api/guilds/:guildId/members", () => {
     const response = await request(`/api/guilds/${registered}/members`, withSession());
 
     expect(response.status).toBe(404);
+  });
+});
+
+const newcomerId = "70000000000000007";
+
+function serverUser(id: string, displayName: string): GuildUser {
+  return {
+    userId: id,
+    username: displayName.toLowerCase(),
+    displayName,
+    avatarUrl: "https://cdn.discordapp.com/embed/avatars/2.png",
+  };
+}
+
+function managerOf() {
+  onDiscord({
+    "/users/@me/guilds": () => Response.json([guild(registered, "Zeta Harem", null, MANAGE_GUILD)]),
+  });
+}
+
+describe("GET /api/guilds/:guildId/addable-members", () => {
+  const path = `/api/guilds/${registered}/addable-members`;
+
+  it("lists the server's members, as the bot sees them, that it has not seen play", async () => {
+    await storeSession();
+    managerOf();
+    users = [otherUser];
+    syncs.bot = () => ({
+      kind: "members",
+      members: [
+        serverUser(otherId, "Rem"),
+        serverUser(newcomerId, "Zed"),
+        serverUser("60000000000000006", "alma"),
+      ],
+    });
+
+    const response = await request(path, withSession());
+
+    expect(response.status).toBe(200);
+    expect(ListAddableMembersResponse.parse(await response.json()).members).toEqual([
+      {
+        id: "60000000000000006",
+        username: "alma",
+        displayName: "alma",
+        avatarUrl: "https://cdn.discordapp.com/embed/avatars/2.png",
+      },
+      {
+        id: newcomerId,
+        username: "zed",
+        displayName: "Zed",
+        avatarUrl: "https://cdn.discordapp.com/embed/avatars/2.png",
+      },
+    ]);
+    expect(syncs.questions).toEqual([{ kind: "list-members", guildId: registered }]);
+  });
+
+  it("answers 503 while the bot is not connected", async () => {
+    await storeSession();
+    managerOf();
+
+    const response = await request(path, withSession());
+
+    expect(response.status).toBe(503);
+    expect(ApiError.safeParse(await response.json()).success).toBe(true);
+  });
+
+  it("answers 502 when the bot could not ask Discord", async () => {
+    await storeSession();
+    managerOf();
+    syncs.bot = () => ({ kind: "failed" });
+
+    const response = await request(path, withSession());
+
+    expect(response.status).toBe(502);
+  });
+
+  it("is only for the server's admins", async () => {
+    await storeSession();
+    memberOf();
+
+    const response = await request(path, withSession());
+
+    expect(response.status).toBe(403);
+    expect(ApiError.parse(await response.json())).toEqual({ error: "Only admins can add members" });
+    expect(syncs.questions).toEqual([]);
+  });
+
+  it("answers 404 to someone outside the server", async () => {
+    await storeSession();
+    onDiscord({ "/users/@me/guilds": () => Response.json([]) });
+
+    const response = await request(path, withSession());
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("POST /api/guilds/:guildId/members", () => {
+  const path = `/api/guilds/${registered}/members`;
+
+  function add(body: unknown) {
+    return request(path, {
+      method: "POST",
+      headers: { cookie: sessionCookie, origin, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it("adds a member of the server, as the bot sees them", async () => {
+    await storeSession();
+    managerOf();
+    syncs.bot = () => ({ kind: "member", member: serverUser(newcomerId, "Zed") });
+
+    const response = await add({ userId: newcomerId });
+
+    expect(response.status).toBe(201);
+    expect(AddMemberResponse.parse(await response.json()).member).toMatchObject({
+      id: newcomerId,
+      username: "zed",
+      displayName: "Zed",
+      characterCount: 0,
+    });
+    expect(syncs.questions).toEqual([
+      { kind: "get-member", guildId: registered, userId: newcomerId },
+    ]);
+    expect(users.map(({ userId: id }) => id)).toEqual([newcomerId]);
+  });
+
+  it("answers 404 for someone who is not in the server", async () => {
+    await storeSession();
+    managerOf();
+    syncs.bot = () => ({ kind: "member", member: null });
+
+    const response = await add({ userId: newcomerId });
+
+    expect(response.status).toBe(404);
+    expect(users).toEqual([]);
+  });
+
+  it("answers 503 while the bot is not connected", async () => {
+    await storeSession();
+    managerOf();
+
+    const response = await add({ userId: newcomerId });
+
+    expect(response.status).toBe(503);
+    expect(users).toEqual([]);
+  });
+
+  it("rejects a body without a user ID", async () => {
+    await storeSession();
+    managerOf();
+
+    const response = await add({ userId: "nelly" });
+
+    expect(response.status).toBe(400);
+    expect(syncs.questions).toEqual([]);
+  });
+
+  it("is only for the server's admins", async () => {
+    await storeSession();
+    memberOf();
+
+    const response = await add({ userId: newcomerId });
+
+    expect(response.status).toBe(403);
+    expect(users).toEqual([]);
   });
 });
 

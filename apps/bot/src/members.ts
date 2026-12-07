@@ -31,3 +31,28 @@ export function toGuildUser(member: ClaimingMember): GuildUser {
     avatarUrl: member.displayAvatarURL({ extension: "webp", size: 128 }),
   };
 }
+
+export type ListedMember = ClaimingMember & { user: { username: string; bot: boolean } };
+
+// Discord's largest page of guild members.
+export const MEMBERS_PAGE = 1000;
+// Past this many pages, the rest of a huge guild is left out.
+const MAX_MEMBER_PAGES = 10;
+
+// Everyone in the guild but bots, a page at a time: `listPage` lists the members whose IDs come
+// after `after`, in ID order.
+export async function listGuildUsers(
+  listPage: (after: string | undefined) => Promise<Iterable<ListedMember>>,
+): Promise<Array<GuildUser>> {
+  const users: Array<GuildUser> = [];
+  let after: string | undefined;
+  for (let page = 0; page < MAX_MEMBER_PAGES; page++) {
+    const members = [...(await listPage(after))];
+    users.push(...members.flatMap((member) => (member.user.bot ? [] : [toGuildUser(member)])));
+    after = members.at(-1)?.id;
+    if (members.length < MEMBERS_PAGE || after === undefined) {
+      break;
+    }
+  }
+  return users;
+}

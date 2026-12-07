@@ -6,7 +6,8 @@ import type {
   DiscordResult,
   DiscordToken,
 } from "./discord.ts";
-import { getCurrentUserGuilds, refreshToken } from "./discord.ts";
+import { canManageGuild, getCurrentUserGuilds, refreshToken } from "./discord.ts";
+import type { CachedGuild } from "./sessions.ts";
 import { sessions } from "./stubs.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -84,26 +85,48 @@ export async function sessionGuilds(
 ): Promise<DiscordResult<Array<DiscordGuild>>> {
   const guilds = await getCurrentUserGuilds(session.accessToken);
   if (guilds.ok) {
-    await sessions(env).saveGuildIds(
+    await sessions(env).saveGuilds(
       session.idHash,
-      guilds.data.map(({ id }) => id),
+      guilds.data.map((guild) => ({ id: guild.id, canManage: canManageGuild(guild) })),
     );
   }
   return guilds;
 }
 
-// Whether the session's user is in the guild, asking Discord at most every few minutes.
+export type GuildAccess = "none" | "member" | "manager";
+
+// What the session's user may do in the guild, asking Discord at most every few minutes.
+export async function guildAccess(
+  env: Env,
+  session: ActiveSession,
+  guildId: string,
+): Promise<DiscordResult<GuildAccess>> {
+  const cached = await sessions(env).guilds(session.idHash, Date.now() - MEMBERSHIP_TTL_MS);
+  if (cached) {
+    return { ok: true, data: accessTo(cached.find(({ id }) => id === guildId)) };
+  }
+  const guilds = await sessionGuilds(env, session);
+  if (!guilds.ok) {
+    return guilds;
+  }
+  const guild = guilds.data.find(({ id }) => id === guildId);
+  return { ok: true, data: accessTo(guild && { id: guild.id, canManage: canManageGuild(guild) }) };
+}
+
+function accessTo(guild: CachedGuild | undefined): GuildAccess {
+  if (!guild) {
+    return "none";
+  }
+  return guild.canManage ? "manager" : "member";
+}
+
 export async function isGuildMember(
   env: Env,
   session: ActiveSession,
   guildId: string,
 ): Promise<DiscordResult<boolean>> {
-  const cached = await sessions(env).guildIds(session.idHash, Date.now() - MEMBERSHIP_TTL_MS);
-  if (cached) {
-    return { ok: true, data: cached.includes(guildId) };
-  }
-  const guilds = await sessionGuilds(env, session);
-  return guilds.ok ? { ok: true, data: guilds.data.some(({ id }) => id === guildId) } : guilds;
+  const access = await guildAccess(env, session, guildId);
+  return access.ok ? { ok: true, data: access.data !== "none" } : access;
 }
 
 export async function endSession(env: Env, id: string): Promise<void> {

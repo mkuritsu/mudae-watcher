@@ -168,17 +168,19 @@ export class Guild extends DurableObject<Env> {
   }
 
   listUsers(): Array<GuildUserWithStats> {
-    return this.sql
-      .exec<UserWithStatsRow>(
-        `SELECT users.user_id, users.username, users.display_name, users.avatar_url,
-           COUNT(claims.character_id) AS character_count
-         FROM users
-         LEFT JOIN claims ON claims.user_id = users.user_id
-         GROUP BY users.user_id
-         ORDER BY users.display_name COLLATE NOCASE, users.user_id`,
-      )
-      .toArray()
-      .map(toUserWithStats);
+    return this.usersWithStats("TRUE");
+  }
+
+  // Saves a member of the guild the bot has not seen play yet, or updates one it has.
+  addUser(user: GuildUser): GuildUserWithStats {
+    return this.ctx.storage.transactionSync(() => {
+      this.saveUser(user);
+      const [added] = this.usersWithStats("users.user_id = ?", user.userId);
+      if (!added) {
+        throw new Error(`User ${user.userId} was not saved`);
+      }
+      return added;
+    });
   }
 
   // Also removes the user's claims.
@@ -271,6 +273,22 @@ export class Guild extends DurableObject<Env> {
       const index = indexByName(this.claimedAmong(candidates));
       return this.applyPlan(planTrade(sides, (name) => charactersNamed(name, index)));
     });
+  }
+
+  private usersWithStats(where: string, ...bindings: Array<string>): Array<GuildUserWithStats> {
+    return this.sql
+      .exec<UserWithStatsRow>(
+        `SELECT users.user_id, users.username, users.display_name, users.avatar_url,
+           COUNT(claims.character_id) AS character_count
+         FROM users
+         LEFT JOIN claims ON claims.user_id = users.user_id
+         WHERE ${where}
+         GROUP BY users.user_id
+         ORDER BY users.display_name COLLATE NOCASE, users.user_id`,
+        ...bindings,
+      )
+      .toArray()
+      .map(toUserWithStats);
   }
 
   private async matchCatalog(

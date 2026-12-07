@@ -1,4 +1,5 @@
-import type { ListeningSync } from "@mudae-watcher/service-contract";
+import type { BotAnswer, BotRequest, ListeningSync } from "@mudae-watcher/service-contract";
+import { BotReply } from "@mudae-watcher/service-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { SyncLink, reconnectDelay, syncSocketUrl } from "../src/sync-link.ts";
@@ -40,6 +41,8 @@ class FakeSocket extends EventTarget {
 const sync: ListeningSync = { syncId: "sync-1", guildId: "1", userId: "2", requesterId: "2" };
 
 let received: Array<Array<ListeningSync>>;
+let requests: Array<BotRequest>;
+let answerWith: (request: BotRequest) => Promise<BotAnswer>;
 let link: SyncLink;
 
 beforeEach(() => {
@@ -48,11 +51,17 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   FakeSocket.instances.length = 0;
   received = [];
+  requests = [];
+  answerWith = () => Promise.resolve({ kind: "member", member: null });
   link = new SyncLink({
     baseUrl: "https://worker.test",
     token: "secret",
     onListening: (syncs) => {
       received.push(syncs);
+    },
+    onRequest: (request) => {
+      requests.push(request);
+      return answerWith(request);
     },
     createSocket: (url, init) => new FakeSocket(url, init),
   });
@@ -99,6 +108,40 @@ describe("SyncLink", () => {
     socket().receive(JSON.stringify({ type: "listening", syncs: [sync] }));
 
     expect(received).toEqual([[sync]]);
+  });
+
+  it("answers the worker's questions", async () => {
+    socket().open();
+    const request: BotRequest = { kind: "get-member", guildId: "1", userId: "2" };
+
+    socket().receive(JSON.stringify({ type: "request", id: "q1", request }));
+
+    expect(requests).toEqual([request]);
+    await vi.waitFor(() => {
+      expect(socket().sent.map((data) => BotReply.parse(JSON.parse(data)))).toEqual([
+        { type: "reply", id: "q1", answer: { kind: "member", member: null } },
+      ]);
+    });
+  });
+
+  it("tells the worker when it could not answer", async () => {
+    socket().open();
+    answerWith = () => Promise.reject(new Error("Discord is down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    socket().receive(
+      JSON.stringify({
+        type: "request",
+        id: "q1",
+        request: { kind: "list-members", guildId: "1" },
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(socket().sent.map((data) => BotReply.parse(JSON.parse(data)))).toEqual([
+        { type: "reply", id: "q1", answer: { kind: "failed" } },
+      ]);
+    });
   });
 
   it("ignores messages it cannot read", () => {

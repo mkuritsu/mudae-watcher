@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+export * from "./bot-requests.ts";
 export * from "./claims.ts";
 export * from "./ownership.ts";
 export * from "./registrations.ts";

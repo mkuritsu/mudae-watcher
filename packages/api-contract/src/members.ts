@@ -13,3 +13,22 @@ export type Member = z.infer<typeof Member>;
 // Sorted by display name.
 export const ListMembersResponse = z.object({ members: z.array(Member) });
 export type ListMembersResponse = z.infer<typeof ListMembersResponse>;
+
+// Someone in the Discord server the bot has not seen play yet, whom a manager can add.
+export const ServerMember = z.object({
+  id: z.string(),
+  username: z.string(),
+  displayName: z.string(),
+  avatarUrl: z.url(),
+});
+export type ServerMember = z.infer<typeof ServerMember>;
+
+// Sorted by display name; bots and the server's members already left out.
+export const ListAddableMembersResponse = z.object({ members: z.array(ServerMember) });
+export type ListAddableMembersResponse = z.infer<typeof ListAddableMembersResponse>;
+
+export const AddMemberRequest = z.object({ userId: z.string().regex(/^\d+$/) });
+export type AddMemberRequest = z.infer<typeof AddMemberRequest>;
+
+export const AddMemberResponse = z.object({ member: Member });
+export type AddMemberResponse = z.infer<typeof AddMemberResponse>;

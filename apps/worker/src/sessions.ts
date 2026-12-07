@@ -15,7 +15,9 @@ type SessionRow = {
 
 const SESSION_COLUMNS = "user_id, access_token, refresh_token, access_expires_at, expires_at";
 
-const GuildIds = z.compile(z.array(z.string()));
+export type CachedGuild = { id: string; canManage: boolean };
+
+const CachedGuilds = z.compile(z.array(z.object({ id: z.string(), canManage: z.boolean() })));
 
 function toSession(row: SessionRow): StoredSession {
   return {
@@ -40,9 +42,10 @@ export class Sessions extends DurableObject<Env> {
         expires_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS sessions_expires_at ON sessions (expires_at);
-      CREATE TABLE IF NOT EXISTS memberships (
+      DROP TABLE IF EXISTS memberships;
+      CREATE TABLE IF NOT EXISTS guild_access (
         id_hash TEXT PRIMARY KEY,
-        guild_ids TEXT NOT NULL,
+        guilds TEXT NOT NULL,
         checked_at INTEGER NOT NULL
       );
     `);
@@ -94,29 +97,29 @@ export class Sessions extends DurableObject<Env> {
 
   delete(idHash: string): void {
     this.ctx.storage.sql.exec("DELETE FROM sessions WHERE id_hash = ?", idHash);
-    this.ctx.storage.sql.exec("DELETE FROM memberships WHERE id_hash = ?", idHash);
+    this.ctx.storage.sql.exec("DELETE FROM guild_access WHERE id_hash = ?", idHash);
   }
 
-  // The IDs of the guilds the session's user was in, if Discord was asked since `checkedAfter`.
-  guildIds(idHash: string, checkedAfter: number): Array<string> | undefined {
+  // The guilds the session's user was in, if Discord was asked since `checkedAfter`.
+  guilds(idHash: string, checkedAfter: number): Array<CachedGuild> | undefined {
     const row = this.ctx.storage.sql
-      .exec<{ guild_ids: string }>(
-        "SELECT guild_ids FROM memberships WHERE id_hash = ? AND checked_at > ?",
+      .exec<{ guilds: string }>(
+        "SELECT guilds FROM guild_access WHERE id_hash = ? AND checked_at > ?",
         idHash,
         checkedAfter,
       )
       .toArray()[0];
-    return row && GuildIds.parse(JSON.parse(row.guild_ids));
+    return row && CachedGuilds.parse(JSON.parse(row.guilds));
   }
 
-  saveGuildIds(idHash: string, guildIds: ReadonlyArray<string>): void {
+  saveGuilds(idHash: string, guilds: ReadonlyArray<CachedGuild>): void {
     this.ctx.storage.sql.exec(
-      `INSERT INTO memberships (id_hash, guild_ids, checked_at) VALUES (?, ?, ?)
+      `INSERT INTO guild_access (id_hash, guilds, checked_at) VALUES (?, ?, ?)
        ON CONFLICT (id_hash) DO UPDATE SET
-         guild_ids = excluded.guild_ids,
+         guilds = excluded.guilds,
          checked_at = excluded.checked_at`,
       idHash,
-      JSON.stringify(guildIds),
+      JSON.stringify(guilds),
       Date.now(),
     );
   }
@@ -124,7 +127,7 @@ export class Sessions extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     this.ctx.storage.sql.exec("DELETE FROM sessions WHERE expires_at <= ?", Date.now());
     this.ctx.storage.sql.exec(
-      "DELETE FROM memberships WHERE id_hash NOT IN (SELECT id_hash FROM sessions)",
+      "DELETE FROM guild_access WHERE id_hash NOT IN (SELECT id_hash FROM sessions)",
     );
     const remaining = this.ctx.storage.sql
       .exec<{ count: number }>("SELECT COUNT(*) AS count FROM sessions")

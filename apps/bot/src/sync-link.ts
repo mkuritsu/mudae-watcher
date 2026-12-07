@@ -1,8 +1,11 @@
 import type {
-  BotSyncMessage as BotSyncMessageType,
+  BotAnswer,
+  BotReply,
+  BotRequest,
   ListeningSync,
+  WorkerMessage as WorkerMessageType,
 } from "@mudae-watcher/service-contract";
-import { BotSyncMessage } from "@mudae-watcher/service-contract";
+import { WorkerMessage } from "@mudae-watcher/service-contract";
 
 const PING_INTERVAL_MS = 30_000;
 const PONG_TIMEOUT_MS = 10_000;
@@ -15,6 +18,8 @@ export type SyncLinkOptions = {
   baseUrl: string;
   token: string;
   onListening: (syncs: Array<ListeningSync>) => void;
+  // Answers the worker's questions about the guilds, from Discord.
+  onRequest: (request: BotRequest) => Promise<BotAnswer>;
   createSocket?: ((url: URL, init: WebSocketInit) => LinkSocket) | undefined;
 };
 
@@ -28,10 +33,10 @@ export function syncSocketUrl(baseUrl: string): URL {
   return url;
 }
 
-function parseMessage(data: unknown): BotSyncMessageType | null {
+function parseMessage(data: unknown): WorkerMessageType | null {
   try {
     return typeof data === "string"
-      ? (BotSyncMessage.safeParse(JSON.parse(data)).data ?? null)
+      ? (WorkerMessage.safeParse(JSON.parse(data)).data ?? null)
       : null;
   } catch {
     return null;
@@ -42,8 +47,9 @@ export function reconnectDelay(failures: number): number {
   return Math.min(MIN_RECONNECT_MS * 2 ** failures, MAX_RECONNECT_MS);
 }
 
-// Keeps a WebSocket open to the worker, which tells the bot whose `$mmk` to read. It reconnects
-// with a growing delay, and pings to notice a connection that died silently.
+// Keeps a WebSocket open to the worker, which tells the bot whose `$mmk` to read and asks it about
+// the guilds' members, which only the bot can see. It reconnects with a growing delay, and pings
+// to notice a connection that died silently.
 export class SyncLink {
   private readonly options: SyncLinkOptions;
   private socket: LinkSocket | null = null;
@@ -82,7 +88,7 @@ export class SyncLink {
       this.startPinging(socket);
     });
     socket.addEventListener("message", (event) => {
-      this.receive(event.data);
+      this.receive(socket, event.data);
     });
     socket.addEventListener("close", () => {
       if (this.socket === socket) {
@@ -94,16 +100,37 @@ export class SyncLink {
     });
   }
 
-  private receive(data: unknown) {
+  private receive(socket: LinkSocket, data: unknown) {
     clearTimeout(this.pongTimer);
     if (data === "pong") {
       return;
     }
     const message = parseMessage(data);
-    if (message) {
-      this.options.onListening(message.syncs);
-    } else {
+    if (!message) {
       console.warn("[sync] unexpected message from the worker", { data });
+      return;
+    }
+    switch (message.type) {
+      case "listening":
+        this.options.onListening(message.syncs);
+        return;
+      case "request":
+        this.answer(socket, message.id, message.request).catch((error: unknown) => {
+          console.error("[link] could not answer the worker", { id: message.id, error });
+        });
+    }
+  }
+
+  private async answer(socket: LinkSocket, id: string, request: BotRequest) {
+    let answer: BotAnswer;
+    try {
+      answer = await this.options.onRequest(request);
+    } catch (error: unknown) {
+      console.error("[link] failed to answer the worker", { request, error });
+      answer = { kind: "failed" };
+    }
+    if (this.socket === socket) {
+      socket.send(JSON.stringify({ type: "reply", id, answer } satisfies BotReply));
     }
   }
 

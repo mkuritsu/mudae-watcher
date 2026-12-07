@@ -2,14 +2,17 @@ import type {
   CollectionCharacter,
   Guild,
   Member,
+  ServerMember,
   Sync,
   SyncEvent as SyncEventType,
   User,
 } from "@mudae-watcher/api-contract";
 import {
+  AddMemberResponse,
   ApiError,
   GetCollectionResponse,
   GetMeResponse,
+  ListAddableMembersResponse,
   ListGuildsResponse,
   ListMembersResponse,
   StartSyncResponse,
@@ -86,6 +89,24 @@ function memberPath(guildId: string, userId: string, path: string) {
 export async function listMembers(guildId: string, signal: AbortSignal): Promise<Array<Member>> {
   const { members } = await getJson(ListMembersResponse, guildPath(guildId, "members"), signal);
   return members;
+}
+
+export async function listAddableMembers(
+  guildId: string,
+  signal: AbortSignal,
+): Promise<Array<ServerMember>> {
+  const path = guildPath(guildId, "addable-members");
+  const { members } = await getJson(ListAddableMembersResponse, path, signal);
+  return members;
+}
+
+export async function addMember(guildId: string, userId: string): Promise<Member> {
+  const response = await request(guildPath(guildId, "members"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ userId }),
+  });
+  return AddMemberResponse.parse(await response.json()).member;
 }
 
 export async function getCollection(

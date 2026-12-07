@@ -1,3 +1,4 @@
+import type { BotAnswer, BotRequest } from "@mudae-watcher/service-contract";
 import type { Guild, GuildMember, Message } from "discord.js";
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 
@@ -5,7 +6,7 @@ import { createApiService } from "./api-service.ts";
 import type { Config } from "./config.ts";
 import type { HaremTarget } from "./harem-tracker.ts";
 import { HaremTracker } from "./harem-tracker.ts";
-import { findMemberByUsername, toGuildUser } from "./members.ts";
+import { MEMBERS_PAGE, findMemberByUsername, listGuildUsers, toGuildUser } from "./members.ts";
 import type { HaremPage } from "./mudae/harem.ts";
 import { parseHaremPage } from "./mudae/harem.ts";
 import type { Divorce, Gift, Trade } from "./mudae/ownership.ts";
@@ -44,6 +45,29 @@ async function reactToHaremCommand(message: GuildMessage, commandId: string) {
   }
 }
 
+// Listing a guild's members needs the Server Members privileged intent turned on for the bot's
+// application; without it Discord refuses and the worker is told the bot failed.
+async function answerWorker(client: Client, request: BotRequest): Promise<BotAnswer> {
+  const guild = client.guilds.cache.get(request.guildId);
+  if (!guild) {
+    return { kind: "failed" };
+  }
+  switch (request.kind) {
+    case "list-members": {
+      const members = await listGuildUsers(async (after) =>
+        (
+          await guild.members.list({ limit: MEMBERS_PAGE, cache: false, ...(after && { after }) })
+        ).values(),
+      );
+      return { kind: "members", members };
+    }
+    case "get-member": {
+      const member = await guild.members.fetch(request.userId).catch(() => null);
+      return { kind: "member", member: member && !member.user.bot ? toGuildUser(member) : null };
+    }
+  }
+}
+
 function reply(message: Message, content: string) {
   return message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
 }
@@ -55,14 +79,6 @@ export async function startBot(config: Config) {
   });
   const registrations = new RegistrationSync(api);
   const harems = new HaremTracker();
-  const syncLink = new SyncLink({
-    baseUrl: config.apiService.url,
-    token: config.apiService.apiToken,
-    onListening: (syncs) => {
-      harems.setListening(syncs);
-      console.info("[sync] listening for $mmk", { syncs });
-    },
-  });
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -70,6 +86,19 @@ export async function startBot(config: Config) {
       GatewayIntentBits.MessageContent,
     ],
     partials: [Partials.Message],
+  });
+  const syncLink = new SyncLink({
+    baseUrl: config.apiService.url,
+    token: config.apiService.apiToken,
+    onListening: (syncs) => {
+      harems.setListening(syncs);
+      console.info("[sync] listening for $mmk", { syncs });
+    },
+    onRequest: async (request) => {
+      const answer = await answerWorker(client, request);
+      console.info("[link] answered the worker", { request, answer: answer.kind });
+      return answer;
+    },
   });
 
   const handledMessages = new Set<string>();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { NamedMember } from "../src/members.ts";
-import { findMemberByUsername, toGuildUser } from "../src/members.ts";
+import type { ListedMember, NamedMember } from "../src/members.ts";
+import { MEMBERS_PAGE, findMemberByUsername, listGuildUsers, toGuildUser } from "../src/members.ts";
 
 function member(id: string, username: string): NamedMember {
   return { id, user: { username } };
@@ -40,5 +40,35 @@ describe("toGuildUser", () => {
       displayName: "Ally",
       avatarUrl: "https://cdn.discordapp.com/avatars/123456789012345678/abc.webp?size=128",
     });
+  });
+});
+
+function listed(id: string, bot = false): ListedMember {
+  return {
+    id,
+    user: { username: `user${id}`, bot },
+    displayName: `User ${id}`,
+    displayAvatarURL: () => `https://cdn.discordapp.com/embed/avatars/0.png`,
+  };
+}
+
+describe("listGuildUsers", () => {
+  it("lists everyone but bots", async () => {
+    const users = await listGuildUsers(() => Promise.resolve([listed("1"), listed("2", true)]));
+
+    expect(users.map(({ userId }) => userId)).toEqual(["1"]);
+  });
+
+  it("turns the pages of a large guild", async () => {
+    const afters: Array<string | undefined> = [];
+    const firstPage = Array.from({ length: MEMBERS_PAGE }, (_, index) => listed(String(index + 1)));
+
+    const users = await listGuildUsers((after) => {
+      afters.push(after);
+      return Promise.resolve(after === undefined ? firstPage : [listed("5000")]);
+    });
+
+    expect(afters).toEqual([undefined, String(MEMBERS_PAGE)]);
+    expect(users).toHaveLength(MEMBERS_PAGE + 1);
   });
 });

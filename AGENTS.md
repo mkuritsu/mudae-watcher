@@ -118,6 +118,16 @@ with the user's Discord access and refresh tokens. `requireLogin` refreshes a to
 a day and extends the session (30 days since the last refresh); logout deletes the session and clears
 the cookie, leaving the Discord grant in place. Login skips Discord while the session is still valid.
 Tokens never reach the browser.
+Members the bot has not seen play yet can be added by the guild's admins (owner, Administrator or
+Manage Server, from the permissions `/users/@me/guilds` gives; the `Sessions` DO caches them with
+the guild IDs): `GET /api/guilds/:guildId/addable-members` lists the guild's Discord members, bots
+and known users aside, and `POST /api/guilds/:guildId/members` (`{ userId }`) saves one in the
+`Guild`'s users. Only the bot can see a guild's members, so both ask it over its socket to the
+`Syncs` DO (`askBot`: a `request` message with an ID, which the bot's `reply` repeats;
+`src/bot-questions.ts` waits for it, up to 20 seconds, and the waiting call keeps the DO awake).
+The bot lists members through Discord's REST API (`listGuildUsers` in its `src/members.ts`,
+bots left out), which needs the Server Members privileged intent turned on for its application.
+While the bot is not connected, both answer 503.
 Requests are validated manually with the contract schemas (`safeParse`), not with validator
 middleware. Middleware answers errors by returning a response, not by throwing `HTTPException`: the
 app's `onError` turns every thrown error into a 500. See `README.md` for the roadmap.
@@ -238,7 +248,12 @@ rather than code that fights them:
   (`GET /api/guilds/:guildId/members/:userId/collection`): the viewer's own, or the one the `member`
   search param names, picked from every member the bot has seen play in the member picker
   (`src/components/member-picker.tsx`, the viewer first, each one a link carrying that collection's
-  saved view). Discord IDs in the URL stay strings: the router's search parser leaves digit-only
+  saved view). The list always ends in an "Add someone" button, even under a search that finds no
+  one: admins (`Guild.canManage`) get `src/components/add-member-dialog.tsx`, the server's
+  addable members spread around its icon (`src/members/spread.ts`, tested: a ring for a few, a
+  sunflower spiral for more), grayscale until hovered or picked, which adds the one picked and
+  opens their collection; everyone else sees it faded, with a cursor tip saying only admins can
+  add people. Discord IDs in the URL stay strings: the router's search parser leaves digit-only
   values unparsed (`src/router.tsx`). The collection shows as cards that lean away from the mouse: the part under the pointer sinks back (`src/collection/`:
   `tilt.ts` is the tested maths, `use-card-tilt.ts` measures the unmoving `.collection-slot` and
   passes the tilt to the card as custom properties). The card art is the character's stored

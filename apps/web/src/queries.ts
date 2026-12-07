@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import { getCollection, getMe, listGuilds, listMembers } from "./api.ts";
+import { getCollection, getMe, listAddableMembers, listGuilds, listMembers } from "./api.ts";
 
 export const meQuery = queryOptions({
   queryKey: ["me"],
@@ -27,5 +27,14 @@ export function collectionQuery(guildId: string, userId: string) {
     queryKey: ["collection", guildId, userId],
     queryFn: ({ signal }) => getCollection(guildId, userId, signal),
     staleTime: 60_000,
+  });
+}
+
+// Everyone in the Discord server who could be added to it; only its admins may ask.
+export function addableMembersQuery(guildId: string) {
+  return queryOptions({
+    queryKey: ["addable-members", guildId],
+    queryFn: ({ signal }) => listAddableMembers(guildId, signal),
+    staleTime: 30_000,
   });
 }

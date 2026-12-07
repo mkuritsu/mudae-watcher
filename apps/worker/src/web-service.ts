@@ -1,15 +1,20 @@
 import type {
+  AddMemberResponse,
   ApiError,
   GetCollectionResponse,
   GetMeResponse,
   Guild,
+  ListAddableMembersResponse,
   ListGuildsResponse,
   ListMembersResponse,
   LoginError,
   Member,
+  ServerMember,
   StartSyncResponse,
   User,
 } from "@mudae-watcher/api-contract";
+import { AddMemberRequest } from "@mudae-watcher/api-contract";
+import type { BotAnswer, GuildUser } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -34,6 +39,7 @@ import type { ActiveSession, SessionResult } from "./session.ts";
 import {
   dropSession,
   endSession,
+  guildAccess,
   isGuildMember,
   resumeSession,
   sessionGuilds,
@@ -124,6 +130,15 @@ function toMember(user: GuildUserWithStats): Member {
   };
 }
 
+function toServerMember(user: GuildUser): ServerMember {
+  return {
+    id: user.userId,
+    username: user.username,
+    displayName: user.displayName,
+    avatarUrl: user.avatarUrl,
+  };
+}
+
 function compareGuilds(a: Guild, b: Guild) {
   return Number(b.registered) - Number(a.registered) || guildNames.compare(a.name, b.name);
 }
@@ -147,6 +162,12 @@ function discordFailed(c: Context, failure: DiscordFailure) {
     case "unavailable":
       return c.json({ error: "Could not reach Discord" } satisfies ApiError, 502);
   }
+}
+
+function botFailed(c: Context, answer: BotAnswer | null) {
+  return answer === null
+    ? c.json({ error: "Mudae Watcher’s bot isn’t connected right now" } satisfies ApiError, 503)
+    : c.json({ error: "Could not reach Discord" } satisfies ApiError, 502);
 }
 
 const noStore = createMiddleware(async (c, next) => {
@@ -270,6 +291,26 @@ async function requireMember(c: Context<WebEnv>, guildId: string): Promise<Acces
   return member.data && registered ? { ok: true } : { ok: false, response: serverNotFound(c) };
 }
 
+// The guild must be registered and the session user able to manage it.
+async function requireManager(c: Context<WebEnv>, guildId: string): Promise<Access> {
+  const [access, registered] = await Promise.all([
+    guildAccess(c.env, c.var.session, guildId),
+    registrations(c.env).has(guildId),
+  ]);
+  if (!access.ok) {
+    return { ok: false, response: await sessionDiscordFailed(c, access.error) };
+  }
+  if (access.data === "none" || !registered) {
+    return { ok: false, response: serverNotFound(c) };
+  }
+  return access.data === "manager"
+    ? { ok: true }
+    : {
+        ok: false,
+        response: c.json({ error: "Only admins can add members" } satisfies ApiError, 403),
+      };
+}
+
 // Anyone in the guild can see a member's collection; seeing one's own needs no Discord check.
 async function canSeeCollection(
   c: Context<WebEnv>,
@@ -292,6 +333,58 @@ async function listMembers(c: Context<WebEnv, "/guilds/:guildId/members">) {
   }
   const users = await guild(c.env, guildId).listUsers();
   return c.json({ members: users.map(toMember) } satisfies ListMembersResponse);
+}
+
+// Everyone in the Discord server the bot has not seen play, as the bot lists them (bots aside).
+async function listAddableMembers(c: Context<WebEnv, "/guilds/:guildId/addable-members">) {
+  const guildId = c.req.param("guildId");
+  const access = await requireManager(c, guildId);
+  if (!access.ok) {
+    return access.response;
+  }
+  const [answer, users] = await Promise.all([
+    syncs(c.env).askBot({ kind: "list-members", guildId }),
+    guild(c.env, guildId).listUsers(),
+  ]);
+  if (answer?.kind !== "members") {
+    return botFailed(c, answer);
+  }
+  const known = new Set(users.map(({ userId }) => userId));
+  const addable = answer.members
+    .filter(({ userId }) => !known.has(userId))
+    .map(toServerMember)
+    .sort((a, b) => guildNames.compare(a.displayName, b.displayName) || compareIds(a.id, b.id));
+  return c.json({ members: addable } satisfies ListAddableMembersResponse);
+}
+
+function compareIds(a: string, b: string) {
+  return a < b ? -1 : Number(a > b);
+}
+
+async function addMember(c: Context<WebEnv, "/guilds/:guildId/members">) {
+  const guildId = c.req.param("guildId");
+  const access = await requireManager(c, guildId);
+  if (!access.ok) {
+    return access.response;
+  }
+  const body: unknown = await c.req.json().catch(() => undefined);
+  const request = AddMemberRequest.safeParse(body);
+  if (!request.success) {
+    return c.json({ error: "Expected a user ID" } satisfies ApiError, 400);
+  }
+  const answer = await syncs(c.env).askBot({
+    kind: "get-member",
+    guildId,
+    userId: request.data.userId,
+  });
+  if (answer?.kind !== "member") {
+    return botFailed(c, answer);
+  }
+  if (answer.member === null) {
+    return c.json({ error: "They’re not in this server" } satisfies ApiError, 404);
+  }
+  const added = await guild(c.env, guildId).addUser(answer.member);
+  return c.json({ member: toMember(added) } satisfies AddMemberResponse, 201);
 }
 
 async function getCollection(c: Context<WebEnv, "/guilds/:guildId/members/:userId/collection">) {
@@ -372,6 +465,8 @@ export const webService = new Hono<WebEnv>()
   .get("/me", requireLogin, getMe)
   .get("/guilds", requireLogin, listGuilds)
   .get("/guilds/:guildId/members", requireLogin, listMembers)
+  .post("/guilds/:guildId/members", requireLogin, addMember)
+  .get("/guilds/:guildId/addable-members", requireLogin, listAddableMembers)
   .get("/guilds/:guildId/members/:userId/collection", requireLogin, getCollection)
   .post("/guilds/:guildId/members/:userId/syncs", requireLogin, startSync)
   .delete("/guilds/:guildId/members/:userId/syncs/current", requireLogin, cancelSync);
