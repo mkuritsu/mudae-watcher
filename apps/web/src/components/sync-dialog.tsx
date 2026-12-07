@@ -139,17 +139,18 @@ export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaePro
   const [followed, setFollowed] = useState<string | null>(null);
   const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  const abandoned = useRef(false);
   const start = useMutation({
     mutationFn: () => startSync(guildId, owner.id),
     onSuccess: (sync) => {
       setFollowed(sync.id);
+      if (abandoned.current) {
+        abandon(sync.id);
+      }
     },
   });
   const cancel = useMutation({
     mutationFn: () => cancelSync(guildId, owner.id),
-    onSuccess: () => {
-      closeDialog();
-    },
   });
 
   const latest = syncs ? latestSync(syncs) : undefined;
@@ -181,10 +182,18 @@ export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaePro
   }, [open]);
 
   function startNew() {
+    abandoned.current = false;
     setSession((current) => current + 1);
     setFollowed(null);
     start.reset();
+    cancel.reset();
     start.mutate();
+  }
+
+  // Closing the dialog before Mudae answered the `$mmk` gives the sync up.
+  function abandon(syncId: string) {
+    setSeen((previous) => new Set([...previous, syncId]));
+    cancel.mutate();
   }
 
   function openDialog() {
@@ -198,6 +207,15 @@ export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaePro
   }
 
   function closeDialog() {
+    if (start.isPending) {
+      abandoned.current = true;
+    } else if (sync?.status === "waiting" && !cancel.isPending) {
+      abandon(sync.id);
+    }
+    hideDialog();
+  }
+
+  function hideDialog() {
     if (sync && isFinished(sync)) {
       setSeen((previous) => new Set([...previous, sync.id]));
     }
@@ -256,7 +274,7 @@ export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaePro
             error={start.error?.message ?? cancel.error?.message ?? null}
             busy={start.isPending || cancel.isPending}
             onCancel={() => {
-              cancel.mutate();
+              cancel.mutate(undefined, { onSuccess: hideDialog });
             }}
             onRetry={startNew}
           />
@@ -268,7 +286,7 @@ export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaePro
             current={page === "read"}
             cancelling={cancel.isPending}
             onCancel={() => {
-              cancel.mutate();
+              cancel.mutate(undefined, { onSuccess: hideDialog });
             }}
           />
         );

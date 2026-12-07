@@ -317,8 +317,8 @@ rather than code that fights them:
   reaction landing, the last page turning) is seen; failures go straight to the result. Every page
   has the same height, so the dialog never resizes. While characters are saved it docks in the
   bottom corner and drops its backdrop, so the collection fills up in plain view, then comes back
-  for the result, which lists every name that was not found. Closing it never cancels the sync; the
-  button then reopens it ("Syncing…", or "Sync finished" for a result not seen yet). Its open,
+  for the result, which lists every name that was not found. Closing it before Mudae answers the
+  `$mmk` cancels the sync; after that, closing never cancels it, and the button then reopens it ("Syncing…", or "Sync finished" for a result not seen yet). Its open,
   close and docking are CSS transitions (`@starting-style`, `allow-discrete`). Progress bars grow
   by `scale`, from a `--progress` custom property.
 - All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.
