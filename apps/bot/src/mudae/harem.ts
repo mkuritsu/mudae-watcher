@@ -29,6 +29,8 @@ const trailingSeparatorPattern = /[\s\-·|]+$/;
 const edgeEmojiPattern =
   /^(?:\p{Extended_Pictographic}️?\s*)+|(?:\s*\p{Extended_Pictographic}️?)+$/gu;
 const summaryPattern = /total value|kakera/i;
+// Mudae's whole description for a harem with no characters.
+const emptyHaremPattern = /^\(no results\)$/i;
 
 function httpsUrl(url: string | undefined): string | null {
   return url && URL.canParse(url) && new URL(url).protocol === "https:" ? url : null;
@@ -60,7 +62,7 @@ export function parseHaremLine(line: string): HaremCharacter | null {
     .replaceAll(edgeEmojiPattern, "")
     .replace(trailingSeparatorPattern, "")
     .trim();
-  if (!name || summaryPattern.test(name)) {
+  if (!name || summaryPattern.test(name) || emptyHaremPattern.test(name)) {
     return null;
   }
   return { name, kakera: digits === undefined ? null : parseKakera(digits) };

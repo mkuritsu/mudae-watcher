@@ -122,6 +122,12 @@ describe("parseHaremPage", () => {
     });
   });
 
+  it("reads an empty harem as a page without characters", () => {
+    expect(
+      parseHaremPage([{ ...harem, description: "(No results)", footer: { text: "" } }]),
+    ).toMatchObject({ page: 1, pageCount: 1, characters: [] });
+  });
+
   it("ignores a character roll", () => {
     const roll = {
       author: { name: "Rem" },

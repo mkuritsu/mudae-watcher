@@ -88,6 +88,14 @@ export function possessive(owner: string | null): string {
 export function describeResult(sync: FinishedSync, owner: string | null = null): SyncResult {
   const whose = possessive(owner);
   const unchanged = `${owner === null ? "Your" : whose} collection didn’t change.`;
+  if (sync.status === "done" && sync.total === 0 && sync.missing.length === 0) {
+    const gone = sync.removed > 0 ? ` ${plural(sync.removed, "character")} left it.` : "";
+    return {
+      title: "The collection is empty",
+      detail: `${owner === null ? "Your" : whose} $mmk lists no characters.${gone}`,
+      tone: "done",
+    };
+  }
   if (sync.status === "done") {
     const changes = [
       `${sync.added.toLocaleString("en")} new`,

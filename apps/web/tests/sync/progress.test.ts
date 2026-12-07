@@ -57,6 +57,10 @@ function done(missing: Array<string> = []) {
   return finished({ ...common, status: "done", added: 3, removed: 1, total: 1200, missing });
 }
 
+function empty(removed: number) {
+  return finished({ ...common, status: "done", added: 0, removed, total: 0, missing: [] });
+}
+
 function failed(reason: string, missing: Array<string> = []) {
   return finished({ ...common, status: "failed", reason, missing });
 }
@@ -165,6 +169,17 @@ describe("describeResult", () => {
     );
     expect(describeResult(failed("not-sent"), "Nelly").detail).toBe(
       "Mudae Watcher stopped waiting for Nelly’s $mmk after five minutes. Nelly’s collection didn’t change.",
+    );
+  });
+
+  it("says an empty harem leaves the collection empty", () => {
+    expect(describeResult(empty(0), "Jay")).toEqual({
+      title: "The collection is empty",
+      detail: "Jay’s $mmk lists no characters.",
+      tone: "done",
+    });
+    expect(describeResult(empty(2)).detail).toBe(
+      "Your $mmk lists no characters. 2 characters left it.",
     );
   });
 
