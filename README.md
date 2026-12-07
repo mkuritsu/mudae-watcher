@@ -178,8 +178,8 @@ D1 database and secrets:
 | `production`  | `env.production` | `mudae-watcher`     | `vp run @mudae-watcher/worker#deploy`     | `API_TOKEN` secret      | `DISCORD_CLIENT_ID`/`_SECRET` |
 
 Locally no secrets are needed: the bot authenticates with `SERVICE_API_TOKEN=undefined`. For deployed
-environments, set the token (e.g. `openssl rand -hex 32`) with `wrangler secret put API_TOKEN --env dev`
-or `--env production`, run from `apps/worker`. To point a local bot at the remote dev environment, set `SERVICE_URL` to its
+environments, put the token (e.g. `openssl rand -hex 32`) as `API_TOKEN` in `apps/worker/.dev.vars.dev`
+or `apps/worker/.dev.vars.production` (git-ignored), which `deploy:dev` and `deploy` upload as secrets. To point a local bot at the remote dev environment, set `SERVICE_URL` to its
 `workers.dev` URL and `SERVICE_API_TOKEN` to the dev token in `apps/bot/.env.dev`, then run
 `vp run @mudae-watcher/bot#start:dev`.
 
@@ -224,8 +224,8 @@ Logging in needs a Discord application (the bot's one works):
    **OAuth2** page and add the redirect URIs you use: `http://localhost:5173/api/auth/callback` for
    local development, `https://<worker domain>/api/auth/callback` for each deployed environment.
 2. Locally, copy `apps/worker/.dev.vars.example` to `apps/worker/.dev.vars` and fill in the client ID
-   and secret. For deployed environments, run `wrangler secret put DISCORD_CLIENT_ID --env <env>` and
-   `wrangler secret put DISCORD_CLIENT_SECRET --env <env>` from `apps/worker`.
+   and secret. For deployed environments, put them in `apps/worker/.dev.vars.dev` and
+   `apps/worker/.dev.vars.production`, which the deploy scripts upload.
 3. Adding members the bot hasn't seen play asks the running bot for the server's members: turn on
    **Bot > Privileged Gateway Intents > Server Members Intent** for its application.
 

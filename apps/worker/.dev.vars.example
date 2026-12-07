@@ -1,4 +1,6 @@
-# Copy to .dev.vars (git-ignored) for the local worker (`vp run @mudae-watcher/worker#dev`).
+# Copy to .dev.vars (git-ignored) for the local worker (`vp run @mudae-watcher/worker#dev`), and to
+# .dev.vars.dev / .dev.vars.production for the secrets `deploy:dev` / `deploy` upload, which also
+# need API_TOKEN (the bot's SERVICE_API_TOKEN).
 # OAuth2 credentials of the Discord application used for "Continue with Discord"
 # (developer portal > your application > OAuth2). Also add these redirect URIs there:
 #   http://localhost:5173/api/auth/callback   (Vite dev server, `vp run dev`)

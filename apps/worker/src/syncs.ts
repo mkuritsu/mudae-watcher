@@ -69,6 +69,7 @@ export class Syncs extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.tables = new SyncTables(ctx.storage);
+    void ctx.blockConcurrencyWhile(() => Promise.try(() => this.tables.migrate()));
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 

@@ -55,14 +55,14 @@ type ClaimRow = {
   user_id: string;
   claimed_at: number;
   kakera: number | null;
-  kakera_updated_at: number | null;
+  last_updated_at: number | null;
 };
 
 type HaremMatch = NameMatch<HaremCharacter, CatalogCharacter>;
 
 const USER_COLUMNS = "user_id, username, display_name, avatar_url";
 
-const CLAIM_COLUMNS = "character_id, user_id, claimed_at, kakera, kakera_updated_at";
+const CLAIM_COLUMNS = "character_id, user_id, claimed_at, kakera, last_updated_at";
 
 // Append only (see `migrate`).
 const MIGRATIONS: ReadonlyArray<string> = [
@@ -73,28 +73,14 @@ const MIGRATIONS: ReadonlyArray<string> = [
     display_name TEXT NOT NULL,
     avatar_url TEXT NOT NULL
   ) STRICT;
-  CREATE TABLE characters (
-    character_id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    series TEXT NOT NULL,
-    owner_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
-    claimed_at INTEGER NOT NULL
-  ) STRICT;
-  CREATE INDEX characters_owner_id ON characters (owner_id);
-  `,
-  "ALTER TABLE characters ADD COLUMN image_url TEXT",
-  `
-  DROP TABLE characters;
   CREATE TABLE claims (
     character_id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users (user_id) ON DELETE CASCADE,
-    claimed_at INTEGER NOT NULL
+    claimed_at INTEGER NOT NULL,
+    kakera INTEGER,
+    last_updated_at INTEGER
   ) STRICT;
   CREATE INDEX claims_user_id ON claims (user_id);
-  `,
-  `
-  ALTER TABLE claims ADD COLUMN kakera INTEGER;
-  ALTER TABLE claims ADD COLUMN kakera_updated_at INTEGER;
   `,
 ];
 
@@ -117,7 +103,7 @@ function toOwned(character: CatalogCharacter, claim: ClaimRow): OwnedCharacter {
     ownerId: claim.user_id,
     claimedAt: claim.claimed_at,
     kakera: claim.kakera,
-    kakeraUpdatedAt: claim.kakera_updated_at,
+    kakeraUpdatedAt: claim.last_updated_at,
   };
 }
 
@@ -134,7 +120,7 @@ function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
 export class Guild extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    migrate(this.ctx.storage, MIGRATIONS);
+    void ctx.blockConcurrencyWhile(() => Promise.try(() => migrate(ctx.storage, MIGRATIONS)));
   }
 
   private get sql() {
@@ -340,7 +326,7 @@ export class Guild extends DurableObject<Env> {
            claimed_at = CASE WHEN user_id = excluded.user_id THEN claimed_at ELSE excluded.claimed_at END,
            user_id = excluded.user_id,
            kakera = COALESCE(excluded.kakera, kakera),
-           kakera_updated_at = COALESCE(excluded.kakera_updated_at, kakera_updated_at)
+           last_updated_at = COALESCE(excluded.last_updated_at, last_updated_at)
          RETURNING ${CLAIM_COLUMNS}`,
         characterId,
         userId,

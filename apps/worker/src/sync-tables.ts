@@ -9,53 +9,15 @@ const MIGRATIONS: ReadonlyArray<string> = [
   CREATE TABLE harem_pages (
     sync_id TEXT NOT NULL,
     page INTEGER NOT NULL,
-    names TEXT NOT NULL,
+    characters TEXT NOT NULL,
     PRIMARY KEY (sync_id, page)
   ) STRICT;
-  CREATE TABLE lookups (
-    sync_id TEXT NOT NULL,
-    key TEXT NOT NULL,
-    name TEXT NOT NULL,
-    status TEXT NOT NULL,
-    failures INTEGER NOT NULL DEFAULT 0,
-    due_at INTEGER NOT NULL DEFAULT 0,
-    character_id TEXT,
-    character_name TEXT,
-    series TEXT,
-    image_url TEXT,
-    PRIMARY KEY (sync_id, key)
-  ) STRICT;
-  CREATE INDEX lookups_by_sync ON lookups (sync_id, status, due_at);
-  CREATE INDEX lookups_by_status ON lookups (status, due_at);
-  CREATE TABLE found_characters (
-    key TEXT PRIMARY KEY,
-    character_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    series TEXT NOT NULL,
-    image_url TEXT,
-    found_at INTEGER NOT NULL
-  ) STRICT;
-  CREATE INDEX found_characters_by_age ON found_characters (found_at);
-  `,
-  `
-  DROP TABLE lookups;
-  DROP TABLE found_characters;
-  `,
-  `
   CREATE TABLE missing_names (
     sync_id TEXT NOT NULL,
     position INTEGER NOT NULL,
     name TEXT NOT NULL,
     PRIMARY KEY (sync_id, position)
   ) STRICT;
-  `,
-  // Pages read before `$mmk` listed names only.
-  `
-  ALTER TABLE harem_pages RENAME COLUMN names TO characters;
-  UPDATE harem_pages SET characters = (
-    SELECT json_group_array(json_object('name', value, 'kakera', NULL))
-    FROM json_each(harem_pages.characters)
-  );
   `,
 ];
 
@@ -70,7 +32,10 @@ export class SyncTables {
 
   constructor(storage: DurableObjectStorage) {
     this.storage = storage;
-    migrate(storage, MIGRATIONS);
+  }
+
+  migrate(): void {
+    migrate(this.storage, MIGRATIONS);
   }
 
   private get sql() {

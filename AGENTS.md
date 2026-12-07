@@ -48,10 +48,11 @@ members who play Mudae and a `claims` table (character ID, owner, claim time, ka
 it was seen) saying who claimed which character. A guild never copies character details; it joins its
 claims with the catalog when it reads them. A character's kakera value differs between guilds and
 changes all the time, so a guild only stores the value Mudae last showed and when (`kakera`,
-`kakera_updated_at`, null until seen): a claim stores the roll's value, a sync each `$mmk` line's
+`last_updated_at`, null until seen): a claim stores the roll's value, a sync each `$mmk` line's
 (a line without one keeps the stored value), and divorces, gifts and trades leave it alone. A claimed character the catalog no longer has is left out of the collection. Its schema changes
-are append-only entries of `MIGRATIONS`, applied once per guild on startup (tracked in
-`schema_migrations`); never edit an applied one. When the bot sees a claim, it resolves the "Belongs
+are append-only entries of `MIGRATIONS`, applied once per guild on startup by `migrate`
+(`src/migrations.ts`, which the constructor runs in `blockConcurrencyWhile`, tracked in `schema_migrations`), like the
+`Sessions` and `Syncs` tables; never edit an applied one. When the bot sees a claim, it resolves the "Belongs
 to" username to a guild member (`src/members.ts`) and posts the character ID and the roll's kakera
 value to `POST /bot/guilds/:guildId/claims`. A character the catalog has is saved with its member in one
 transaction (`status: "claimed"`); one it lacks is not recorded (`status: "unknown-character"`), and
@@ -362,7 +363,8 @@ rather than code that fights them:
   `apps/bot/.env.dev` (remote dev worker; `start:dev`) or `apps/bot/.env` (production; `start`).
   The local worker's API token is the literal `undefined`; its Discord OAuth2 credentials
   (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`) go in `apps/worker/.dev.vars` (see
-  `.dev.vars.example`). Deployed secrets are set via `wrangler secret put <NAME> --env <dev|production>`.
+  `.dev.vars.example`). Deployed secrets go in `apps/worker/.dev.vars.dev` and `.dev.vars.production`
+  (git-ignored), which `deploy:dev` and `deploy` upload with `wrangler deploy --secrets-file`.
 - Add new worker bindings to `wrangler.jsonc`, then run `vp run cf-typegen` so `Env` stays typed.
 - `wrangler.jsonc`: the top level is the local environment (`vp dev`, `ENVIRONMENT=local`);
   `env.production` (`mudae-watcher`) and `env.dev` (`mudae-watcher-dev`) are the deployed ones, and

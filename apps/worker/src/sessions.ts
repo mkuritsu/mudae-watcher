@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
+import { migrate } from "./migrations.ts";
 import type { SessionTokens, StoredSession } from "./session.ts";
 
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -14,6 +15,26 @@ type SessionRow = {
 };
 
 const SESSION_COLUMNS = "user_id, access_token, refresh_token, access_expires_at, expires_at";
+
+// Append only (see `migrate`).
+const MIGRATIONS: ReadonlyArray<string> = [
+  `
+  CREATE TABLE sessions (
+    id_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    access_expires_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX sessions_expires_at ON sessions (expires_at);
+  CREATE TABLE guild_access (
+    id_hash TEXT PRIMARY KEY,
+    guilds TEXT NOT NULL,
+    checked_at INTEGER NOT NULL
+  ) STRICT;
+  `,
+];
 
 export type CachedGuild = { id: string; canManage: boolean };
 
@@ -32,23 +53,7 @@ function toSession(row: SessionRow): StoredSession {
 export class Sessions extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    this.ctx.storage.sql.exec(`
-      CREATE TABLE IF NOT EXISTS sessions (
-        id_hash TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        access_token TEXT NOT NULL,
-        refresh_token TEXT NOT NULL,
-        access_expires_at INTEGER NOT NULL,
-        expires_at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS sessions_expires_at ON sessions (expires_at);
-      DROP TABLE IF EXISTS memberships;
-      CREATE TABLE IF NOT EXISTS guild_access (
-        id_hash TEXT PRIMARY KEY,
-        guilds TEXT NOT NULL,
-        checked_at INTEGER NOT NULL
-      );
-    `);
+    void ctx.blockConcurrencyWhile(() => Promise.try(() => migrate(ctx.storage, MIGRATIONS)));
   }
 
   async create(idHash: string, session: StoredSession): Promise<void> {
