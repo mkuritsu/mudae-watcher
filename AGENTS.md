@@ -100,7 +100,11 @@ of them but does not parse. Only the divorce wording comes from a real sample so
 and trade parsers against real messages when you have them.
 Names are matched against `unique_name` by `src/catalog/character-names.ts` (pure, tested), ignoring case
 and spacing: a series tag that `$mmkm` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
-unique name ("Kokoro {OP}") first, then as written. A name must match exactly one character. The
+unique name ("Kokoro {OP}") first, then as written, and then without the emoji Mudae may flag it
+with ("💞 Rem"), one at a time, since names can start with emoji too ("🪨 {BAPBAP}"). The bot's
+`$mmkm` line parser only takes off markup standing apart from the name (bold around it, a spaced
+separator, the kakera value, keys, image link and a `|` note), so names holding `*`, `-` or `♂`
+stay whole. A name must match exactly one character. The
 characters the bot API reports as changed carry `uniqueName`, which the bot's replies link by.
 Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
 (`src/syncs/syncs.ts`) coordinates. Its pure, tested logic is `src/syncs/state.ts` (each sync's phases and

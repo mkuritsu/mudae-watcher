@@ -12,6 +12,11 @@ const harem = {
   thumbnail: { url: "https://mudae.net/uploads/4190198/bZZfHPc~bFtvJih.png" },
 };
 
+// A name as Mudae would write it if it escapes Discord's markdown.
+function escaped(name: string): string {
+  return name.replaceAll(/[\\*_~`|>]/g, String.raw`\$&`);
+}
+
 describe("haremCommandOwner", () => {
   const sender = "111";
 
@@ -52,7 +57,7 @@ describe("parseHaremLine", () => {
   it.each([
     ["Rem", "Rem"],
     ["**Rem**", "Rem"],
-    ["💞 Rem", "Rem"],
+    ["💞 Rem", "💞 Rem"],
     ["Rem <:kakera:469835869059153940>", "Rem"],
     ["Rem · <:chaoskey:690110264166842421> (**12**)", "Rem"],
     ["Rem - https://mudae.net/uploads/4190198/bZZfHPc~bFtvJih.png", "Rem"],
@@ -70,7 +75,9 @@ describe("parseHaremLine", () => {
     ["Rem (345 ka)", "Rem", 345],
     ["**Rem** 345<:kakera:469835869059153940>", "Rem", 345],
     ["Rem | **1.234** <:kakera:469835869059153940>", "Rem", 1234],
-    ["💞 Rem {DN} - 87 ka", "Rem {DN}", 87],
+    ["💞 Rem {DN} - 87 ka", "💞 Rem {DN}", 87],
+    ["Sakura Miko · 345 ka | not for trade", "Sakura Miko", 345],
+    ["**DECO*27** · **1,234** ka", "DECO*27", 1234],
     ["2B - 500 ka", "2B", 500],
     ["Rem · <:chaoskey:690110264166842421> (**12**) · 345 ka", "Rem", 345],
     ["Rem 345 ka · <:chaoskey:690110264166842421> (**12**)", "Rem", 345],
@@ -88,6 +95,52 @@ describe("parseHaremLine", () => {
     "1,234 ka",
   ])("skips %j", (line) => {
     expect(parseHaremLine(line)).toBeNull();
+  });
+
+  // Catalog names made of the characters Mudae's markup uses.
+  const names = [
+    "*Luna",
+    "Ratte*",
+    "DECO*27",
+    "U*SA*HA*NA",
+    "Pissf****t",
+    "~~REDACTED~~",
+    "%__^^&(",
+    "(´･ω･`)",
+    "(Vriska)",
+    "-null-",
+    "Iris -another-",
+    "ν-No.13-",
+    "Chihya-",
+    "●●|●●●●●|●●|●",
+    String.raw`+\L.L./+`,
+    "WALL·E",
+    "Sky Striker Ace - Raye",
+    "Nidoran♂",
+    "Princess♂",
+    "The Stanley Parable Adventure Line™",
+    "❤️meow❤️",
+    "🎀OMGkawaii🎀Angel-chan",
+    "🪨 {BAPBAP}",
+    "Amane (P*P)",
+  ];
+
+  it.each(
+    names.flatMap((name) => [
+      [name, name],
+      [escaped(name), name],
+    ]),
+  )("keeps the name in %j whole", (written, name) => {
+    expect(parseHaremLine(written)).toEqual({ name, kakera: null });
+    expect(parseHaremLine(`**${written}** · **1,234** ka`)).toEqual({ name, kakera: 1234 });
+    expect(parseHaremLine(`${written} - 87 ka - https://mudae.net/uploads/1/a.png`)).toEqual({
+      name,
+      kakera: 87,
+    });
+    expect(parseHaremLine(`${written} | 345 <:kakera:469835869059153940>`)).toEqual({
+      name,
+      kakera: 345,
+    });
   });
 });
 

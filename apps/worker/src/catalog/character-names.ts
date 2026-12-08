@@ -1,4 +1,6 @@
 const parenthesizedTagPattern = /^(.*\S)\s*\(([^()]+)\)$/;
+const leadingEmojiPattern = /^(?:\p{Extended_Pictographic}[\u{FE0F}\u{200D}]*)+\s+/u;
+const trailingEmojiPattern = /\s+(?:\p{Extended_Pictographic}[\u{FE0F}\u{200D}]*)+$/u;
 
 export type Named = { characterId: string; uniqueName: string };
 
@@ -24,13 +26,29 @@ export function uniqueByName<E extends { name: string }>(entries: Iterable<E>): 
   return [...byKey.values()];
 }
 
+function peeled(name: string, pattern: RegExp): Array<string> {
+  const names = [name];
+  for (let rest = name.replace(pattern, ""); rest && rest !== names.at(-1);) {
+    names.push(rest);
+    rest = rest.replace(pattern, "");
+  }
+  return names;
+}
+
+// Mudae may flag a name with emoji set apart by a space ("💞 Rem"), which a name can also start
+// or end with ("🪨 {BAPBAP}"), so the name is tried as written first, then one flag fewer at a time.
+function unflagged(name: string): Array<string> {
+  return peeled(name, leadingEmojiPattern).flatMap((rest) => peeled(rest, trailingEmojiPattern));
+}
+
 // Names are matched against Mudae's unique name, which puts a series tag in braces
 // ("Kokoro {OP}") that `$mm` writes in parentheses ("Kokoro (OP)"). The braced name is tried
 // first, then the name as written.
 export function nameQueries(name: string): Array<string> {
-  const trimmed = name.trim().replaceAll(/\s+/g, " ");
-  const tagged = parenthesizedTagPattern.exec(trimmed);
-  return tagged ? [`${tagged[1]} {${tagged[2]}}`, trimmed] : [trimmed];
+  return unflagged(name.trim().replaceAll(/\s+/g, " ")).flatMap((candidate) => {
+    const tagged = parenthesizedTagPattern.exec(candidate);
+    return tagged ? [`${tagged[1]} {${tagged[2]}}`, candidate] : [candidate];
+  });
 }
 
 export function allNameQueries(names: Iterable<string>): Array<string> {

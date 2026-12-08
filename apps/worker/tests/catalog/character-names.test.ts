@@ -56,6 +56,23 @@ describe("nameQueries", () => {
     expect(nameQueries("  Lan   Fan ")).toEqual(["Lan Fan"]);
   });
 
+  it("tries the name without the emoji flags around it, one fewer at a time", () => {
+    expect(nameQueries("💞 Rem")).toEqual(["💞 Rem", "Rem"]);
+    expect(nameQueries("💞 🪨 (BAPBAP)")).toEqual([
+      "💞 🪨 {BAPBAP}",
+      "💞 🪨 (BAPBAP)",
+      "🪨 {BAPBAP}",
+      "🪨 (BAPBAP)",
+      "(BAPBAP)",
+    ]);
+    expect(nameQueries("Rem ❤️")).toEqual(["Rem ❤️", "Rem"]);
+  });
+
+  it("leaves emoji that are part of the name", () => {
+    expect(nameQueries("🎀OMGkawaii🎀Angel-chan")).toEqual(["🎀OMGkawaii🎀Angel-chan"]);
+    expect(nameQueries("Nidoran♂")).toEqual(["Nidoran♂"]);
+  });
+
   it("lists every query of several names once", () => {
     expect(allNameQueries(["Kokoro (OP)", "Rem", "Rem"])).toEqual([
       "Kokoro {OP}",
@@ -86,6 +103,17 @@ describe("charactersNamed", () => {
 
   it("matches only Mudae's unique name, not the shared name", () => {
     expect(charactersNamed("Rem", indexByName([remDn]))).toEqual([]);
+  });
+
+  it("finds a name behind an emoji flag, or one that starts with an emoji", () => {
+    const vriska = character("3", "(Vriska)");
+    const rock = character("4", "🪨 {BAPBAP}");
+    const flagged = indexByName([rem, vriska, rock]);
+
+    expect(charactersNamed("💞 Rem", flagged)).toEqual([rem]);
+    expect(charactersNamed("💞 (Vriska)", flagged)).toEqual([vriska]);
+    expect(charactersNamed("🪨 (BAPBAP)", flagged)).toEqual([rock]);
+    expect(charactersNamed("💞 🪨 (BAPBAP)", flagged)).toEqual([rock]);
   });
 
   it("finds nothing for an unknown name", () => {

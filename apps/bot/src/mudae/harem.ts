@@ -19,16 +19,22 @@ const haremCommandPattern = /^\$(?:mm|mymarry|harem)km(?:\s+<@!?(\d+)>)?$/i;
 const pageCounterPattern = /(\d+)\s*\/\s*(\d+)/;
 
 const customEmojiPattern = /<a?:\w+:\d+>/g;
-const markupPattern = /\*\*|__|~~|\|\||[*`]|​/g;
-// "345 ka", "(345 ka)" or "345<:kakera:…>", with the separator before it.
-const kakeraPattern = /(?:\s+[-·|])?(?:^|\s+)\(?(\d[\d,.]*)\s*(?:ka\b|<a?:kakera\w*:\d+>)\)?/giu;
+const zeroWidthSpacePattern = /\u200B/g;
+// "345 ka", "(345 ka)", "**345** ka" or "345<:kakera:…>", with the separator before it.
+const kakeraPattern =
+  /(?:\s+[-·|])?(?:^|\s+)\(?(?:\*\*)?(\d[\d,.]*)(?:\*\*)?\s*(?:ka\b|<a?:kakera\w*:\d+>)\)?/giu;
 const imageLinkPattern = /\s+-\s+<?https?:\/\/\S+>?$/;
 const keysPattern = /\s+·\s+.*$/;
-const leadingSeparatorPattern = /^[\s\-·|]+/;
-const trailingSeparatorPattern = /[\s\-·|]+$/;
-const edgeEmojiPattern =
-  /^(?:\p{Extended_Pictographic}️?\s*)+|(?:\s*\p{Extended_Pictographic}️?)+$/gu;
-const summaryPattern = /total value|kakera/i;
+// A note set with `$note`, which no name holds: a name's own " | " has no spaces around it.
+const notePattern = /\s+\|\s.*$/;
+// Mudae's markup stands apart from the name, which may hold the same characters ("-null-",
+// "DECO*27", "Satan-P*L-Iblis"), so only whole tokens are taken off. Emoji flags stay: names
+// start with emoji too ("🪨 {BAPBAP}"), and the worker tries the name without them.
+const boldPattern = /^\*\*(.+)\*\*$/su;
+const leadingSeparatorPattern = /^[-·|]\s+/;
+const trailingSeparatorPattern = /\s+[-·|]$/;
+const markdownEscapePattern = /\\([^\p{L}\p{N}\s])/gu;
+const summaryPattern = /total value/i;
 // Mudae's whole description for a harem with no characters.
 const emptyHaremPattern = /^\(no results\)$/i;
 
@@ -47,21 +53,32 @@ function parseKakera(digits: string): number | null {
   return Number.isSafeInteger(value) ? value : null;
 }
 
+function withoutMarkup(text: string): string {
+  let name = text.trim();
+  for (let previous = ""; name !== previous;) {
+    previous = name;
+    name = (boldPattern.exec(name)?.[1] ?? name)
+      .replace(leadingSeparatorPattern, "")
+      .replace(trailingSeparatorPattern, "")
+      .trim();
+  }
+  return name;
+}
+
 // A harem line is a character's name, which flags may follow with keys, the character's kakera
-// value or an image link.
+// value, an image link or a note.
 export function parseHaremLine(line: string): HaremCharacter | null {
-  const text = line.replaceAll(markupPattern, "");
+  const text = line.replaceAll(zeroWidthSpacePattern, "");
   const values = [...text.matchAll(kakeraPattern)];
   const digits = values.at(-1)?.[1];
-  const name = text
+  const flagged = text
     .replaceAll(kakeraPattern, "")
     .replaceAll(customEmojiPattern, "")
-    .replace(leadingSeparatorPattern, "")
-    .replace(imageLinkPattern, "")
-    .replace(keysPattern, "")
-    .replaceAll(edgeEmojiPattern, "")
-    .replace(trailingSeparatorPattern, "")
-    .trim();
+    .trim()
+    .replace(leadingSeparatorPattern, "");
+  const name = withoutMarkup(
+    flagged.replace(imageLinkPattern, "").replace(keysPattern, "").replace(notePattern, ""),
+  ).replaceAll(markdownEscapePattern, "$1");
   if (!name || summaryPattern.test(name) || emptyHaremPattern.test(name)) {
     return null;
   }
