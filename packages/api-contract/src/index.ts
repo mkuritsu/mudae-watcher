@@ -7,5 +7,5 @@ export * from "./guilds.ts";
 export * from "./members.ts";
 export * from "./syncs.ts";
 
-export const ApiError = z.object({ error: z.string() });
+export const ApiError = z.compile(z.object({ error: z.string() }));
 export type ApiError = z.infer<typeof ApiError>;

@@ -184,13 +184,12 @@ Every request/response the worker serves is a zod schema in a contract package: 
 `@mudae-watcher/service-contract`, website ↔ worker in `@mudae-watcher/api-contract`. The worker
 validates requests with them and the bot/website parse responses with them.
 
-In `service-contract` only, wrap each exported schema in `z.compile()` **at module top level**:
-compilation uses `new Function`, which Workers allow only during startup (global scope), not while
-handling a request. Derived schemas (`.extend()` etc.) are not compiled, so compile the final schema.
-The package's tests assert every schema compiles (`z.compile` silently falls back to the runtime
-parser otherwise). `api-contract` schemas are plain, never compiled: the website loads them, and its
-CSP forbids eval. The website also sets zod's `jitless` option (`src/zod-config.ts`, imported first
-in `main.tsx`) so zod never probes for eval, which the browser would report as a CSP violation.
+Wrap each exported schema in `z.compile()` **at module top level**: compilation uses
+`new Function`, which Workers allow only during startup (global scope), not while handling a request.
+Derived schemas (`.extend()` etc.) are not compiled, so compile the final schema. Each package's tests
+assert every schema compiles (`z.compile` silently falls back to the runtime parser otherwise). The
+website loads `api-contract` too, so its CSP allows `'unsafe-eval'` in `script-src` (`public/_headers`)
+for zod's compiled parsers and its JIT object parser; never turn on zod's `jitless` there.
 
 ## Commands
 

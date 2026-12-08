@@ -1,4 +1,3 @@
-import "./zod-config.ts";
 import "@fontsource/dela-gothic-one/latin-400.css";
 import "@fontsource/m-plus-rounded-1c/latin-400.css";
 import "@fontsource/m-plus-rounded-1c/latin-500.css";

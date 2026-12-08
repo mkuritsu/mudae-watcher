@@ -1,16 +1,18 @@
 import { z } from "zod";
 
-export const User = z.object({
-  id: z.string(),
-  username: z.string(),
-  displayName: z.string(),
-  avatarUrl: z.url(),
-});
+export const User = z.compile(
+  z.object({
+    id: z.string(),
+    username: z.string(),
+    displayName: z.string(),
+    avatarUrl: z.url(),
+  }),
+);
 export type User = z.infer<typeof User>;
 
-export const GetMeResponse = z.object({ user: User });
+export const GetMeResponse = z.compile(z.object({ user: User }));
 export type GetMeResponse = z.infer<typeof GetMeResponse>;
 
 // Why a Discord login failed, sent to the website as `/?loginError=<reason>`.
-export const LoginError = z.enum(["cancelled", "failed"]);
+export const LoginError = z.compile(z.enum(["cancelled", "failed"]));
 export type LoginError = z.infer<typeof LoginError>;
