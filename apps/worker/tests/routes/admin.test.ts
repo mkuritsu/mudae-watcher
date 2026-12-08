@@ -5,20 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { sha256Hex } from "../../src/auth/crypto.ts";
 import type { StoredSession } from "../../src/auth/session.ts";
+import type { CatalogCharacter } from "../../src/catalog/catalog.ts";
 import { adminService } from "../../src/routes/admin.ts";
 
 const adminId = "343915488562380803";
 const sessionId = "5".repeat(64);
 
 const zeroTwo: ImportedCharacter = {
-  characterId: "2706259",
+  id: "2706259",
   name: "Zero Two",
   uniqueName: "Zero Two",
   series: "DARLING in the FRANXX",
   imageUrl: "https://mudae.net/uploads/2706259/2eBVJqB~iyyYBDe.png",
 };
 const rem: ImportedCharacter = {
-  characterId: "4190198",
+  id: "4190198",
   name: "Rem",
   uniqueName: "Rem {Re:Zero kara Hajimeru Isekai Seikatsu}",
   series: "Re:Zero kara Hajimeru Isekai Seikatsu",
@@ -26,7 +27,7 @@ const rem: ImportedCharacter = {
 };
 const ndjson = `${JSON.stringify(zeroTwo)}\n${JSON.stringify(rem)}\n`;
 
-let saved: Map<string, ImportedCharacter>;
+let saved: Map<string, CatalogCharacter>;
 let failSaves: boolean;
 let sessions: Map<string, StoredSession>;
 
@@ -48,7 +49,7 @@ const env = {
   SESSIONS: { getByName: () => ({ get: (idHash: string) => sessions.get(idHash) }) },
   CATALOG: {
     getByName: () => ({
-      upsertCharacters: (batch: Array<ImportedCharacter>) => {
+      upsertCharacters: (batch: Array<CatalogCharacter>) => {
         if (failSaves) {
           throw new Error("UNIQUE constraint failed: characters.unique_name");
         }
@@ -100,7 +101,9 @@ describe("POST /api/admin/catalog/characters", () => {
 
     expect(response.status).toBe(200);
     expect(ImportCatalogResponse.parse(await response.json())).toEqual({ imported: 2, total: 2 });
-    expect([...saved.values()]).toEqual([zeroTwo, rem]);
+    expect([...saved.values()]).toEqual(
+      [zeroTwo, rem].map(({ id, ...character }) => ({ characterId: id, ...character })),
+    );
   });
 
   it("accepts a content type with parameters", async () => {

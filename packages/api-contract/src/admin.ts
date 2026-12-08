@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // One line of the NDJSON that `POST /api/admin/catalog/characters` takes.
 export const ImportedCharacter = z.object({
-  characterId: z.string(),
+  id: z.string(),
   name: z.string().min(1),
   uniqueName: z.string().min(1),
   series: z.string().min(1),

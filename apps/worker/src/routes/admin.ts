@@ -36,7 +36,9 @@ async function importCatalog(c: Context<WebEnv>) {
   const result = await importCharacters(
     body.pipeThrough(new TextDecoderStream()),
     async (batch) => {
-      await stub.upsertCharacters(batch);
+      await stub.upsertCharacters(
+        batch.map(({ id, ...character }) => ({ characterId: id, ...character })),
+      );
     },
   );
   switch (result.status) {

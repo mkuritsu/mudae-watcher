@@ -14,13 +14,13 @@ function textStream(chunks: ReadonlyArray<string>): ReadableStream<string> {
   });
 }
 
-function character(characterId: string): ImportedCharacter {
+function character(id: string): ImportedCharacter {
   return {
-    characterId,
+    id,
     name: "Rem",
-    uniqueName: `Rem ${characterId}`,
+    uniqueName: `Rem ${id}`,
     series: "Re:Zero",
-    imageUrl: `https://mudae.net/uploads/${characterId}/a.png`,
+    imageUrl: `https://mudae.net/uploads/${id}/a.png`,
   };
 }
 
@@ -39,7 +39,7 @@ async function collect(stream: ReadableStream<string>) {
 function recorder() {
   const batches: Array<Array<string>> = [];
   const save = (batch: Array<ImportedCharacter>) => {
-    batches.push(batch.map(({ characterId }) => characterId));
+    batches.push(batch.map(({ id }) => id));
     return Promise.resolve();
   };
   return { batches, save };
@@ -121,7 +121,7 @@ describe("importCharacters", () => {
 
   it("stops at a line that is not JSON, keeping the batches before it", async () => {
     const { batches, save } = recorder();
-    const text = `${ndjson(["1", "2", "3"].map(character))}{"characterId":\n${ndjson([character("4")])}`;
+    const text = `${ndjson(["1", "2", "3"].map(character))}{"id":\n${ndjson([character("4")])}`;
 
     const result = await importCharacters(textStream([text]), save, 2);
 

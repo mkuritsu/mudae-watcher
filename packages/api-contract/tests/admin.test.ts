@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { ImportedCharacter } from "../src/admin.ts";
 
 const rem = {
-  characterId: "4190198",
+  id: "4190198",
   name: "Rem",
   uniqueName: "Rem {Re:Zero kara Hajimeru Isekai Seikatsu}",
   series: "Re:Zero kara Hajimeru Isekai Seikatsu",
@@ -11,8 +11,8 @@ const rem = {
 };
 
 describe("ImportedCharacter", () => {
-  it.each(["4190198", "event1401035"])("accepts the character ID %s", (characterId) => {
-    expect(ImportedCharacter.safeParse({ ...rem, characterId }).success).toBe(true);
+  it.each(["4190198", "event1401035"])("accepts the character ID %s", (id) => {
+    expect(ImportedCharacter.safeParse({ ...rem, id }).success).toBe(true);
   });
 
   it.each([null, undefined, "not a url"])("rejects the image %s", (imageUrl) => {

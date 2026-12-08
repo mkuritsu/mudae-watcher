@@ -41,9 +41,13 @@ Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through its
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
 `findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s.
 `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`, `--series`)
-into `characters.ndjson`, one character per line with the table's fields (`characterId`, `name`,
-`uniqueName`, `series`, `imageUrl`). Every character has an image (its first on mudae.net): the
-tool skips one without any, the import requires it and `image_url` is `NOT NULL`. The admin API's `POST /api/admin/catalog/characters` takes that
+into `characters.ndjson`, one character per line with the table's fields (`id`, `name`,
+`uniqueName`, `series`, `imageUrl`; the import maps `id` to the catalog's `characterId`). The tool
+is a single file (`src/seed-ndjson-generator/index.ts`) that prints errors in red and warnings in
+yellow; `--strict` treats warnings as errors. Every character has an image (its first on mudae.net): the
+tool skips one without any, the import requires it and `image_url` is `NOT NULL`. Every character
+must also carry Mudae's unique name (`uniqueName`) in the scrape: the tool never infers one, and a
+character without it is an error, so nothing is written. The admin API's `POST /api/admin/catalog/characters` takes that
 file as an `application/x-ndjson` body and reads it as a stream (`src/catalog/import.ts`, pure and
 tested): it checks each line with `ImportedCharacter` and upserts 5000 at a time with the
 Catalog's `upsertCharacters` (rows that did not change are not rewritten), waiting for each batch
@@ -52,9 +56,7 @@ batch, keeping the batches before it, and the error names the line(s). Upserts n
 character, and a unique name another character already has fails its batch. The admin API is its
 own router in `src/routes/admin.ts`, mounted under `/api/admin` in `src/index.ts`, with the website's
 login (`requireLogin`) and its own check that the user is `ADMIN_USER_ID` there (a hardcoded Discord
-user ID); anyone else gets a 404. The scrape
-has no unique names: a name shared by several characters is stored with the full series name as its
-tag, which is not Mudae's, and the tool warns about each one. `name` is the character's name, shown on the website; `unique_name` is
+user ID); anyone else gets a 404. `name` is the character's name, shown on the website; `unique_name` is
 Mudae's unique name, where characters that share a name carry their series tag in braces ("Rem {DN}").
 Every name from Mudae (claims aside, which carry the ID) is matched by `unique_name`, which is unique
 and whose `NOCASE` collation makes lookups ignore ASCII case.
@@ -417,7 +419,7 @@ Create `packages/<name>/` with a `package.json` named `@mudae-watcher/<name>` (`
 `"type": "module"`, `"exports"` pointing at `./src/index.ts`), a `tsconfig.json` extending
 `../../tsconfig.base.json` with no runtime-specific `types`, and depend on it from apps with
 `"@mudae-watcher/<name>": "workspace:*"`. Keep shared packages runtime-agnostic (no Node or Workers APIs). The exception is `packages/tools`: Node.js
-command-line tools, each in its own `src/<tool>/` directory (entry point `index.ts`, tests in `tests/<tool>/`) and run
+command-line tools, each a single `src/<tool>/index.ts` that exports nothing and has no tests, run
 through a `package.json` script named after it (`node src/<tool>/index.ts`), with Node types and no `exports`. They
 resolve relative paths from the caller's `PWD`, since `vp run` starts them in the package directory.
 
