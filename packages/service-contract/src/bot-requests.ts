@@ -3,7 +3,7 @@ import { z } from "zod";
 import { GuildUser } from "./claims.ts";
 import { ListeningSync } from "./syncs.ts";
 
-// What the worker asks the bot over its socket (`GET /bot/syncs/socket`), which only the bot can
+// What the worker asks the bot over its socket (`GET /api/bot/syncs/socket`), which only the bot can
 // answer from Discord: everyone in a guild, or one member of it. Bots are never members.
 export const BotRequest = z.compile(
   z.discriminatedUnion("kind", [

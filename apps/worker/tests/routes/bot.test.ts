@@ -118,7 +118,7 @@ class MemoryGuild {
   }
 }
 
-const app = new Hono<{ Bindings: Env }>().route("/bot", botService);
+const app = new Hono<{ Bindings: Env }>().route("/api/bot", botService);
 
 let store: MemoryRegistrations;
 let guilds: Map<string, MemoryGuild>;
@@ -174,7 +174,7 @@ function request(
 }
 
 function post(body: unknown) {
-  return request("/bot/registrations", {
+  return request("/api/bot/registrations", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -187,7 +187,7 @@ describe("authentication", () => {
     ["a wrong token", "Bearer nope"],
     ["a malformed header", token],
   ])("rejects requests with %s", async (_, authorization) => {
-    const response = await request("/bot/registrations", {}, authorization);
+    const response = await request("/api/bot/registrations", {}, authorization);
 
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe("Bearer");
@@ -196,11 +196,11 @@ describe("authentication", () => {
 
   it("still responds 401 when the app has its own error handler", async () => {
     const withErrorHandler = new Hono<{ Bindings: Env }>()
-      .route("/bot", botService)
+      .route("/api/bot", botService)
       .onError((_, c) => c.json({ error: "Internal server error" } satisfies ApiError, 500));
 
     const response = await withErrorHandler.request(
-      "/bot/registrations",
+      "/api/bot/registrations",
       {},
       { ENVIRONMENT: "production", API_TOKEN: token, REGISTRATIONS: { getByName: () => store } },
     );
@@ -211,13 +211,13 @@ describe("authentication", () => {
 
 describe("local environment", () => {
   it('accepts "undefined" as the token', async () => {
-    const response = await request("/bot/registrations", {}, "Bearer undefined", "local");
+    const response = await request("/api/bot/registrations", {}, "Bearer undefined", "local");
 
     expect(response.status).toBe(200);
   });
 
   it("rejects the API_TOKEN", async () => {
-    const response = await request("/bot/registrations", {}, `Bearer ${token}`, "local");
+    const response = await request("/api/bot/registrations", {}, `Bearer ${token}`, "local");
 
     expect(response.status).toBe(401);
   });
@@ -226,7 +226,7 @@ describe("local environment", () => {
 describe("deployed environment without API_TOKEN", () => {
   it('fails instead of accepting "undefined"', async () => {
     const response = await app.request(
-      "/bot/registrations",
+      "/api/bot/registrations",
       { headers: { authorization: "Bearer undefined" } },
       { ENVIRONMENT: "production", REGISTRATIONS: { getByName: () => store } },
     );
@@ -239,7 +239,7 @@ describe("GET /registrations", () => {
   it("lists every registration", async () => {
     store.add(guildId);
 
-    const response = await request("/bot/registrations");
+    const response = await request("/api/bot/registrations");
 
     expect(response.status).toBe(200);
     expect(ListRegistrationsResponse.parse(await response.json())).toEqual({
@@ -269,7 +269,7 @@ describe("POST /registrations", () => {
   });
 
   it("rejects a body that is not JSON", async () => {
-    const response = await request("/bot/registrations", { method: "POST", body: "nope" });
+    const response = await request("/api/bot/registrations", { method: "POST", body: "nope" });
 
     expect(response.status).toBe(400);
     expect(ApiError.parse(await response.json())).toEqual({
@@ -294,7 +294,7 @@ describe("DELETE /registrations/:guildId", () => {
   it("removes a registration", async () => {
     store.add(guildId);
 
-    const response = await request(`/bot/registrations/${guildId}`, { method: "DELETE" });
+    const response = await request(`/api/bot/registrations/${guildId}`, { method: "DELETE" });
 
     expect(response.status).toBe(200);
     expect(RemoveRegistrationResponse.parse(await response.json())).toEqual({ removed: true });
@@ -302,7 +302,7 @@ describe("DELETE /registrations/:guildId", () => {
   });
 
   it("reports when nothing was registered", async () => {
-    const response = await request(`/bot/registrations/${guildId}`, { method: "DELETE" });
+    const response = await request(`/api/bot/registrations/${guildId}`, { method: "DELETE" });
 
     expect(RemoveRegistrationResponse.parse(await response.json())).toEqual({ removed: false });
   });
@@ -315,7 +315,7 @@ const user: GuildUser = {
   avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
 };
 function postClaim(body: unknown, id = guildId) {
-  return request(`/bot/guilds/${id}/claims`, {
+  return request(`/api/bot/guilds/${id}/claims`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -386,7 +386,7 @@ describe("POST /guilds/:guildId/claims", () => {
   it("rejects a body that is not JSON", async () => {
     store.add(guildId);
 
-    const response = await request(`/bot/guilds/${guildId}/claims`, {
+    const response = await request(`/api/bot/guilds/${guildId}/claims`, {
       method: "POST",
       body: "nope",
     });
@@ -402,7 +402,7 @@ const partner: GuildUser = {
   avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
 };
 function postTo(path: string, body: unknown, id = guildId) {
-  return request(`/bot/guilds/${id}/${path}`, {
+  return request(`/api/bot/guilds/${id}/${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -508,7 +508,7 @@ describe("POST /guilds/:guildId/trades", () => {
 });
 
 function postPage(syncId: string, body: unknown) {
-  return request(`/bot/syncs/${syncId}/pages`, {
+  return request(`/api/bot/syncs/${syncId}/pages`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -557,7 +557,7 @@ describe("POST /syncs/:syncId/pages", () => {
 
 describe("GET /syncs/socket", () => {
   it("expects a WebSocket upgrade", async () => {
-    const response = await request("/bot/syncs/socket");
+    const response = await request("/api/bot/syncs/socket");
 
     expect(response.status).toBe(426);
   });

@@ -51,7 +51,7 @@ describe("createApiService", () => {
 
     await expect(api.listRegistrations()).resolves.toEqual([registration]);
     expect(requests[0]?.method).toBe("GET");
-    expect(requests[0]?.url).toBe("https://worker.test/bot/registrations");
+    expect(requests[0]?.url).toBe("https://worker.test/api/bot/registrations");
     expect(requests[0]?.headers.get("authorization")).toBe("Bearer secret");
   });
 
@@ -69,7 +69,7 @@ describe("createApiService", () => {
 
     await expect(api.removeRegistration(guildId)).resolves.toBe(true);
     expect(requests[0]?.method).toBe("DELETE");
-    expect(requests[0]?.url).toBe(`https://worker.test/bot/registrations/${guildId}`);
+    expect(requests[0]?.url).toBe(`https://worker.test/api/bot/registrations/${guildId}`);
   });
 
   it("records a claim", async () => {
@@ -101,7 +101,7 @@ describe("createApiService", () => {
       character,
     });
     expect(requests[0]?.method).toBe("POST");
-    expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/claims`);
+    expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/claims`);
     expect(requests[0]?.body).toBe(JSON.stringify(claim));
   });
 
@@ -130,7 +130,7 @@ describe("createApiService", () => {
       const { api, requests } = fakeFetch(200, changes);
 
       await expect(api.recordDivorce(guildId, divorce)).resolves.toEqual(changes);
-      expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/divorces`);
+      expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/divorces`);
       expect(requests[0]?.body).toBe(JSON.stringify(divorce));
     });
 
@@ -147,7 +147,7 @@ describe("createApiService", () => {
       const { api, requests } = fakeFetch(200, changes);
 
       await expect(api.recordGift(guildId, gift)).resolves.toEqual(changes);
-      expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/gifts`);
+      expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/gifts`);
     });
 
     it("records a trade", async () => {
@@ -155,7 +155,7 @@ describe("createApiService", () => {
       const { api, requests } = fakeFetch(200, changes);
 
       await expect(api.recordTrade(guildId, trade)).resolves.toEqual(changes);
-      expect(requests[0]?.url).toBe(`https://worker.test/bot/guilds/${guildId}/trades`);
+      expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/trades`);
       expect(requests[0]?.body).toBe(JSON.stringify(trade));
     });
   });
@@ -178,7 +178,7 @@ describe("createApiService", () => {
 
     await expect(api.recordHaremPage("sync/1", page)).resolves.toBe(true);
     expect(requests[0]?.method).toBe("POST");
-    expect(requests[0]?.url).toBe("https://worker.test/bot/syncs/sync%2F1/pages");
+    expect(requests[0]?.url).toBe("https://worker.test/api/bot/syncs/sync%2F1/pages");
     expect(requests[0]?.body).toBe(JSON.stringify(page));
   });
 
@@ -186,7 +186,7 @@ describe("createApiService", () => {
     const { api } = fakeFetch(401, { error: "Unauthorized" });
 
     await expect(api.listRegistrations()).rejects.toThrow(
-      "GET /bot/registrations failed with 401: Unauthorized",
+      "GET /api/bot/registrations failed with 401: Unauthorized",
     );
   });
 

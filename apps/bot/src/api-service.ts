@@ -139,12 +139,12 @@ export function createApiService({
         CRITICAL_RETRY,
         ListRegistrationsResponse,
         "GET",
-        "/bot/registrations",
+        "/api/bot/registrations",
       );
       return registrations;
     },
     addRegistration(guildId) {
-      return call(CRITICAL_RETRY, AddRegistrationResponse, "POST", "/bot/registrations", {
+      return call(CRITICAL_RETRY, AddRegistrationResponse, "POST", "/api/bot/registrations", {
         guildId,
       } satisfies AddRegistrationRequest);
     },
@@ -153,7 +153,7 @@ export function createApiService({
         CRITICAL_RETRY,
         RemoveRegistrationResponse,
         "DELETE",
-        `/bot/registrations/${guildId}`,
+        `/api/bot/registrations/${guildId}`,
       );
       return removed;
     },
@@ -162,7 +162,7 @@ export function createApiService({
         MESSAGE_RETRY,
         RecordClaimResponse,
         "POST",
-        `/bot/guilds/${guildId}/claims`,
+        `/api/bot/guilds/${guildId}/claims`,
         claim,
       );
     },
@@ -171,22 +171,28 @@ export function createApiService({
         MESSAGE_RETRY,
         OwnershipChanges,
         "POST",
-        `/bot/guilds/${guildId}/divorces`,
+        `/api/bot/guilds/${guildId}/divorces`,
         divorce,
       );
     },
     recordGift(guildId, gift) {
-      return call(MESSAGE_RETRY, OwnershipChanges, "POST", `/bot/guilds/${guildId}/gifts`, gift);
+      return call(
+        MESSAGE_RETRY,
+        OwnershipChanges,
+        "POST",
+        `/api/bot/guilds/${guildId}/gifts`,
+        gift,
+      );
     },
     recordTrade(guildId, trade) {
-      return call(NO_RETRY, OwnershipChanges, "POST", `/bot/guilds/${guildId}/trades`, trade);
+      return call(NO_RETRY, OwnershipChanges, "POST", `/api/bot/guilds/${guildId}/trades`, trade);
     },
     async recordHaremPage(syncId, page) {
       const { accepted } = await call(
         MESSAGE_RETRY,
         RecordHaremPageResponse,
         "POST",
-        `/bot/syncs/${encodeURIComponent(syncId)}/pages`,
+        `/api/bot/syncs/${encodeURIComponent(syncId)}/pages`,
         page,
       );
       return accepted;

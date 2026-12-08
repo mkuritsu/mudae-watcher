@@ -23,8 +23,8 @@ function onError(error: Error, c: Context) {
 
 const app = new Hono<{ Bindings: Env }>()
   .route("/api/admin", adminService)
+  .route("/api/bot", botService)
   .route("/api", webService)
-  .route("/bot", botService)
   .notFound(notFound)
   .onError(onError);
 

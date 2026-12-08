@@ -14,7 +14,7 @@ export const ListeningSync = z.compile(
 );
 export type ListeningSync = z.infer<typeof ListeningSync>;
 
-// Sent to the bot over `GET /bot/syncs/socket` on connect and whenever the list changes.
+// Sent to the bot over `GET /api/bot/syncs/socket` on connect and whenever the list changes.
 export const BotSyncMessage = z.compile(
   z.object({ type: z.literal("listening"), syncs: z.array(ListeningSync) }),
 );

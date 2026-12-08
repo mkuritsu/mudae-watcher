@@ -34,7 +34,7 @@ function createWebSocket(url: URL, init: WebSocketInit): LinkSocket {
 }
 
 export function syncSocketUrl(baseUrl: string): URL {
-  const url = new URL("/bot/syncs/socket", baseUrl);
+  const url = new URL("/api/bot/syncs/socket", baseUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url;
 }

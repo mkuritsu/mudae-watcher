@@ -90,9 +90,11 @@ function socket(index = 0) {
 
 describe("syncSocketUrl", () => {
   it("uses wss for an https worker and ws otherwise", () => {
-    expect(syncSocketUrl("https://worker.test").href).toBe("wss://worker.test/bot/syncs/socket");
+    expect(syncSocketUrl("https://worker.test").href).toBe(
+      "wss://worker.test/api/bot/syncs/socket",
+    );
     expect(syncSocketUrl("http://localhost:8787").href).toBe(
-      "ws://localhost:8787/bot/syncs/socket",
+      "ws://localhost:8787/api/bot/syncs/socket",
     );
   });
 });
@@ -105,7 +107,7 @@ describe("reconnectDelay", () => {
 
 describe("SyncLink", () => {
   it("connects with the bearer token", () => {
-    expect(socket().url).toBe("wss://worker.test/bot/syncs/socket");
+    expect(socket().url).toBe("wss://worker.test/api/bot/syncs/socket");
     expect(socket().init).toEqual({ headers: { authorization: "Bearer secret" } });
   });
 

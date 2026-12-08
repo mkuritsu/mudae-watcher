@@ -32,7 +32,7 @@ A Discord bot + website that gives our server a friendlier way to browse everyon
 ```
             Discord gateway                       HTTPS (authenticated)                     /api + SPA
  Mudae  ──────────────────────►  apps/bot  ───────────────────────────►  apps/worker  ◄────────────  Browser
- (posts claims, $mm, ...)        Node.js 26                  /bot        Cloudflare Worker             (apps/web,
+ (posts claims, $mm, ...)        Node.js 26                  /api/bot    Cloudflare Worker             (apps/web,
                                  discord.js                              API + static assets            React)
                                  parses Mudae embeds                     Durable Objects (SQLite)
 ```
@@ -41,7 +41,7 @@ A Discord bot + website that gives our server a friendlier way to browse everyon
   persistent gateway connection, so it can't live on Workers. It will parse Mudae messages/embeds and
   send structured updates to the worker.
 - **`apps/worker`**: a [Cloudflare Worker](https://developers.cloudflare.com/workers/) managed with
-  Wrangler. It exposes the API the bot writes to (`/bot`), the API the website reads from (`/api`),
+  Wrangler. It exposes the API the bot writes to (`/api/bot`), the API the website reads from (`/api`),
   and serves the website's build as [static assets](https://developers.cloudflare.com/workers/static-assets/)
   in single-page-application mode.
 - **`apps/web`**: the website, a React single-page app built with Vite. Users log in with Discord
@@ -180,18 +180,18 @@ or `apps/worker/.dev.vars.production` (git-ignored), which `deploy:dev` and `dep
 `workers.dev` URL and `SERVICE_API_TOKEN` to the dev token in `apps/bot/.env.dev`, then run
 `vp run @mudae-watcher/bot#start:dev`.
 
-The bot service API lives under `/bot`; every route there requires
+The bot service API lives under `/api/bot`; every route there requires
 `Authorization: Bearer <API_TOKEN>`:
 
-| Route                                | Description                                        |
-| ------------------------------------ | -------------------------------------------------- |
-| `GET /bot/registrations`             | List the guilds the bot is registered in           |
-| `POST /bot/registrations`            | Register `{ "guildId": "..." }` (idempotent)       |
-| `DELETE /bot/registrations/:guildId` | Unregister a guild (`{ "removed": false }` if not) |
-| `POST /bot/guilds/:guildId/claims`   | Store a claim of a character the catalog has       |
-| `POST /bot/guilds/:guildId/divorces` | Remove a divorced character from its owner         |
-| `POST /bot/guilds/:guildId/gifts`    | Move the given characters to the recipient         |
-| `POST /bot/guilds/:guildId/trades`   | Swap the characters of a trade's two sides         |
+| Route                                    | Description                                        |
+| ---------------------------------------- | -------------------------------------------------- |
+| `GET /api/bot/registrations`             | List the guilds the bot is registered in           |
+| `POST /api/bot/registrations`            | Register `{ "guildId": "..." }` (idempotent)       |
+| `DELETE /api/bot/registrations/:guildId` | Unregister a guild (`{ "removed": false }` if not) |
+| `POST /api/bot/guilds/:guildId/claims`   | Store a claim of a character the catalog has       |
+| `POST /api/bot/guilds/:guildId/divorces` | Remove a divorced character from its owner         |
+| `POST /api/bot/guilds/:guildId/gifts`    | Move the given characters to the recipient         |
+| `POST /api/bot/guilds/:guildId/trades`   | Swap the characters of a trade's two sides         |
 
 Registrations live in the `Registrations` Durable Object's SQLite storage. Mudae's characters live
 once, for every guild, in the `characters` table of the global `Catalog` Durable Object's SQLite

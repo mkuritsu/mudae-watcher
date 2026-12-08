@@ -13,7 +13,7 @@ It has two deployables:
 | App         | Path             | Runtime                     | Role                                                                                            |
 | ----------- | ---------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
 | Discord bot | `apps/bot`       | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker      |
-| Worker      | `apps/worker`    | Cloudflare Workers (Vite)   | HTTP APIs (`/bot`, `/api`) + serves the website's build as static assets                        |
+| Worker      | `apps/worker`    | Cloudflare Workers (Vite)   | HTTP APIs (`/api`, `/api/bot`) + serves the website's build as static assets                    |
 | Website     | `apps/web`       | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`              |
 | Shared code | `packages/*`     | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)            |
 | Tools       | `packages/tools` | Node.js 26 (CLI)            | Maintenance scripts run with `vp run @mudae-watcher/tools#<script>`; never imported by the apps |
@@ -71,7 +71,7 @@ are append-only entries of `MIGRATIONS`, applied once per guild on startup by `m
 (`src/migrations.ts`, which the constructor runs in `blockConcurrencyWhile`, tracked in `schema_migrations`), like the
 `Sessions` and `Syncs` tables; never edit an applied one. When the bot sees a claim, it resolves the "Belongs
 to" username to a guild member (`src/members.ts`) and posts the character ID and the roll's kakera
-value to `POST /bot/guilds/:guildId/claims`. A character the catalog has is saved with its member in one
+value to `POST /api/bot/guilds/:guildId/claims`. A character the catalog has is saved with its member in one
 transaction (`status: "claimed"`); one it lacks is not recorded (`status: "unknown-character"`), and
 the bot replies that the claim was not watched.
 A claim is Mudae editing a roll it posted unclaimed to add the "Belongs to" footer
@@ -101,12 +101,12 @@ A "Sync with Mudae" of a member's collection (`POST /api/guilds/:guildId/members
 the only thing that makes the bot listen. Any member of the guild can sync anyone's collection the bot
 has seen play (Mudae's reply is the only thing trusted): the sync's `requesterId` sends a bare `$mmk`
 for their own harem or `$mmk @owner` for someone else's (`haremCommandOwner` in `src/mudae/harem.ts`),
-and the bot matches that exact pair. The bot keeps a hibernating WebSocket to the DO (`GET /bot/syncs/socket`, `src/sync-link.ts`;
+and the bot matches that exact pair. The bot keeps a hibernating WebSocket to the DO (`GET /api/bot/syncs/socket`, `src/sync-link.ts`;
 its pings are auto-answered without waking the DO), which pushes the syncs waiting for or reading a
 `$mmk` after every change. A sync waits five minutes for a bare `$mmk` (then fails as `not-sent`, and
 the bot is told at once), and three minutes between pages. The bot matches Mudae's reply to the
 oldest pending `$mmk` in that channel from a requester still listened for (`src/harem-tracker.ts`) and posts
-each page as the user turns it (`POST /bot/syncs/:syncId/pages`; Mudae edits one message), with
+each page as the user turns it (`POST /api/bot/syncs/:syncId/pages`; Mudae edits one message), with
 the embed's thumbnail (`imageUrl`), which the website shows on its stack of `$mmk` pages. Once the
 worker takes the first page, the bot reacts to the user's `$mmk` with 🔍 (it needs the Add Reactions
 and Read Message History permissions; a failed reaction is only logged). Once every page is in, the
@@ -131,7 +131,7 @@ the bot logs the first page of every `$mmk` it reads, so take samples from those
 into tests.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/routes/bot.ts`, mounted under
-`/bot` behind a bearer-token middleware. The website API is the router in `src/routes/web.ts`, mounted
+`/api/bot` (before the website router, which holds the rest of `/api`) behind a bearer-token middleware. The website API is the router in `src/routes/web.ts`, mounted
 under `/api` (its login middleware and session cookie helpers are in `src/routes/web-login.ts`, which the
 admin router shares): Discord OAuth2 login, the current user and their guilds (`src/auth/discord.ts` talks to
 Discord), and per guild its members (`/members`, the `Guild`'s users) and each member's collection
@@ -170,8 +170,8 @@ domain it belongs to, and its tests in the matching `tests/` directory.
 The worker is built and run by the Cloudflare Vite plugin (`apps/worker/vite.config.ts`): `vp dev`
 runs it in workerd on port 8787 and `vp build` bundles it. The website's build (`../web/dist`) is its
 `publicDir`, which the plugin publishes as static assets; `wrangler.jsonc` serves them in
-single-page-application mode (no `assets.directory`: the plugin sets it), and `/api/*` and `/bot/*`
-always run the worker first. The worker's `dev`/`deploy*` scripts build the website first, and the
+single-page-application mode (no `assets.directory`: the plugin sets it), and `/api/*`
+always runs the worker first. The worker's `dev`/`deploy*` scripts build the website first, and the
 worker devDepends on `@mudae-watcher/web` so `vp run -r build` builds it before the worker. The
 Wrangler environment is picked at build time with `CLOUDFLARE_ENV` (`build` makes both, into
 `dist/production` and `dist/dev`), and `wrangler deploy` (no `--env`) deploys the last build.
