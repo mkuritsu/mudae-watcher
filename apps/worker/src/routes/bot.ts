@@ -33,7 +33,9 @@ import type {
   ClaimResult,
   OwnedCharacter as StoredCharacter,
 } from "../guilds/guild.ts";
-import { guild, registrations, syncs } from "../stubs.ts";
+import { guild } from "../guilds/guild.ts";
+import { registrations } from "../guilds/registrations.ts";
+import { syncs } from "../syncs/syncs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const apiToken = c.env.ENVIRONMENT === "local" ? "undefined" : c.env.API_TOKEN;

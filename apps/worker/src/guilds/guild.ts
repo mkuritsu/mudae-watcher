@@ -2,6 +2,7 @@ import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract"
 import { DurableObject } from "cloudflare:workers";
 
 import type { CatalogCharacter } from "../catalog/catalog.ts";
+import { catalog } from "../catalog/catalog.ts";
 import type { NameMatch, NameMatches } from "../catalog/character-names.ts";
 import {
   allNameQueries,
@@ -10,7 +11,6 @@ import {
   matchNames,
 } from "../catalog/character-names.ts";
 import { migrate } from "../migrations.ts";
-import { catalog } from "../stubs.ts";
 import { orderClaimDates } from "./claim-order.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planTrade } from "./ownership.ts";
@@ -122,7 +122,7 @@ function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
   return a.characterId < b.characterId ? -1 : Number(a.characterId > b.characterId);
 }
 
-// One instance per Discord guild, addressed by the guild ID (see `guild` in stubs.ts).
+// One instance per Discord guild, addressed by the guild ID.
 export class Guild extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -398,4 +398,8 @@ export class Guild extends DurableObject<Env> {
   private removeClaim(characterId: string): void {
     this.sql.exec("DELETE FROM claims WHERE character_id = ?", characterId);
   }
+}
+
+export function guild(env: Env, guildId: string) {
+  return env.GUILDS.getByName(guildId);
 }

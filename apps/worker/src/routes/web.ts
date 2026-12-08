@@ -41,8 +41,10 @@ import {
 } from "../auth/session.ts";
 import { toCollectionCharacter } from "../guilds/collection-character.ts";
 import type { GuildUserWithStats } from "../guilds/guild.ts";
-import { guild, registrations, syncs } from "../stubs.ts";
+import { guild } from "../guilds/guild.ts";
+import { registrations } from "../guilds/registrations.ts";
 import { toSync } from "../syncs/state.ts";
+import { syncs } from "../syncs/syncs.ts";
 import type { StartResult } from "../syncs/syncs.ts";
 import type { WebEnv } from "./web-login.ts";
 import {

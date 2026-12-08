@@ -37,7 +37,7 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
 them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, name, Mudae's unique
 name, series, image URL) live once, for every guild, in the `characters` table of the global `Catalog`
-Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through `catalog()` in `src/stubs.ts`).
+Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through its `catalog()`).
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
 `findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s.
 `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`, `--series`)
@@ -60,7 +60,7 @@ Every name from Mudae (claims aside, which carry the ID) is matched by `unique_n
 and whose `NOCASE` collation makes lookups ignore ASCII case.
 A SQLite statement binds at most 100 parameters, so many IDs or names travel as one JSON array read
 with `json_each`. Each guild's own data lives in its `Guild` Durable Object
-(`src/guilds/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users` table of the
+(`src/guilds/guild.ts`, addressed by guild ID through its `guild()`): a `users` table of the
 members who play Mudae and a `claims` table (character ID, owner, claim time, kakera value and when
 it was seen) saying who claimed which character. A guild never copies character details; it joins its
 claims with the catalog when it reads them. A character's kakera value differs between guilds and
@@ -162,9 +162,10 @@ The worker's `src/` is split by domain, each Durable Object next to the logic it
 `routes/` (the Hono routers and the login middleware), `auth/` (Discord OAuth2, sessions and the
 `Sessions` DO), `catalog/` (the `Catalog` DO, its NDJSON import and name matching), `guilds/` (the
 `Guild` and `Registrations` DOs, ownership changes and claim order) and `syncs/` (the `Syncs` DO,
-its state, tables and bot questions). Only `index.ts`, `stubs.ts` and `migrations.ts`, which every
-domain uses, stay at the top. Put a new file in the domain it belongs to, and its tests in the
-matching `tests/` directory.
+its state, tables and bot questions). Each DO's module also exports the function that addresses it
+(`catalog(env)`, `guild(env, guildId)`, ...), so the instance names live in one place. Only
+`index.ts` and `migrations.ts`, which every domain uses, stay at the top. Put a new file in the
+domain it belongs to, and its tests in the matching `tests/` directory.
 
 The worker is built and run by the Cloudflare Vite plugin (`apps/worker/vite.config.ts`): `vp dev`
 runs it in workerd on port 8787 and `vp build` bundles it. The website's build (`../web/dist`) is its
@@ -387,8 +388,11 @@ rather than code that fights them:
   `tsconfig.json` `include` and a `"test": "vp test"` script to any package that has tests.
 - Mudae output parsing is the riskiest logic in this project: cover parsers with tests built from real
   (anonymised) Mudae message/embed samples.
-- `@cloudflare/vitest-pool-workers` does not support Vitest 5 yet, so worker tests are plain unit tests
-  that call the handler directly. Outbound Discord calls are faked with `vi.stubGlobal("fetch", ...)`.
+- Worker tests run inside workerd through `@cloudflare/vitest-plugin` (`cloudflareTest` in
+  `apps/worker/vite.config.ts`, in place of the Cloudflare Vite plugin when the mode is `test`), with
+  the bindings of `wrangler.jsonc`'s local environment, so `cloudflare:workers` and the real Durable
+  Objects (`env` from `cloudflare:workers`) are available. The route tests still call the handler
+  directly with a fake `env`. Outbound Discord calls are faked with `vi.stubGlobal("fetch", ...)`.
 - Website tests run in happy-dom with `@testing-library/react` (call `cleanup()` in `afterEach`); route
   tests render `createAppRouter()` with a memory history against a stubbed `fetch`.
 

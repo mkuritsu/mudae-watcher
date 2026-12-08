@@ -391,3 +391,7 @@ function closeSocket(ws: WebSocket, code: number, reason: string) {
     // The runtime already finished the closing handshake.
   }
 }
+
+export function syncs(env: Env) {
+  return env.SYNCS.getByName("global");
+}

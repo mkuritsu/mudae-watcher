@@ -109,3 +109,7 @@ export class Catalog extends DurableObject<Env> {
       .map(toCharacter);
   }
 }
+
+export function catalog(env: Env) {
+  return env.CATALOG.getByName("global");
+}

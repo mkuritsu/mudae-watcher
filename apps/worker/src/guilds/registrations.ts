@@ -66,3 +66,7 @@ export class Registrations extends DurableObject<Env> {
     return deleted.length > 0;
   }
 }
+
+export function registrations(env: Env) {
+  return env.REGISTRATIONS.getByName("global");
+}

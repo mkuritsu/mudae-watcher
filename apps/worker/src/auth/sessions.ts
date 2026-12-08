@@ -142,3 +142,7 @@ export class Sessions extends DurableObject<Env> {
     }
   }
 }
+
+export function sessions(env: Env) {
+  return env.SESSIONS.getByName("global");
+}
