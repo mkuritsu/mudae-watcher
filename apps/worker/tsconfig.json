@@ -2,7 +2,6 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    /* Runtime + binding types come from `wrangler types` (worker-configuration.d.ts). */
     "module": "esnext",
     "moduleResolution": "bundler",
     "lib": ["esnext"],
