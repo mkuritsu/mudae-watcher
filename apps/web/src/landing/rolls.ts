@@ -1,4 +1,4 @@
-import { COVERS, slug } from "../covers.ts";
+import { COVERS } from "../covers.ts";
 
 export type Roll = {
   id: number;
@@ -12,83 +12,6 @@ export type Roll = {
 };
 
 export type RollColumn = { id: number; rolls: Array<Roll> };
-
-// One per card, so the wall never shows the same character twice. The colour, for the stripe on
-// their card, comes from their cover through `scripts/cover-color.ts`.
-const CHARACTERS: ReadonlyArray<readonly [name: string, series: string, color: string]> = [
-  ["Frieren", "Sousou no Frieren", "#edc06c"],
-  ["Megumin", "KonoSuba", "#ffb3b6"],
-  ["Rem", "Re:Zero", "#e1b7f5"],
-  ["Makima", "Chainsaw Man", "#ffb3b2"],
-  ["Marin Kitagawa", "Sono Bisque Doll", "#f7b2df"],
-  ["Yor Forger", "Spy x Family", "#81d5cd"],
-  ["Mikasa Ackerman", "Shingeki no Kyojin", "#8fcff3"],
-  ["Zero Two", "DARLING in the FRANXX", "#ffb4a6"],
-  ["Nezuko Kamado", "Kimetsu no Yaiba", "#ffb2b7"],
-  ["Kurisu Makise", "Steins;Gate", "#ffb778"],
-  ["Violet Evergarden", "Violet Evergarden", "#feb876"],
-  ["Satoru Gojou", "Jujutsu Kaisen", "#ffb2b8"],
-  ["Levi", "Shingeki no Kyojin", "#ffb785"],
-  ["Holo", "Ookami to Koushinryou", "#ffb4a4"],
-  ["Yuki Nagato", "Suzumiya Haruhi", "#f1b3e6"],
-  ["Power", "Chainsaw Man", "#ffb2b8"],
-  ["Anya Forger", "Spy x Family", "#ffb3af"],
-  ["Hinata Hyuuga", "Naruto", "#f3bd6e"],
-  ["Asuna Yuuki", "Sword Art Online", "#f0bf6d"],
-  ["Kaguya Shinomiya", "Kaguya-sama", "#ffb2b7"],
-  ["Mai Sakurajima", "Seishun Buta Yarou", "#ffb598"],
-  ["Fern", "Sousou no Frieren", "#f0b3e7"],
-  ["Killua Zoldyck", "Hunter x Hunter", "#bdc2ff"],
-  ["Hitori Gotou", "Bocchi the Rock!", "#ffb2bf"],
-  ["Asuka Langley Soryu", "Evangelion", "#ffb3af"],
-  ["Rei Ayanami", "Evangelion", "#c9beff"],
-  ["Lelouch Lamperouge", "Code Geass", "#c4c0ff"],
-  ["C.C.", "Code Geass", "#c0ce7e"],
-  ["Edward Elric", "Fullmetal Alchemist", "#9bcbfb"],
-  ["Light Yagami", "Death Note", "#ffb780"],
-  ["L", "Death Note", "#f2be6e"],
-  ["Spike Spiegel", "Cowboy Bebop", "#e3c46d"],
-  ["Faye Valentine", "Cowboy Bebop", "#ffb4ab"],
-  ["Rin Tohsaka", "Fate/stay night", "#ffb4a9"],
-  ["Taiga Aisaka", "Toradora!", "#ffb598"],
-  ["Hatsune Miku", "VOCALOID", "#82d3e1"],
-  ["Chika Fujiwara", "Kaguya-sama", "#cdca75"],
-  ["Mitsuri Kanroji", "Kimetsu no Yaiba", "#ffb1c0"],
-  ["Shinobu Kochou", "Kimetsu no Yaiba", "#feb0d2"],
-  ["Tanjirou Kamado", "Kimetsu no Yaiba", "#ffb3b0"],
-  ["Emilia", "Re:Zero", "#dbb9f9"],
-  ["Yukino Yukinoshita", "Oregairu", "#ffb3b4"],
-  ["Chitoge Kirisaki", "Nisekoi", "#cdca75"],
-  ["Raphtalia", "Tate no Yuusha", "#ffb3b0"],
-  ["Shiro", "No Game No Life", "#ffb4a8"],
-  ["Nami", "One Piece", "#ffb77c"],
-  ["Nico Robin", "One Piece", "#cabeff"],
-  ["Monkey D. Luffy", "One Piece", "#ffb4a8"],
-  ["Roronoa Zoro", "One Piece", "#ffb4ab"],
-  ["Erza Scarlet", "Fairy Tail", "#ffb4a4"],
-  ["Kirito", "Sword Art Online", "#86d1ea"],
-  ["Akame", "Akame ga Kill!", "#c0c1ff"],
-  ["Ryuuko Matoi", "Kill la Kill", "#ffb4a6"],
-  ["Nobara Kugisaki", "Jujutsu Kaisen", "#ffb3ad"],
-  ["Megumi Fushiguro", "Jujutsu Kaisen", "#dfc56d"],
-  ["Yuji Itadori", "Jujutsu Kaisen", "#ffb4a3"],
-  ["Denji", "Chainsaw Man", "#ffb784"],
-  ["Loid Forger", "Spy x Family", "#98d4a3"],
-  ["Ai Hoshino", "Oshi no Ko", "#ffb0ca"],
-  ["Kaori Miyazono", "Shigatsu wa Kimi no Uso", "#ffb785"],
-  ["Mitsuha Miyamizu", "Kimi no Na wa.", "#9dcbfb"],
-  ["Kanna Kamui", "Maid Dragon", "#ffb4a5"],
-  ["Ochako Uraraka", "Boku no Hero Academia", "#ffb4a8"],
-  ["Izuku Midoriya", "Boku no Hero Academia", "#81d3dd"],
-  ["Shoto Todoroki", "Boku no Hero Academia", "#ffb4a5"],
-  ["Eren Jaeger", "Shingeki no Kyojin", "#ffb693"],
-  ["Ryou Yamada", "Bocchi the Rock!", "#abc7ff"],
-  ["Nijika Ijichi", "Bocchi the Rock!", "#fcb974"],
-  ["Marcille Donato", "Dungeon Meshi", "#f9bb71"],
-  ["Himmel", "Sousou no Frieren", "#f4bd6e"],
-  ["Chisato Nishikigi", "Lycoris Recoil", "#ffb4aa"],
-  ["Miku Nakano", "5-toubun no Hanayome", "#ffb4a2"],
-];
 
 const OWNERS: ReadonlyArray<string> = ["nelly", "aki", "ren", "momo", "sora", "kei"];
 
@@ -116,18 +39,13 @@ function shuffled<T>(items: ReadonlyArray<T>, next: () => number) {
 
 function cast() {
   // Built once per page load, so the cards move between visits but every copy of the wall agrees.
-  const order = shuffled(CHARACTERS, Math.random);
+  const order = shuffled(COVERS, Math.random);
   return (id: number) => {
     const character = order[id];
     if (!character) {
       throw new Error(`The roll wall needs a character for card ${id}`);
     }
-    const [name, series, color] = character;
-    const image = COVERS.get(slug(name));
-    if (!image) {
-      throw new Error(`Missing the cover of ${name}`);
-    }
-    return { name, series, image, color };
+    return character;
   };
 }
 

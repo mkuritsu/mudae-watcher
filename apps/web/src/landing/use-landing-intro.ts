@@ -35,7 +35,7 @@ type IntroElements = {
 
 const NO_REVEALS: ReadonlyMap<number, RevealKind> = new Map();
 const NOTHING_TO_SKIP = () => undefined;
-const ASSET_TIMEOUT = 1500;
+const ASSET_TIMEOUT = 3000;
 
 // Played once per page load: coming back (e.g. after logging out) shows the settled page.
 let introSeen = false;
@@ -94,8 +94,12 @@ function wait(milliseconds: number) {
   });
 }
 
-async function assetsSettled(logo: HTMLImageElement) {
-  const ready = Promise.all([document.fonts.ready, logo.decode().catch(() => undefined)]);
+async function assetsSettled(logo: HTMLImageElement, scene: HTMLElement) {
+  const images = [logo, ...scene.querySelectorAll<HTMLImageElement>(".roll-card__art")];
+  const ready = Promise.all([
+    document.fonts.ready,
+    ...images.map((image) => image.decode().catch(() => undefined)),
+  ]);
   await Promise.race([ready, wait(ASSET_TIMEOUT)]);
 }
 
@@ -232,7 +236,7 @@ export function useLandingIntro(enabled: boolean) {
       return;
     }
     let active = true;
-    assetsSettled(logo)
+    assetsSettled(logo, scene)
       .then(() => planIntro({ scene, hero, logo, focus, magnifier }))
       .then(
         (next) => {
@@ -306,8 +310,9 @@ export function useLandingIntro(enabled: boolean) {
       ),
     ];
     // One clock for every animation, so a re-plan (or a reveal moving to another card) stays in step.
+    // A cover's fade-in transition is not part of the intro, so it keeps its own clock.
     for (const animation of root.getAnimations({ subtree: true })) {
-      if (animation.startTime !== start) {
+      if (animation.startTime !== start && !("transitionProperty" in animation)) {
         animation.startTime = start;
       }
     }

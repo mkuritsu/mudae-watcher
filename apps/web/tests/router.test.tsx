@@ -12,6 +12,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { COVERS } from "../src/covers.ts";
 import { createAppRouter } from "../src/router.tsx";
 
 const user: User = {
@@ -582,7 +583,8 @@ describe("server page", () => {
     const [stored, placeholder] = Array.from(collection.querySelectorAll(".character-card__art"));
     expect(stored?.getAttribute("src")).toBe(characters[0]?.imageUrl);
     expect(stored?.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(placeholder?.getAttribute("src")).not.toContain("mudae.net");
+    expect(COVERS.map(({ image }) => image)).toContain(placeholder?.getAttribute("src"));
+    expect(placeholder?.getAttribute("referrerpolicy")).toBe("no-referrer");
   });
 
   it("shows a character's kakera value and when it was seen", async () => {

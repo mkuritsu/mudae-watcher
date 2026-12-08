@@ -504,6 +504,17 @@ code {
   background: rgb(255 255 255 / 0.06);
 }
 
+/* A cover that arrives after the intro has shown its card fades in rather than popping. */
+.roll-card__cover {
+  position: absolute;
+  inset: 0;
+  transition: opacity 280ms ease-out;
+}
+
+.roll-card__cover--loading {
+  opacity: 0;
+}
+
 .roll-card__art {
   position: absolute;
   inset: 0;
@@ -787,7 +798,8 @@ code {
   filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.45));
 }
 
-/* Intro: the scene stays hidden until fonts and the logo are ready, then plays once. Its
+/* Intro: the scene stays hidden until fonts, the logo and the covers are ready (or a few seconds
+   have passed), then plays once. Its
    animations stay applied after it plays out (see "played" in use-landing-intro.ts). */
 .landing--waiting :is(.roll-field, .landing__hero, .magnifier) {
   visibility: hidden;

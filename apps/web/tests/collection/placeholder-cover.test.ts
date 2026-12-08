@@ -5,13 +5,15 @@ import { COVERS } from "../../src/covers.ts";
 
 describe("placeholderCover", () => {
   it("uses the character's own cover when there is one", () => {
-    expect(placeholderCover({ id: "1", name: "Frieren" })).toBe(COVERS.get("frieren"));
+    expect(placeholderCover({ id: "1", name: "Frieren" })).toBe(
+      COVERS.find((cover) => cover.name === "Frieren")?.image,
+    );
   });
 
   it("picks a stable cover for other characters", () => {
     const cover = placeholderCover({ id: "7097270", name: "Someone Unknown" });
 
-    expect([...COVERS.values()]).toContain(cover);
+    expect(COVERS.map(({ image }) => image)).toContain(cover);
     expect(placeholderCover({ id: "7097270", name: "Someone Unknown" })).toBe(cover);
   });
 
@@ -22,6 +24,6 @@ describe("placeholderCover", () => {
       ),
     );
 
-    expect(covers.size).toBeGreaterThan(COVERS.size / 2);
+    expect(covers.size).toBeGreaterThan(COVERS.length / 2);
   });
 });

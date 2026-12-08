@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 
 import type { RevealKind } from "./intro.ts";
 import { ClaimIcon, KakeraIcon, WishIcon } from "./mudae-icons.tsx";
@@ -42,6 +42,7 @@ export const RollField = memo(function RollField({ variant, reveals }: RollField
 
 // The slot is what gets measured: unlike the card, it never moves while the intro plays.
 function RollCard({ roll, reveal }: { roll: Roll; reveal: RevealKind | undefined }) {
+  const [loaded, setLoaded] = useState(false);
   const classes = ["roll-card", `roll-card--wave-${roll.wave}`];
   if (reveal) {
     classes.push(`roll-card--reveal-${reveal}`);
@@ -63,7 +64,21 @@ function RollCard({ roll, reveal }: { roll: Roll; reveal: RevealKind | undefined
         </span>
         <span className="roll-card__portrait">
           <span className="roll-card__reel" />
-          <img className="roll-card__art" src={roll.image} alt="" draggable={false} />
+          <span
+            className={loaded ? "roll-card__cover" : "roll-card__cover roll-card__cover--loading"}
+          >
+            <img
+              className="roll-card__art"
+              src={roll.image}
+              alt=""
+              // mudae.net refuses images requested with another site's referrer.
+              referrerPolicy="no-referrer"
+              draggable={false}
+              onLoad={() => {
+                setLoaded(true);
+              }}
+            />
+          </span>
         </span>
         {roll.owner ? <span className="roll-card__owner">Belongs to {roll.owner}</span> : null}
         {reveal ? <Reveal kind={reveal} roll={roll} /> : null}
