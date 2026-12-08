@@ -22,7 +22,7 @@ import {
 } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import { timingSafeEqual } from "hono/utils/buffer";
 import type { z } from "zod";
 import { prettifyError } from "zod";
@@ -37,7 +37,7 @@ import { guild } from "../guilds/guild.ts";
 import { registrations } from "../guilds/registrations.ts";
 import { syncs } from "../syncs/syncs.ts";
 
-const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
+const authMiddleware = defineMiddleware<{ Bindings: Env }>(async (c, next) => {
   const apiToken = c.env.ENVIRONMENT === "local" ? "undefined" : c.env.API_TOKEN;
   if (apiToken === undefined) {
     throw new Error(`API_TOKEN is not set for the ${c.env.ENVIRONMENT} environment`);

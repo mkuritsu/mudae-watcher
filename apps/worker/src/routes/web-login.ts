@@ -1,7 +1,7 @@
 import type { ApiError } from "@mudae-watcher/api-contract";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 import type { CookieOptions } from "hono/utils/cookie";
 
 import type { DiscordApplication, DiscordFailure } from "../auth/discord.ts";
@@ -67,7 +67,7 @@ export function discordFailed(c: Context, failure: DiscordFailure) {
   }
 }
 
-export const noStore = createMiddleware(async (c, next) => {
+export const noStore = defineMiddleware(async (c, next) => {
   await next();
   c.header("cache-control", "no-store");
 });
@@ -84,7 +84,7 @@ export async function currentSession(c: Context<WebEnv>): Promise<SessionResult 
   return result;
 }
 
-export const requireLogin = createMiddleware<WebEnv>(async (c, next) => {
+export const requireLogin = defineMiddleware<WebEnv>(async (c, next) => {
   const result = await currentSession(c);
   if (!result) {
     return c.json({ error: "Not logged in" } satisfies ApiError, 401);

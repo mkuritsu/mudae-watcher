@@ -2,7 +2,7 @@ import type { ApiError, ImportCatalogResponse } from "@mudae-watcher/api-contrac
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { csrf } from "hono/csrf";
-import { createMiddleware } from "hono/factory";
+import { defineMiddleware } from "hono/handler";
 
 import { catalog } from "../catalog/catalog.ts";
 import { importCharacters } from "../catalog/import.ts";
@@ -12,7 +12,7 @@ import { noStore, requireLogin } from "./web-login.ts";
 const ADMIN_USER_ID = "343915488562380803";
 
 // Answers like an unknown route, so the admin API stays hidden from everyone else.
-const requireAdmin = createMiddleware<WebEnv>(async (c, next) => {
+const requireAdmin = defineMiddleware<WebEnv>(async (c, next) => {
   if (c.var.session.userId !== ADMIN_USER_ID) {
     return c.json({ error: "Not found" } satisfies ApiError, 404);
   }
