@@ -9,4 +9,6 @@ export default defineConfig(({ mode }) => ({
       ? cloudflareTest({ wrangler: { configPath: "./wrangler.jsonc" } })
       : cloudflare(),
   ],
+  server: { port: 8787, strictPort: true },
+  preview: { port: 8787, strictPort: true },
 }));
