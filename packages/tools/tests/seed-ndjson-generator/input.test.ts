@@ -32,11 +32,10 @@ describe("parseCharacters", () => {
     expect(warnings).toEqual([]);
   });
 
-  test("stores a character without images with no image", () => {
-    const { warn } = collect();
-    expect(parseCharacters({ characters: [{ ...zeroTwo, images: [] }] }, warn)).toEqual([
-      expect.objectContaining({ id: "2706259", imageUrl: null }),
-    ]);
+  test("skips a character without images", () => {
+    const { warnings, warn } = collect();
+    expect(parseCharacters({ characters: [{ ...zeroTwo, images: [] }] }, warn)).toEqual([]);
+    expect(warnings).toEqual(["characters[0] (id 2706259): skipped, it has no image"]);
   });
 
   test("skips a character with no name", () => {

@@ -2,6 +2,7 @@ import type { ApiError } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 
+import { adminService } from "./admin-service.ts";
 import { botService } from "./bot-service.ts";
 import { webService } from "./web-service.ts";
 
@@ -21,6 +22,7 @@ function onError(error: Error, c: Context) {
 }
 
 const app = new Hono<{ Bindings: Env }>()
+  .route("/api/admin", adminService)
   .route("/api", webService)
   .route("/bot", botService)
   .notFound(notFound)

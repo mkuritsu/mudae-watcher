@@ -9,7 +9,7 @@ function collect() {
 }
 
 function character(id: string, name: string, seriesId: string): ScrapedCharacter {
-  return { id, name, seriesId, imageUrl: null };
+  return { id, name, seriesId, imageUrl: `https://mudae.net/uploads/${id}/a.png` };
 }
 
 const series = [
@@ -22,7 +22,13 @@ describe("buildCatalog", () => {
   test("uses a character's name as its unique name", () => {
     const { warnings, warn } = collect();
     expect(buildCatalog([character("10", "Rem", "3")], series, warn)).toEqual([
-      { characterId: "10", name: "Rem", uniqueName: "Rem", series: "Re:Zero", imageUrl: null },
+      {
+        characterId: "10",
+        name: "Rem",
+        uniqueName: "Rem",
+        series: "Re:Zero",
+        imageUrl: "https://mudae.net/uploads/10/a.png",
+      },
     ]);
     expect(warnings).toEqual([]);
   });

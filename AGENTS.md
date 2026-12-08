@@ -39,11 +39,20 @@ them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, nam
 name, series, image URL) live once, for every guild, in the `characters` table of the global `Catalog`
 Durable Object's SQLite storage (`src/catalog.ts`, addressed through `catalog()` in `src/stubs.ts`).
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
-`findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s. Nothing seeds
-it yet: `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`,
-`--series`) into `characters.ndjson`, one character per line with the table's fields
-(`characterId`, `name`, `uniqueName`, `series`, `imageUrl`), but nothing loads that file into the
-Durable Object yet. The scrape
+`findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s.
+`@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`, `--series`)
+into `characters.ndjson`, one character per line with the table's fields (`characterId`, `name`,
+`uniqueName`, `series`, `imageUrl`). Every character has an image (its first on mudae.net): the
+tool skips one without any, the import requires it and `image_url` is `NOT NULL`. The admin API's `POST /api/admin/catalog/characters` takes that
+file as an `application/x-ndjson` body and reads it as a stream (`src/catalog-import.ts`, pure and
+tested): it checks each line with `ImportedCharacter` and upserts 5000 at a time with the
+Catalog's `upsertCharacters` (rows that did not change are not rewritten), waiting for each batch
+before reading on, so memory stays at about one batch. It stops at the first invalid line or failed
+batch, keeping the batches before it, and the error names the line(s). Upserts never remove a
+character, and a unique name another character already has fails its batch. The admin API is its
+own router in `src/admin-service.ts`, mounted under `/api/admin` in `src/index.ts`, with the website's
+login (`requireLogin`) and its own check that the user is `ADMIN_USER_ID` there (a hardcoded Discord
+user ID); anyone else gets a 404. The scrape
 has no unique names: a name shared by several characters is stored with the full series name as its
 tag, which is not Mudae's, and the tool warns about each one. `name` is the character's name, shown on the website; `unique_name` is
 Mudae's unique name, where characters that share a name carry their series tag in braces ("Rem {DN}").
@@ -123,7 +132,8 @@ into tests.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
 `/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted
-under `/api`: Discord OAuth2 login, the current user and their guilds (`src/discord.ts` talks to
+under `/api` (its login middleware and session cookie helpers are in `src/web-login.ts`, which the
+admin router shares): Discord OAuth2 login, the current user and their guilds (`src/discord.ts` talks to
 Discord), and per guild its members (`/members`, the `Guild`'s users) and each member's collection
 and syncs (`/members/:userId/...`). Seeing one's own collection only needs the guild registered;
 anything about another member needs the session user in the guild, which `isGuildMember`

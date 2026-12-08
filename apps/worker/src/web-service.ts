@@ -17,15 +17,13 @@ import { AddMemberRequest } from "@mudae-watcher/api-contract";
 import type { BotAnswer, GuildUser } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
-import { createMiddleware } from "hono/factory";
 import { timingSafeEqual } from "hono/utils/buffer";
-import type { CookieOptions } from "hono/utils/cookie";
 
 import { toCollectionCharacter } from "./collection-character.ts";
 import { randomToken } from "./crypto.ts";
-import type { DiscordApplication, DiscordFailure, DiscordGuild, DiscordUser } from "./discord.ts";
+import type { DiscordFailure, DiscordGuild, DiscordUser } from "./discord.ts";
 import {
   authorizeUrl,
   canManageGuild,
@@ -35,67 +33,35 @@ import {
   userAvatarUrl,
 } from "./discord.ts";
 import type { GuildUserWithStats } from "./guild.ts";
-import type { ActiveSession, SessionResult } from "./session.ts";
 import {
   dropSession,
   endSession,
   guildAccess,
   isGuildMember,
-  resumeSession,
   sessionGuilds,
   startSession,
 } from "./session.ts";
 import { guild, registrations, syncs } from "./stubs.ts";
 import { toSync } from "./sync-state.ts";
 import type { StartResult } from "./syncs.ts";
-
-type WebEnv = {
-  Bindings: Env;
-  Variables: { session: ActiveSession };
-};
+import type { WebEnv } from "./web-login.ts";
+import {
+  clearSessionCookie,
+  cookieOptions,
+  currentSession,
+  discordApplication,
+  discordFailed,
+  noStore,
+  requireLogin,
+  setSessionCookie,
+} from "./web-login.ts";
 
 const CALLBACK_PATH = "/api/auth/callback";
-const SESSION_COOKIE = "session";
 const STATE_COOKIE = "oauth_state";
 const STATE_COOKIE_PATH = "/api/auth";
 const STATE_MAX_AGE_SECONDS = 10 * 60;
 
 const guildNames = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-
-function discordApplication(env: Env): DiscordApplication {
-  const { DISCORD_CLIENT_ID: clientId, DISCORD_CLIENT_SECRET: clientSecret } = env;
-  if (!clientId || !clientSecret) {
-    throw new Error(
-      `DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET must be set for the ${env.ENVIRONMENT} environment`,
-    );
-  }
-  return { clientId, clientSecret };
-}
-
-function cookieOptions(c: Context, path: string): CookieOptions {
-  return {
-    path,
-    httpOnly: true,
-    sameSite: "Lax",
-    // Some browsers drop Secure cookies on http://localhost; deployed workers are https.
-    secure: new URL(c.req.url).protocol === "https:",
-  };
-}
-
-// __Host- requires Secure, which is off on http://localhost.
-function sessionCookieOptions(c: Context): CookieOptions {
-  const options = cookieOptions(c, "/");
-  return options.secure ? { ...options, prefix: "host" } : options;
-}
-
-function setSessionCookie(c: Context, id: string, expiresAt: number) {
-  const maxAge = Math.floor((expiresAt - Date.now()) / 1000);
-  setCookie(c, SESSION_COOKIE, id, { ...sessionCookieOptions(c), maxAge });
-}
-
-function clearSessionCookie(c: Context) {
-  return deleteCookie(c, SESSION_COOKIE, sessionCookieOptions(c));
-}
 
 function redirectUri(c: Context) {
   return new URL(CALLBACK_PATH, c.req.url).href;
@@ -147,33 +113,11 @@ function loginFailed(c: Context, reason: LoginError) {
   return c.redirect(`/?loginError=${reason}`);
 }
 
-function notLoggedIn(c: Context) {
-  clearSessionCookie(c);
-  return c.json({ error: "Not logged in" } satisfies ApiError, 401);
-}
-
-function discordFailed(c: Context, failure: DiscordFailure) {
-  switch (failure) {
-    case "unauthorized":
-      clearSessionCookie(c);
-      return c.json({ error: "Your Discord login has expired" } satisfies ApiError, 401);
-    case "rate-limited":
-      return c.json({ error: "Discord is busy, try again in a moment" } satisfies ApiError, 503);
-    case "unavailable":
-      return c.json({ error: "Could not reach Discord" } satisfies ApiError, 502);
-  }
-}
-
 function botFailed(c: Context, answer: BotAnswer | null) {
   return answer === null
     ? c.json({ error: "Mudae Watcher’s bot isn’t connected right now" } satisfies ApiError, 503)
     : c.json({ error: "Could not reach Discord" } satisfies ApiError, 502);
 }
-
-const noStore = createMiddleware(async (c, next) => {
-  await next();
-  c.header("cache-control", "no-store");
-});
 
 async function sessionDiscordFailed(c: Context<WebEnv>, failure: DiscordFailure) {
   if (failure === "unauthorized") {
@@ -181,30 +125,6 @@ async function sessionDiscordFailed(c: Context<WebEnv>, failure: DiscordFailure)
   }
   return discordFailed(c, failure);
 }
-
-async function currentSession(c: Context<WebEnv>): Promise<SessionResult | undefined> {
-  const id = getCookie(c, SESSION_COOKIE, sessionCookieOptions(c).prefix);
-  if (id === undefined) {
-    return undefined;
-  }
-  const result = await resumeSession(c.env, discordApplication(c.env), id);
-  if (result.ok && result.session.renewed) {
-    setSessionCookie(c, id, result.session.expiresAt);
-  }
-  return result;
-}
-
-const requireLogin = createMiddleware<WebEnv>(async (c, next) => {
-  const result = await currentSession(c);
-  if (!result) {
-    return c.json({ error: "Not logged in" } satisfies ApiError, 401);
-  }
-  if (!result.ok) {
-    return result.error === "missing" ? notLoggedIn(c) : discordFailed(c, result.error);
-  }
-  c.set("session", result.session);
-  return next();
-});
 
 async function login(c: Context<WebEnv>) {
   if ((await currentSession(c))?.ok) {

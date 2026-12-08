@@ -200,7 +200,8 @@ storage, which the other Durable Objects read through its RPC methods (`getChara
 `unique_name` (Mudae's unique name, with the series tag in braces when characters share a name, e.g.
 `Rem {DN}`; it is unique and what every name from Mudae is matched by), `series` and `image_url`. The data comes from a mudae.net scrape, which
 `vp run @mudae-watcher/tools#seed-ndjson-generator -- --characters <characters.json> --series <series.json> --out <characters.ndjson>`
-turns into NDJSON, one character per line; there is no way to load it into the `Catalog` yet. Each guild
+turns into NDJSON, one character per line, which the admin's `POST /api/admin/catalog/characters` loads
+into the `Catalog` (see below). Each guild
 also gets its own `Guild` Durable Object (named after the guild ID) that stores in SQLite `users` (the
 members who play Mudae) and `claims` (which member claimed which character of the catalog).
 
@@ -242,6 +243,19 @@ under `/api`:
 | `GET /api/guilds/:guildId/addable-members` | The server's members the bot hasn't seen play (admins only)       |
 | `POST /api/guilds/:guildId/members`        | Adds one of them (`{ userId }`, admins only)                      |
 | `GET /api/health`                          | Liveness check                                                    |
+
+The admin API answers only the hardcoded admin's Discord account (`ADMIN_USER_ID` in
+`apps/worker/src/admin-service.ts`) and is a 404 for everyone else. `POST /api/admin/catalog/characters`
+streams an `application/x-ndjson` body of catalog characters into the `Catalog` (upserted 5000 at a
+time) and answers `{ imported, total }`. It authenticates with the website's session cookie, so copy
+it from the browser after logging in (`__Host-session` when deployed, `session` on localhost):
+
+```bash
+curl -X POST https://<worker domain>/api/admin/catalog/characters \
+  -H 'content-type: application/x-ndjson' \
+  -H 'cookie: __Host-session=<session id>' \
+  --data-binary @characters.ndjson
+```
 
 Page navigations to any other path that is not a file of the build get `index.html`, so client-side
 routes such as `/dashboard` and `/servers/:guildId` work on reload.

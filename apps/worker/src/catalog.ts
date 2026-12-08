@@ -7,7 +7,7 @@ export type CatalogCharacter = {
   name: string;
   uniqueName: string;
   series: string;
-  imageUrl: string | null;
+  imageUrl: string;
 };
 
 type CharacterRow = {
@@ -15,7 +15,7 @@ type CharacterRow = {
   name: string;
   unique_name: string;
   series: string;
-  image_url: string | null;
+  image_url: string;
 };
 
 const COLUMNS = "character_id, name, unique_name, series, image_url";
@@ -28,7 +28,7 @@ const MIGRATIONS: ReadonlyArray<string> = [
     name TEXT NOT NULL,
     unique_name TEXT NOT NULL COLLATE NOCASE,
     series TEXT NOT NULL,
-    image_url TEXT
+    image_url TEXT NOT NULL
   ) STRICT;
   CREATE UNIQUE INDEX characters_unique_name ON characters (unique_name);
   `,
@@ -66,6 +66,36 @@ export class Catalog extends DurableObject<Env> {
       )
       .toArray()
       .map(toCharacter);
+  }
+
+  countCharacters(): number {
+    return this.ctx.storage.sql
+      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM characters")
+      .one().count;
+  }
+
+  upsertCharacters(characters: ReadonlyArray<CatalogCharacter>): void {
+    this.ctx.storage.transactionSync(() => {
+      for (const character of characters) {
+        this.ctx.storage.sql.exec(
+          `INSERT INTO characters (${COLUMNS}) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (character_id) DO UPDATE SET
+             name = excluded.name,
+             unique_name = excluded.unique_name,
+             series = excluded.series,
+             image_url = excluded.image_url
+           WHERE name IS NOT excluded.name
+             OR unique_name IS NOT excluded.unique_name COLLATE BINARY
+             OR series IS NOT excluded.series
+             OR image_url IS NOT excluded.image_url`,
+          character.characterId,
+          character.name,
+          character.uniqueName,
+          character.series,
+          character.imageUrl,
+        );
+      }
+    });
   }
 
   findByUniqueNames(uniqueNames: ReadonlyArray<string>): Array<CatalogCharacter> {

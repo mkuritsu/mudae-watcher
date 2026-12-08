@@ -5,7 +5,7 @@ export type CatalogRow = {
   name: string;
   uniqueName: string;
   series: string;
-  imageUrl: string | null;
+  imageUrl: string;
 };
 
 type NamedCharacter = Omit<CatalogRow, "uniqueName">;

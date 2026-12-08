@@ -17,13 +17,13 @@ describe("catalogNdjson", () => {
       name: "Rem",
       uniqueName: "Rem",
       series: "Re:Zero",
-      imageUrl: null,
+      imageUrl: "https://mudae.net/uploads/10/b.png",
     };
 
     expect(catalogNdjson([alucard, rem])).toBe(
       [
         `{"characterId":"7352692","name":"Alucard","uniqueName":"Alucard {Castlevania III: Dracula's Curse}","series":"Castlevania III: Dracula's Curse","imageUrl":"https://mudae.net/uploads/7352692/a.png"}`,
-        `{"characterId":"10","name":"Rem","uniqueName":"Rem","series":"Re:Zero","imageUrl":null}`,
+        `{"characterId":"10","name":"Rem","uniqueName":"Rem","series":"Re:Zero","imageUrl":"https://mudae.net/uploads/10/b.png"}`,
         "",
       ].join("\n"),
     );
@@ -35,7 +35,7 @@ describe("catalogNdjson", () => {
       name: "Two\nLines",
       uniqueName: "Two\nLines",
       series: "S",
-      imageUrl: null,
+      imageUrl: "https://mudae.net/uploads/1/a.png",
     };
 
     const lines = catalogNdjson([multiline]).trimEnd().split("\n");

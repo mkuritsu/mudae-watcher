@@ -68,7 +68,7 @@ const partnerCharacter: CatalogCharacter = {
   name: "Other Character",
   uniqueName: "Other Character {OS}",
   series: "Other Series",
-  imageUrl: null,
+  imageUrl: "https://mudae.net/uploads/7097271/a.png",
 };
 const catalog = new Map(
   [character, partnerCharacter].map((entry) => [entry.characterId, entry] as const),

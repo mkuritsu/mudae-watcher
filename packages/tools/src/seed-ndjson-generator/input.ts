@@ -8,7 +8,7 @@ export type ScrapedCharacter = {
   id: string;
   name: string;
   seriesId: string;
-  imageUrl: string | null;
+  imageUrl: string;
 };
 
 export type ScrapedSeries = {
@@ -85,7 +85,12 @@ export function parseCharacters(json: unknown, warn: Warn): Array<ScrapedCharact
       warn(`${where}: skipped, it has no name`);
       continue;
     }
-    characters.push({ id, name, seriesId, imageUrl: images[0]?.url ?? null });
+    const [image] = images;
+    if (image === undefined) {
+      warn(`${where}: skipped, it has no image`);
+      continue;
+    }
+    characters.push({ id, name, seriesId, imageUrl: image.url });
   }
   return characters;
 }
