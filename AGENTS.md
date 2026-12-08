@@ -42,8 +42,10 @@ Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through its
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
 `findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s.
 `@mudae-watcher/scraper#scrape` scrapes mudae.net in a headless Chrome (its `README.md` explains the
-rate limit, resuming and the output shape); characters of adult series come back without their
-details, since mudae.net only shows those to logged-in users who enable adult content.
+rate limit, resuming and the output shape); it skips adult characters and series unless
+`--session` gives it a mudae.net session with adult content enabled, saved by
+`@mudae-watcher/scraper#login` (a browser window to log in by hand, since mudae.net only shows those
+to such users).
 `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`, `--series`)
 into `characters.ndjson`, one character per line with the table's fields (`id`, `name`,
 `uniqueName`, `series`, `imageUrl`; the import maps `id` to the catalog's `characterId`). The tool

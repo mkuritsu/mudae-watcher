@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const listingEntry = z.object({
   name: z.string(),
+  adult: z.boolean().default(false),
   rank: z.number().nullish(),
   idChar: z.string(),
   idSeries: z.string().nullish(),
@@ -11,6 +12,7 @@ export type ListingEntry = z.infer<typeof listingEntry>;
 
 export const seriesListingEntry = z.object({
   name: z.string(),
+  adult: z.boolean().default(false),
   rank: z.number().nullish(),
   idSeries: z.string(),
 });
@@ -60,21 +62,24 @@ export const character = z.object({
 
 export type Character = z.infer<typeof character>;
 
-export interface Series {
-  id: string;
-  name: string | null;
-  rank: number | null;
-  images: { cover: string | null };
-  types: Array<string>;
-  genres: Array<string>;
-  descriptions: Array<string>;
-  lastUpdated: {
-    aliases: string | null;
-    description: string | null;
-    relatedSeries: string | null;
-  };
-  parentBundleIds: Array<string>;
-}
+export const seriesRecord = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  rank: z.number().nullable(),
+  images: z.object({ cover: z.string().nullable() }),
+  types: z.array(z.string()),
+  genres: z.array(z.string()),
+  descriptions: z.array(z.string()),
+  lastUpdated: z.object({
+    aliases: z.string().nullable(),
+    description: z.string().nullable(),
+    relatedSeries: z.string().nullable(),
+  }),
+  parentBundleIds: z.array(z.string()),
+  scrapedAt: z.string().optional(),
+});
+
+export type Series = z.infer<typeof seriesRecord>;
 
 export interface SeriesPage {
   type: string | null;

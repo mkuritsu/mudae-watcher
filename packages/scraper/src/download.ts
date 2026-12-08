@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { Character, CharacterImage } from "./types.ts";
-import { errorMessage, log, sleep } from "./util.ts";
+import { errorMessage, exists, log, sleep } from "./util.ts";
 
 const PARALLEL = 8;
 
@@ -81,14 +81,5 @@ async function fetchToFile(
       }
       await sleep(1000 * attempt);
     }
-  }
-}
-
-async function exists(file: string): Promise<boolean> {
-  try {
-    await fs.access(file);
-    return true;
-  } catch {
-    return false;
   }
 }

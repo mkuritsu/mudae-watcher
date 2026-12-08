@@ -29,6 +29,8 @@ import type { PoolOptions, Session } from "./browser.ts";
 import { imageDownloader } from "./download.ts";
 import { extractCharacterFromHtml } from "./extract-html.ts";
 import { extractSeriesFromHtml } from "./extract-series.ts";
+import { logIn, readSessionFile } from "./login.ts";
+import { SeriesStore } from "./series-store.ts";
 import { forEachSitemapBatch } from "./sitemap.ts";
 import { CharacterStore } from "./store.ts";
 import { listingEntry, searchResponse, seriesListingEntry } from "./types.ts";
@@ -40,11 +42,19 @@ import type {
   SeriesListingEntry,
   SeriesPage,
 } from "./types.ts";
-import { AsyncQueue, errorMessage, formatDuration, log, RateLimiter, sleep } from "./util.ts";
+import {
+  AsyncQueue,
+  baseDirectory,
+  cliArgs,
+  errorMessage,
+  formatDuration,
+  log,
+  RateLimiter,
+  sleep,
+  warn,
+} from "./util.ts";
 
 const PROGRESS_EVERY_MS = 30_000;
-const baseDirectory = process.env["PWD"] ?? process.cwd();
-const userArgs = process.argv.slice(2);
 const TYPES = ["character", "series"] as const;
 type Kind = (typeof TYPES)[number];
 
@@ -62,6 +72,7 @@ interface CliOptions {
   imagesDir: string;
   headed?: boolean;
   resume?: boolean;
+  session?: string;
 }
 
 const integer =
@@ -117,16 +128,21 @@ const args = new Command("scrape")
   .option("--images-dir <dir>", "where downloaded images go", nonEmpty, "data/images")
   .option("--headed", "show the browser window")
   .option(
+    "--session <file>",
+    "a mudae.net session saved by the login script, of an account with adult content enabled, to scrape adult characters and series; without it, they are skipped",
+    nonEmpty,
+  )
+  .option(
     "--resume",
-    "keep --out and the journal of an interrupted run; only fetch characters that are missing, incomplete or changed since (sitemap lastmod)",
+    "keep what --out (and --bundles-out with --type series) already has, and for characters the journal of an interrupted run; only fetch entries that are missing, incomplete or changed since (sitemap lastmod)",
   )
   .helpOption("-h, --help", "show this help and exit")
   .showHelpAfterError("(run with --help to see the available options)")
   .addHelpText(
     "after",
-    "\nRelative paths (--out, --bundles-out, --failed-out, --images-dir) resolve against the directory the command is run in.",
+    "\nRelative paths (--out, --bundles-out, --failed-out, --images-dir, --session) resolve against the directory the command is run in.",
   )
-  .parse(userArgs[0] === "--" ? userArgs.slice(1) : userArgs, { from: "user" })
+  .parse(cliArgs, { from: "user" })
   .opts<CliOptions>();
 
 const kind = args.type;
@@ -195,9 +211,21 @@ const fromListing = (entry: ListingEntry): CharacterJob => ({
   lastmod: null,
 });
 
-async function scrapeCharacter(fetcher: Fetcher, job: CharacterJob): Promise<Character> {
+const HIDDEN_ADULT_CONTENT = "mudae.net hid this adult page; the login session may have expired";
+
+async function scrapeCharacter(
+  fetcher: Fetcher,
+  job: CharacterJob,
+  adult: boolean,
+): Promise<Character | null> {
   const { url, text } = await fetcher.text(job.url);
   const data = extractCharacterFromHtml(text, url);
+  if (data === null) {
+    if (adult) {
+      throw new Error(HIDDEN_ADULT_CONTENT);
+    }
+    return null;
+  }
   if (!data.id) {
     throw new Error(`No character data at ${url}`);
   }
@@ -211,6 +239,7 @@ async function scrapeCharacter(fetcher: Fetcher, job: CharacterJob): Promise<Cha
 
 async function scrapeCharacters(
   session: Session,
+  adult: boolean,
 ): Promise<{ store: CharacterStore; failed: Array<FailedPage> }> {
   const fetcher = await Fetcher.open(session);
   const journalFile = CharacterStore.journalPath(out);
@@ -239,16 +268,26 @@ async function scrapeCharacters(
   const seen = new Set<string>();
   let queued = 0;
   let upToDate = 0;
+  let adultSkipped = 0;
   let done = 0;
   const startedAt = Date.now();
+  const skipAdult = (id: string) => {
+    adultSkipped++;
+    store.forgetIncomplete(id);
+  };
 
   const runQueue = (queue: AsyncQueue<CharacterJob>) =>
     Promise.all(
       Array.from({ length: args.concurrency }, async () => {
         for (let job = await queue.take(); job; job = await queue.take()) {
           try {
-            await store.put(await scrapeCharacter(fetcher, job));
-            scraped++;
+            const character = await scrapeCharacter(fetcher, job, adult);
+            if (character === null) {
+              skipAdult(job.id);
+            } else {
+              await store.put(character);
+              scraped++;
+            }
             failures.delete(job.id);
           } catch (error) {
             log(`  ERROR ${job.label}: ${errorMessage(error)}`);
@@ -287,16 +326,26 @@ async function scrapeCharacters(
     queued++;
     queue.push(job);
   };
+  const enqueueListed = (entry: ListingEntry) => {
+    if (entry.adult && !adult) {
+      if (!seen.has(entry.idChar)) {
+        seen.add(entry.idChar);
+        skipAdult(entry.idChar);
+      }
+      return;
+    }
+    enqueue(fromListing(entry));
+  };
   const workers = runQueue(queue);
   try {
     if (args.all) {
       log("Listing every character from the sitemap");
-      const total = await forEachSitemapBatch(fetcher, (batch, file) => {
+      const total = await forEachSitemapBatch(fetcher, "character", (batch, file) => {
         batch.forEach((c) =>
           enqueue({
             id: c.id,
             url: c.url,
-            label: c.uniqueName,
+            label: c.name,
             rank: null,
             seriesId: null,
             lastmod: c.lastmod,
@@ -313,16 +362,16 @@ async function scrapeCharacters(
           if (entry.rank) {
             store.setRank(entry.idChar, entry.rank);
           }
-          enqueue(fromListing(entry));
+          enqueueListed(entry);
         }),
       );
     } else {
       log(`Listing the top ${args.limit} characters`);
       await forEachListingBatch(fetcher, "character", args.limit, listingEntry, (batch) =>
-        batch.forEach((entry) => enqueue(fromListing(entry))),
+        batch.forEach(enqueueListed),
       );
     }
-    log(`Listing done: ${queued} to scrape, ${upToDate} up to date`);
+    log(`Listing done: ${queued} to scrape, ${upToDate} up to date, ${adultSkipped} adult skipped`);
     queue.close();
     await workers;
 
@@ -353,6 +402,7 @@ async function scrapeCharacters(
       `(${(scraped / (elapsed / 1000)).toFixed(2)}/s), ${failures.size} failed, ` +
       `${upToDate} up to date, ${session.limiter.pauses} rate-limit pauses`,
   );
+  logAdultSkipped(adultSkipped);
 
   const failed = [...failures.values()].map(({ job, error }) => ({
     id: job.id,
@@ -415,27 +465,59 @@ async function scrapeAllBrowser<T, R>(
 
 async function scrapeSeries(
   session: Session,
-): Promise<{ series: Array<Series>; bundles: Array<Series>; failed: Array<FailedPage> }> {
+  adult: boolean,
+): Promise<{ store: SeriesStore; failed: Array<FailedPage> }> {
   if (args.download) {
     log("Note: --download only applies to --type character; ignoring");
   }
 
-  log(args.all ? "Fetching all series" : `Fetching top ${args.limit} series`);
+  const resume = Boolean(args.resume);
+  const store = await SeriesStore.open({ series: out, bundles: bundlesOut }, { resume });
   const fetcher = await Fetcher.open(session);
+  const lastmods = new Map<string, string | null>();
   const top: Array<SeriesListingEntry> = [];
+  let upToDate = 0;
+  let adultSkipped = 0;
+  const skipAdult = (id: string) => {
+    adultSkipped++;
+    store.forgetIncomplete(id);
+  };
   try {
+    if (resume) {
+      log(`Resume: ${store.size} series and bundles known; reading the sitemap for changes`);
+      await forEachSitemapBatch(fetcher, "series", (batch) => {
+        batch.forEach(({ id, lastmod }) => lastmods.set(id, lastmod));
+      });
+    }
+    log(args.all ? "Listing all series" : `Listing the top ${args.limit} series`);
     await forEachListingBatch(
       fetcher,
       "series",
       args.all ? "all" : args.limit,
       seriesListingEntry,
-      (batch) => void top.push(...batch),
+      (batch) => {
+        for (const entry of batch) {
+          if (entry.rank) {
+            store.setRank(entry.idSeries, entry.rank);
+          }
+          if (entry.adult && !adult) {
+            skipAdult(entry.idSeries);
+          } else if (
+            resume &&
+            store.isUpToDate(entry.idSeries, lastmods.get(entry.idSeries) ?? null, entry.adult)
+          ) {
+            upToDate++;
+          } else {
+            top.push(entry);
+          }
+        }
+      },
     );
   } finally {
     await fetcher.close();
   }
 
-  log(`Scraping ${top.length} series pages`);
+  log(`Scraping ${top.length} series pages, ${upToDate} up to date, ${adultSkipped} adult skipped`);
   const jobs = top.map((entry, index) => ({
     entry,
     index,
@@ -447,21 +529,36 @@ async function scrapeSeries(
     session,
     jobs,
     { concurrency: args.concurrency, javascript: false },
-    async (page, { entry, index, url }): Promise<SeriesPage> => {
+    async (page, { entry, index, url }): Promise<SeriesPage | null> => {
       log(`  [${index + 1}/${top.length}] #${entry.rank} ${entry.name}`);
       await goto(page, url, session.limiter);
       const data = extractSeriesFromHtml(await page.content(), page.url());
-      return { ...data, series: { ...data.series, rank: entry.rank ?? data.series.rank } };
+      if (data === null) {
+        if (adult) {
+          throw new Error(HIDDEN_ADULT_CONTENT);
+        }
+        return null;
+      }
+      return {
+        ...data,
+        series: {
+          ...data.series,
+          rank: entry.rank ?? data.series.rank,
+          scrapedAt: new Date().toISOString(),
+        },
+      };
     },
   );
-
-  return {
-    series: pages
-      .filter((p): p is SeriesPage => p !== undefined && p.type !== "bundle")
-      .map((p) => p.series),
-    bundles: pages.filter((p): p is SeriesPage => p?.type === "bundle").map((p) => p.series),
-    failed,
-  };
+  for (const job of jobs) {
+    const page = pages[job.index];
+    if (page === null) {
+      skipAdult(job.id);
+    } else if (page !== undefined) {
+      store.put(page);
+    }
+  }
+  logAdultSkipped(adultSkipped);
+  return { store, failed };
 }
 
 const outputMeta = () => ({
@@ -480,18 +577,37 @@ async function writeOutput(
   log(`Wrote ${items.length} ${label} -> ${file}`);
 }
 
+const logAdultSkipped = (count: number) => {
+  if (count && !args.session) {
+    warn(`Skipped ${count} adult entries; pass --session to log in and scrape them`);
+  }
+};
+
 async function main(): Promise<void> {
+  const cookies =
+    args.session === undefined
+      ? null
+      : await readSessionFile(path.resolve(baseDirectory, args.session));
   const session = await launch(args.headed ?? false, new RateLimiter(args.delay));
   try {
+    if (cookies === null) {
+      warn(
+        "No --session given: adult characters and series will be skipped. Save one with `vp run @mudae-watcher/scraper#login`.",
+      );
+    } else {
+      await logIn(session, cookies);
+    }
+    const adult = cookies !== null;
     if (kind === "series") {
-      const { series, bundles, failed } = await scrapeSeries(session);
+      const { store, failed } = await scrapeSeries(session, adult);
+      const { series, bundles } = store.split();
       await writeOutput(out, "series", series);
       await writeOutput(bundlesOut, "bundles", bundles);
       if (failed.length) {
         await writeOutput(failedOut, "failed", failed);
       }
     } else {
-      const { store, failed } = await scrapeCharacters(session);
+      const { store, failed } = await scrapeCharacters(session, adult);
       const download = args.download
         ? imageDownloader(
             path.resolve(baseDirectory, args.imagesDir),

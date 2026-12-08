@@ -14,6 +14,9 @@ export const filled = (value: string | null | undefined): string | null =>
 export const text = (el: Node | null | undefined): string | null =>
   el?.textContent?.replaceAll(/\s+/g, " ").trim() ?? null;
 
+export const isAdultGated = (document: Document): boolean =>
+  document.querySelector("#adult-warning") !== null;
+
 export function parseDocument(html: string): Document {
   return parseHTML(html).document;
 }

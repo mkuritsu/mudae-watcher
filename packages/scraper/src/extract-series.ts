@@ -1,4 +1,4 @@
-import { filled, innerText, parseDocument, text } from "./html.ts";
+import { filled, innerText, isAdultGated, parseDocument, text } from "./html.ts";
 import type { SeriesPage } from "./types.ts";
 
 const pipes = (el: Element | null): Array<string> =>
@@ -7,8 +7,11 @@ const pipes = (el: Element | null): Array<string> =>
     .map((s) => s.trim())
     .filter(Boolean);
 
-export function extractSeriesFromHtml(html: string, pageUrl: string): SeriesPage {
+export function extractSeriesFromHtml(html: string, pageUrl: string): SeriesPage | null {
   const document = parseDocument(html);
+  if (isAdultGated(document)) {
+    return null;
+  }
 
   const $ = (selector: string, root: ParentNode | null = document): Element | null =>
     root?.querySelector(selector) ?? null;

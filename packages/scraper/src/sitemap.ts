@@ -1,15 +1,21 @@
 import { BASE } from "./browser.ts";
 import type { Fetcher } from "./browser.ts";
 
-export interface SitemapCharacter {
+export interface SitemapEntry {
   id: string;
   url: string;
-  uniqueName: string;
+  name: string;
   lastmod: string | null;
 }
 
-const CHARACTER_URL =
-  /<url>\s*<loc>(https:\/\/mudae\.net\/character\/([^/<]+)\/([^<]*))<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?/g;
+export type SitemapKind = "character" | "series";
+
+const URLS = {
+  character:
+    /<url>\s*<loc>(https:\/\/mudae\.net\/character\/([^/<]+)\/([^<]*))<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?/g,
+  series:
+    /<url>\s*<loc>(https:\/\/mudae\.net\/series\/([^/<]+)\/([^<]*))<\/loc>(?:\s*<lastmod>([^<]+)<\/lastmod>)?/g,
+} satisfies Record<SitemapKind, RegExp>;
 
 const unescapeXml = (s: string): string =>
   s
@@ -27,25 +33,25 @@ const decodeSlug = (slug: string): string => {
   }
 };
 
-export function parseSitemapCharacters(xml: string): Array<SitemapCharacter> {
-  return [...xml.matchAll(CHARACTER_URL)].flatMap(([, loc, id, slug, lastmod]) =>
+export function parseSitemap(xml: string, kind: SitemapKind): Array<SitemapEntry> {
+  return [...xml.matchAll(URLS[kind])].flatMap(([, loc, id, slug, lastmod]) =>
     loc === undefined || id === undefined || slug === undefined
       ? []
       : [
           {
             id,
             url: unescapeXml(loc),
-            uniqueName: decodeSlug(unescapeXml(slug)),
+            name: decodeSlug(unescapeXml(slug)),
             lastmod: lastmod?.slice(0, 10) ?? null,
           },
         ],
   );
 }
 
-// The sitemap omits adult series; --all finds those through the search listing.
 export async function forEachSitemapBatch(
   fetcher: Fetcher,
-  onBatch: (batch: Array<SitemapCharacter>, file: string) => Promise<void> | void,
+  kind: SitemapKind,
+  onBatch: (batch: Array<SitemapEntry>, file: string) => Promise<void> | void,
 ): Promise<number> {
   const index = (await fetcher.text(`${BASE}/sitemap.xml`)).text;
   const files = [...index.matchAll(/<loc>([^<]+)<\/loc>/g)].flatMap(([, loc]) =>
@@ -53,7 +59,7 @@ export async function forEachSitemapBatch(
   );
   let total = 0;
   for (const file of files) {
-    const batch = parseSitemapCharacters((await fetcher.text(file)).text);
+    const batch = parseSitemap((await fetcher.text(file)).text, kind);
     total += batch.length;
     await onBatch(batch, file);
   }

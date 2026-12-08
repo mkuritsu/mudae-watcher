@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import { character } from "./types.ts";
 import type { Character, Output } from "./types.ts";
+import { exists } from "./util.ts";
 
 const outputHeader = z.object({ scrapedAt: z.string() });
 
@@ -107,12 +108,6 @@ interface Ref {
 
 const isComplete = (c: Character): boolean => Boolean(c.id && c.name && c.uniqueName && c.seriesId);
 
-const exists = (file: string): Promise<boolean> =>
-  fs.access(file).then(
-    () => true,
-    () => false,
-  );
-
 const BATCH = 64;
 
 /**
@@ -168,6 +163,12 @@ export class CharacterStore {
       ref.complete &&
       (lastmod === null || (ref.scrapedOn !== null && ref.scrapedOn > lastmod))
     );
+  }
+
+  forgetIncomplete(id: string): void {
+    if (this.refs.get(id)?.complete === false) {
+      this.refs.delete(id);
+    }
   }
 
   setRank(id: string, rank: number): void {

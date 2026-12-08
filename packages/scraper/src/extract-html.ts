@@ -1,8 +1,11 @@
-import { filled, innerText, isElement, parseDocument, text } from "./html.ts";
+import { filled, innerText, isAdultGated, isElement, parseDocument, text } from "./html.ts";
 import type { Character, CharacterImage } from "./types.ts";
 
-export function extractCharacterFromHtml(html: string, pageUrl: string): Character {
+export function extractCharacterFromHtml(html: string, pageUrl: string): Character | null {
   const document = parseDocument(html);
+  if (isAdultGated(document)) {
+    return null;
+  }
   const origin = new URL(pageUrl).origin;
   const pathname = new URL(pageUrl).pathname;
 

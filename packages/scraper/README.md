@@ -13,6 +13,7 @@ vp run @mudae-watcher/scraper#scrape -- --type character                 # from 
 vp run @mudae-watcher/scraper#scrape -- --type character --limit 10 --download
 vp run @mudae-watcher/scraper#scrape -- --type character --all --resume  # full catalog (~23.5h); re-runs only fetch changes
 vp run @mudae-watcher/scraper#scrape -- --type series --limit 50         # series and bundles
+vp run @mudae-watcher/scraper#scrape -- --type series --all --resume     # only new or changed series (~15min)
 vp run @mudae-watcher/scraper#scrape -- --help                           # list the flags
 ```
 
@@ -20,38 +21,59 @@ Relative paths (`--out`, `--bundles-out`, `--failed-out`, `--images-dir`) resolv
 directory the command is run in, so from the repository root the defaults land in its
 (git-ignored) `data/`.
 
-Characters of adult series come back without their details (name, gender, images, ...): mudae.net
-shows their pages to visitors who are not logged in with adult content enabled as an "Adult
-Content" warning, which still carries `main[data-id]` and `main[data-name]`.
+Adult characters and series (the listing's `adult` flag, or a page showing mudae.net's "Adult
+Content" warning) are skipped unless `--session` logs the scraper in: mudae.net shows them only to
+logged-in users who enable adult content. So log in once on a machine with a screen, and pass the
+saved session to the scraper wherever it runs:
+
+```sh
+vp run @mudae-watcher/scraper#login   # opens a browser window; saves data/mudae-cookies.json
+vp run @mudae-watcher/scraper#scrape -- --type character --all --resume --session data/mudae-cookies.json
+```
+
+The login script opens Puppeteer's own Chrome (or `--chrome <path>`) at mudae.net's login page,
+with a fresh profile. Log in any way (password or Discord) and tick "Remember me", or the login cookie ends
+with the browser. A small extension it loads notices the login and the script closes Chrome (with a
+`--chrome` that ignores extensions, quit it yourself). It then opens the profile headless, turns on
+adult content in the account's settings if it is off, and saves mudae.net's cookies (readable only by
+you) and when they expire. The scraper checks the session before scraping and stops if it is not logged in
+or does not show adult content; an adult page that still shows the warning (an expired session)
+fails like any other page. Without `--session`, a `--resume` run also drops the empty records
+earlier runs kept for adult characters. Keep the session file out of git (`data/` is ignored): it
+logs in as that account. A scrape without `--session` warns, in yellow, that it skips adult content.
 
 | File                    | Purpose                                                        |
 | ----------------------- | -------------------------------------------------------------- |
 | `src/scrape.ts`         | CLI entry: flags, listing, orchestration, JSON output          |
+| `src/login.ts`          | Session file: save, read and log the scraper in with it        |
+| `src/login-window.ts`   | Login script: a browser window that saves the session          |
 | `src/browser.ts`        | Puppeteer, in-tab `Fetcher`, `goto` and the series tab pool    |
 | `src/sitemap.ts`        | Character list from `sitemap.xml` (ids, unique names, lastmod) |
 | `src/html.ts`           | HTML parsing helpers (linkedom) shared by the extractors       |
 | `src/extract-html.ts`   | Character extractor from page HTML (runs in Node)              |
 | `src/extract-series.ts` | Series/bundle extractor from page HTML (runs in Node)          |
 | `src/store.ts`          | On-disk character store: journal, index and output writer      |
+| `src/series-store.ts`   | Series and bundles kept between `--resume` runs                |
 | `src/download.ts`       | Optional image download                                        |
 | `src/types.ts`          | Types for the listing API and the output                       |
 
-| Flag            | Default                   | Description                                                      |
-| --------------- | ------------------------- | ---------------------------------------------------------------- |
-| `--type`        | required                  | `character` or `series`                                          |
-| `--limit`       | `100`                     | Number of top characters/series (by rank)                        |
-| `--all`         | off                       | Every entry, nothing filtered; overrides `--limit`               |
-| `--out`         | `data/<type>.json`        | `data/characters.json` or `data/series.json`                     |
-| `--bundles-out` | `bundles.json` by `--out` | Where bundles go with `--type series`                            |
-| `--failed-out`  | `<out>-failed.json`       | Pages that still failed after all retries                        |
-| `--retries`     | `3`                       | Extra rounds to retry failed pages                               |
-| `--concurrency` | `4`                       | Requests in flight (only hides latency)                          |
-| `--delay`       | `320`                     | Min gap (ms) between any two requests to mudae.net               |
-| `--download`    | off                       | Download every image to `--images-dir` (characters)              |
-| `--images-dir`  | `data/images`             | Where downloaded images go                                       |
-| `--headed`      | off                       | Show the browser window                                          |
-| `--resume`      | off                       | Continue an interrupted run; skip characters that are up to date |
-| `-h`, `--help`  |                           | Show the flags and exit                                          |
+| Flag            | Default                   | Description                                                |
+| --------------- | ------------------------- | ---------------------------------------------------------- |
+| `--type`        | required                  | `character` or `series`                                    |
+| `--limit`       | `100`                     | Number of top characters/series (by rank)                  |
+| `--all`         | off                       | Every entry, nothing filtered; overrides `--limit`         |
+| `--out`         | `data/<type>.json`        | `data/characters.json` or `data/series.json`               |
+| `--bundles-out` | `bundles.json` by `--out` | Where bundles go with `--type series`                      |
+| `--failed-out`  | `<out>-failed.json`       | Pages that still failed after all retries                  |
+| `--retries`     | `3`                       | Extra rounds to retry failed pages                         |
+| `--concurrency` | `4`                       | Requests in flight (only hides latency)                    |
+| `--delay`       | `320`                     | Min gap (ms) between any two requests to mudae.net         |
+| `--download`    | off                       | Download every image to `--images-dir` (characters)        |
+| `--images-dir`  | `data/images`             | Where downloaded images go                                 |
+| `--headed`      | off                       | Show the browser window                                    |
+| `--session`     | none                      | Session saved by the login script (adult content)          |
+| `--resume`      | off                       | Keep the previous output; skip entries that are up to date |
+| `-h`, `--help`  |                           | Show the flags and exit                                    |
 
 ## How it works
 
@@ -84,7 +106,13 @@ then narrows it back after sustained success.
    complete and were scraped after their sitemap `lastmod`. So a re-run of
    `--all --resume` only fetches new, changed, incomplete or missing
    characters. Skipped characters still get their current rank from the
-   listing.
+   listing. With `--type series`, `--resume` keeps what `--out` and
+   `--bundles-out` already have and skips series the same way, by the
+   series' sitemap `lastmod` (each entry's `scrapedAt`, or its file's for
+   entries scraped before entries had one). The listing is still walked in
+   full, since only it has adult series and current ranks, but only new,
+   changed or incomplete series pages are fetched. A series run has no
+   journal: an interrupted one starts over.
 5. Pages that fail after per-request retries are retried in up to
    `--retries` extra rounds. Pages that still fail are written to
    `--failed-out` as `{id, name, url, attempts, error}` and left out of the
@@ -128,7 +156,8 @@ plain series go to `--out` (`data/series.json`) under `series`, and bundles
     "types", "genres",                            // e.g. ["Anime", "Manga"]
     "descriptions": ["..."],
     "lastUpdated": {aliases, description, relatedSeries},
-    "parentBundleIds": ["..."]                    // series/universe bundles it belongs to
+    "parentBundleIds": ["..."],                   // series/universe bundles it belongs to
+    "scrapedAt": "..."                            // when this page was fetched
   }]
 }
 ```

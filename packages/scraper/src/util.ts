@@ -1,10 +1,28 @@
+import fs from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
+import { styleText } from "node:util";
+
+export const baseDirectory = process.env["PWD"] ?? process.cwd();
+
+const userArgs = process.argv.slice(2);
+
+export const cliArgs = userArgs[0] === "--" ? userArgs.slice(1) : userArgs;
 
 export const sleep = (ms: number): Promise<void> => setTimeout(Math.max(0, ms));
 
 export const log = (...message: Array<unknown>): void => {
   console.error(`[${new Date().toISOString().slice(11, 19)}]`, ...message);
 };
+
+export const warn = (message: string): void => {
+  log(styleText("yellow", `Warning: ${message}`, { stream: process.stderr }));
+};
+
+export const exists = (file: string): Promise<boolean> =>
+  fs.access(file).then(
+    () => true,
+    () => false,
+  );
 
 export const errorMessage = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);

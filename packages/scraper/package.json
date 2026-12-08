@@ -5,6 +5,7 @@
   "description": "Puppeteer scraper for mudae.net's characters and series, the catalog's source.",
   "type": "module",
   "scripts": {
+    "login": "node src/login-window.ts",
     "scrape": "node src/scrape.ts"
   },
   "dependencies": {
