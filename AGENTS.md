@@ -10,13 +10,14 @@ than running Mudae commands in Discord.
 
 It has two deployables:
 
-| App         | Path             | Runtime                     | Role                                                                                            |
-| ----------- | ---------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
-| Discord bot | `apps/bot`       | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker      |
-| Worker      | `apps/worker`    | Cloudflare Workers (Vite)   | HTTP APIs (`/api`, `/api/bot`) + serves the website's build as static assets                    |
-| Website     | `apps/web`       | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`              |
-| Shared code | `packages/*`     | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)            |
-| Tools       | `packages/tools` | Node.js 26 (CLI)            | Maintenance scripts run with `vp run @mudae-watcher/tools#<script>`; never imported by the apps |
+| App         | Path               | Runtime                     | Role                                                                                                           |
+| ----------- | ------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Discord bot | `apps/bot`         | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker                     |
+| Worker      | `apps/worker`      | Cloudflare Workers (Vite)   | HTTP APIs (`/api`, `/api/bot`) + serves the website's build as static assets                                   |
+| Website     | `apps/web`         | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`                             |
+| Shared code | `packages/*`       | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)                           |
+| Tools       | `packages/tools`   | Node.js 26 (CLI)            | Maintenance scripts run with `vp run @mudae-watcher/tools#<script>`; never imported by the apps                |
+| Scraper     | `packages/scraper` | Node.js 26 (CLI, Puppeteer) | Scrapes mudae.net's characters and series (`vp run @mudae-watcher/scraper#scrape`); never imported by the apps |
 
 The bot runs its `.ts` sources directly in development (`dev`, `start*`); for production, `vp pack`
 (`apps/bot/vite.config.ts`) bundles it with the workspace packages into `dist/index.mjs`, which
@@ -40,6 +41,9 @@ name, series, image URL) live once, for every guild, in the `characters` table o
 Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through its `catalog()`).
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
 `findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s.
+`@mudae-watcher/scraper#scrape` scrapes mudae.net in a headless Chrome (its `README.md` explains the
+rate limit, resuming and the output shape); characters of adult series come back without their
+details, since mudae.net only shows those to logged-in users who enable adult content.
 `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`, `--series`)
 into `characters.ndjson`, one character per line with the table's fields (`id`, `name`,
 `uniqueName`, `series`, `imageUrl`; the import maps `id` to the catalog's `characterId`). The tool
@@ -208,6 +212,7 @@ Always use `vp` (Vite+), run from the repository root unless noted. Do not call 
 | Run one app's script                                      | `vp run @mudae-watcher/bot#dev`, `vp run @mudae-watcher/web#dev` |
 | Add a dependency to an app                                | `vp add <pkg> --filter @mudae-watcher/<app>` (`-D` for dev)      |
 | Regenerate worker types after editing `wrangler.jsonc`    | `vp run cf-typegen`                                              |
+| Scrape mudae.net's characters or series                   | `vp run @mudae-watcher/scraper#scrape -- --help`                 |
 | Turn a mudae.net scrape into catalog NDJSON               | `vp run @mudae-watcher/tools#seed-ndjson-generator -- --help`    |
 
 ## Definition of done
@@ -423,6 +428,7 @@ Create `packages/<name>/` with a `package.json` named `@mudae-watcher/<name>` (`
 command-line tools, each a single `src/<tool>/index.ts` that exports nothing and has no tests, run
 through a `package.json` script named after it (`node src/<tool>/index.ts`), with Node types and no `exports`. They
 resolve relative paths from the caller's `PWD`, since `vp run` starts them in the package directory.
+`packages/scraper` is a Node.js command-line package of the same kind, split into modules.
 
 <!--VITE PLUS START-->
 
