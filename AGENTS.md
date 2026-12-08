@@ -58,7 +58,9 @@ file as an `application/x-ndjson` body and reads it as a stream (`src/catalog/im
 tested): it checks each line with `ImportedCharacter` and upserts 5000 at a time with the
 Catalog's `upsertCharacters` (rows that did not change are not rewritten), waiting for each batch
 before reading on, so memory stays at about one batch. It stops at the first invalid line or failed
-batch, keeping the batches before it, and the error names the line(s). Upserts never remove a
+batch, keeping the batches before it, and the error names the line(s).
+`@mudae-watcher/tools#upload-catalog` uploads that file (`--file`) to the worker at `--url`,
+with the admin's session cookie value from `--session` or `MUDAE_WATCHER_SESSION`. Upserts never remove a
 character, and a unique name another character already has fails its batch. The admin API is its
 own router in `src/routes/admin.ts`, mounted under `/api/admin` in `src/index.ts`, with the website's
 login (`requireLogin`) and its own check that the user is `ADMIN_USER_ID` there (a hardcoded Discord
@@ -216,6 +218,7 @@ Always use `vp` (Vite+), run from the repository root unless noted. Do not call 
 | Regenerate worker types after editing `wrangler.jsonc`    | `vp run cf-typegen`                                              |
 | Scrape mudae.net's characters or series                   | `vp run @mudae-watcher/scraper#scrape -- --help`                 |
 | Turn a mudae.net scrape into catalog NDJSON               | `vp run @mudae-watcher/tools#seed-ndjson-generator -- --help`    |
+| Upload catalog NDJSON to the worker                       | `vp run @mudae-watcher/tools#upload-catalog -- --help`           |
 
 ## Definition of done
 

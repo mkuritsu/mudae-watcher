@@ -70,7 +70,7 @@ mudae-watcher/
 ├── packages/
 │   ├── api-contract/         # @mudae-watcher/api-contract     — zod schemas for the website ↔ worker API
 │   ├── service-contract/     # @mudae-watcher/service-contract — zod schemas for the bot ↔ worker API
-│   └── tools/                # @mudae-watcher/tools            — Node.js maintenance scripts (seed-ndjson-generator)
+│   └── tools/                # @mudae-watcher/tools            — Node.js maintenance scripts (seed-ndjson-generator, upload-catalog)
 ├── assets/                   # logo.png (bot avatar / site icon)
 ├── vite.config.ts            # Vite+ config: oxfmt, oxlint, task runner
 ├── tsconfig.base.json        # shared strict compiler options
@@ -255,6 +255,12 @@ curl -X POST https://<worker domain>/api/admin/catalog/characters \
   -H 'content-type: application/x-ndjson' \
   -H 'cookie: __Host-session=<session id>' \
   --data-binary @characters.ndjson
+```
+
+or, with the session in `MUDAE_WATCHER_SESSION` (or `--session`):
+
+```bash
+vp run @mudae-watcher/tools#upload-catalog -- --file characters.ndjson --url https://<worker domain>
 ```
 
 Page navigations to any other path that is not a file of the build get `index.html`, so client-side

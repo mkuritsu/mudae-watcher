@@ -5,9 +5,11 @@
   "description": "Node.js command-line tools for maintaining mudae-watcher.",
   "type": "module",
   "scripts": {
-    "seed-ndjson-generator": "node src/seed-ndjson-generator/index.ts"
+    "seed-ndjson-generator": "node src/seed-ndjson-generator/index.ts",
+    "upload-catalog": "node src/upload-catalog/index.ts"
   },
   "dependencies": {
+    "@mudae-watcher/api-contract": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

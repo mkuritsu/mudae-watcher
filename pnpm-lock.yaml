@@ -461,6 +461,9 @@ importers:
 
   packages/tools:
     dependencies:
+      '@mudae-watcher/api-contract':
+        specifier: workspace:*
+        version: link:../api-contract
       zod:
         specifier: 'catalog:'
         version: 4.6.7
