@@ -156,6 +156,8 @@ and known users aside, and `POST /api/guilds/:guildId/members` (`{ userId }`) sa
 The bot lists members through Discord's REST API (`listGuildUsers` in its `src/members.ts`,
 bots left out), which needs the Server Members privileged intent turned on for its application.
 While the bot is not connected, both answer 503.
+Every worker response carries `X-Content-Type-Options: nosniff` and a `Referrer-Policy`
+(`src/routes/security-headers.ts`), which `apps/web/public/_headers` sets for the static assets.
 Requests are validated manually with the contract schemas (`safeParse`), not with validator
 middleware. Middleware answers errors by returning a response, not by throwing `HTTPException`: the
 app's `onError` turns every thrown error into a 500. See `README.md` for the roadmap.

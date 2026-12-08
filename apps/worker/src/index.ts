@@ -4,6 +4,7 @@ import { Hono } from "hono";
 
 import { adminService } from "./routes/admin.ts";
 import { botService } from "./routes/bot.ts";
+import { securityHeaders } from "./routes/security-headers.ts";
 import { webService } from "./routes/web.ts";
 
 export { Catalog } from "./catalog/catalog.ts";
@@ -22,6 +23,7 @@ function onError(error: Error, c: Context) {
 }
 
 const app = new Hono<{ Bindings: Env }>()
+  .use(securityHeaders)
   .route("/api/admin", adminService)
   .route("/api/bot", botService)
   .route("/api", webService)
