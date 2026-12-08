@@ -2,13 +2,13 @@ import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract"
 import { DurableObject } from "cloudflare:workers";
 
 import type { CatalogCharacter } from "./catalog.ts";
-import { findCharactersByUniqueName, getCharacter, getCharacters } from "./catalog.ts";
 import type { NameMatch, NameMatches } from "./character-names.ts";
 import { allNameQueries, charactersNamed, indexByName, matchNames } from "./character-names.ts";
 import { orderClaimDates } from "./claim-order.ts";
 import { migrate } from "./migrations.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planTrade } from "./ownership.ts";
+import { catalog } from "./stubs.ts";
 
 export type GuildUserWithStats = GuildUser & {
   characterCount: number;
@@ -179,7 +179,7 @@ export class Guild extends DurableObject<Env> {
   }
 
   async recordClaim(user: GuildUser, characterId: string, kakera: number): Promise<ClaimResult> {
-    const character = await getCharacter(this.env.MUDAE_DB, characterId);
+    const character = await catalog(this.env).getCharacter(characterId);
     if (!character) {
       return { status: "unknown-character" };
     }
@@ -192,8 +192,7 @@ export class Guild extends DurableObject<Env> {
 
   async listCollection(userId: string): Promise<Array<OwnedCharacter>> {
     const claims = this.userClaims(userId);
-    const characters = await getCharacters(
-      this.env.MUDAE_DB,
+    const characters = await catalog(this.env).getCharacters(
       claims.map((claim) => claim.character_id),
     );
     const byId = new Map(characters.map((character) => [character.characterId, character]));
@@ -306,8 +305,8 @@ export class Guild extends DurableObject<Env> {
     return matchNames(characters, await this.findCandidates(names));
   }
 
-  private findCandidates(names: ReadonlyArray<string>): Promise<Array<CatalogCharacter>> {
-    return findCharactersByUniqueName(this.env.MUDAE_DB, allNameQueries(names));
+  private async findCandidates(names: ReadonlyArray<string>): Promise<Array<CatalogCharacter>> {
+    return catalog(this.env).findByUniqueNames(allNameQueries(names));
   }
 
   private claimedAmong(characters: ReadonlyArray<CatalogCharacter>): Array<OwnedCharacter> {

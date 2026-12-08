@@ -36,20 +36,19 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 
 Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
 them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, name, Mudae's unique
-name, series, image URL) live once, for every guild, in the `characters` table of the `MUDAE_DB` D1 database
-(`src/catalog.ts`). The worker only reads it; `@mudae-watcher/tools#seed-sql-generator` turns a mudae.net scrape (`--characters`, `--series`)
-into SQL that upserts it (`wrangler d1 execute MUDAE_DB --file <sql>`). The scrape has no unique names: a
-name shared by several characters is stored with the full series name as its tag, which is not Mudae's, and
-the tool warns about each one. The table's schema is the
-Wrangler D1 migrations in `apps/worker/migrations/`: add new files, never edit an applied one.
-`db:migrate:local` applies them to the local database (the worker's `dev` script runs it), and each
-`deploy*` script applies them to its remote database before deploying. Locally the D1 database's
-`database_id` is only a name. `name` is the character's name, shown on the website; `unique_name` is
+name, series, image URL) live once, for every guild, in the `characters` table of the global `Catalog`
+Durable Object's SQLite storage (`src/catalog.ts`, addressed through `catalog()` in `src/stubs.ts`).
+Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
+`findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s. Nothing seeds
+it yet: `@mudae-watcher/tools#seed-sql-generator` still turns a mudae.net scrape (`--characters`,
+`--series`) into SQL upserts for the table, but no path runs that SQL in the Durable Object. The scrape
+has no unique names: a name shared by several characters is stored with the full series name as its
+tag, which is not Mudae's, and the tool warns about each one. `name` is the character's name, shown on the website; `unique_name` is
 Mudae's unique name, where characters that share a name carry their series tag in braces ("Rem {DN}").
 Every name from Mudae (claims aside, which carry the ID) is matched by `unique_name`, which is unique
 and whose `NOCASE` collation makes lookups ignore ASCII case.
-D1 binds at most 100 parameters, so many IDs or names travel as one JSON array read with `json_each`
-(a few hundred per statement, batched). Each guild's own data lives in its `Guild` Durable Object
+A SQLite statement binds at most 100 parameters, so many IDs or names travel as one JSON array read
+with `json_each`. Each guild's own data lives in its `Guild` Durable Object
 (`src/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users` table of the
 members who play Mudae and a `claims` table (character ID, owner, claim time, kakera value and when
 it was seen) saying who claimed which character. A guild never copies character details; it joins its

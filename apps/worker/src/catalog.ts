@@ -1,3 +1,7 @@
+import { DurableObject } from "cloudflare:workers";
+
+import { migrate } from "./migrations.ts";
+
 export type CatalogCharacter = {
   characterId: string;
   name: string;
@@ -16,7 +20,19 @@ type CharacterRow = {
 
 const COLUMNS = "character_id, name, unique_name, series, image_url";
 
-const CHUNK_SIZE = 500;
+// Append only (see `migrate`).
+const MIGRATIONS: ReadonlyArray<string> = [
+  `
+  CREATE TABLE characters (
+    character_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    unique_name TEXT NOT NULL COLLATE NOCASE,
+    series TEXT NOT NULL,
+    image_url TEXT
+  ) STRICT;
+  CREATE UNIQUE INDEX characters_unique_name ON characters (unique_name);
+  `,
+];
 
 function toCharacter(row: CharacterRow): CatalogCharacter {
   return {
@@ -28,53 +44,38 @@ function toCharacter(row: CharacterRow): CatalogCharacter {
   };
 }
 
-function chunks<T>(values: ReadonlyArray<T>): Array<Array<T>> {
-  const result: Array<Array<T>> = [];
-  for (let start = 0; start < values.length; start += CHUNK_SIZE) {
-    result.push(values.slice(start, start + CHUNK_SIZE));
+export class Catalog extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    void ctx.blockConcurrencyWhile(() => Promise.try(() => migrate(ctx.storage, MIGRATIONS)));
   }
-  return result;
-}
 
-async function selectIn(
-  db: D1Database,
-  column: "character_id" | "unique_name",
-  values: ReadonlyArray<string>,
-): Promise<Array<CatalogCharacter>> {
-  const unique = [...new Set(values)];
-  if (unique.length === 0) {
-    return [];
+  getCharacter(characterId: string): CatalogCharacter | undefined {
+    const row = this.ctx.storage.sql
+      .exec<CharacterRow>(`SELECT ${COLUMNS} FROM characters WHERE character_id = ?`, characterId)
+      .toArray()[0];
+    return row && toCharacter(row);
   }
-  const statement = db.prepare(
-    `SELECT ${COLUMNS} FROM characters WHERE ${column} IN (SELECT value FROM json_each(?))`,
-  );
-  const results = await db.batch<CharacterRow>(
-    chunks(unique).map((chunk) => statement.bind(JSON.stringify(chunk))),
-  );
-  return results.flatMap(({ results: rows }) => rows.map(toCharacter));
-}
 
-export async function getCharacter(
-  db: D1Database,
-  characterId: string,
-): Promise<CatalogCharacter | undefined> {
-  const row = await db
-    .prepare(`SELECT ${COLUMNS} FROM characters WHERE character_id = ?`)
-    .bind(characterId)
-    .first<CharacterRow>();
-  return row ? toCharacter(row) : undefined;
-}
+  getCharacters(characterIds: ReadonlyArray<string>): Array<CatalogCharacter> {
+    return this.ctx.storage.sql
+      .exec<CharacterRow>(
+        `SELECT ${COLUMNS} FROM characters
+         WHERE character_id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(characterIds),
+      )
+      .toArray()
+      .map(toCharacter);
+  }
 
-export function getCharacters(
-  db: D1Database,
-  characterIds: ReadonlyArray<string>,
-): Promise<Array<CatalogCharacter>> {
-  return selectIn(db, "character_id", characterIds);
-}
-
-export function findCharactersByUniqueName(
-  db: D1Database,
-  uniqueNames: ReadonlyArray<string>,
-): Promise<Array<CatalogCharacter>> {
-  return selectIn(db, "unique_name", uniqueNames);
+  findByUniqueNames(uniqueNames: ReadonlyArray<string>): Array<CatalogCharacter> {
+    return this.ctx.storage.sql
+      .exec<CharacterRow>(
+        `SELECT ${COLUMNS} FROM characters
+         WHERE unique_name IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(uniqueNames),
+      )
+      .toArray()
+      .map(toCharacter);
+  }
 }

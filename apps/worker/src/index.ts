@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { botService } from "./bot-service.ts";
 import { webService } from "./web-service.ts";
 
+export { Catalog } from "./catalog.ts";
 export { Registrations } from "./registrations.ts";
 export { Guild } from "./guild.ts";
 export { Sessions } from "./sessions.ts";

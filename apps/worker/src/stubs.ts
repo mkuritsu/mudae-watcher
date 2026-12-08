@@ -14,3 +14,7 @@ export function guild(env: Env, guildId: string) {
 export function syncs(env: Env) {
   return env.SYNCS.getByName("global");
 }
+
+export function catalog(env: Env) {
+  return env.CATALOG.getByName("global");
+}

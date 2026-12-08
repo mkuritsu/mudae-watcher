@@ -21,20 +21,15 @@
       { "name": "SESSIONS", "class_name": "Sessions" },
       { "name": "GUILDS", "class_name": "Guild" },
       { "name": "SYNCS", "class_name": "Syncs" },
+      { "name": "CATALOG", "class_name": "Catalog" },
     ],
   },
-  "d1_databases": [
-    {
-      "binding": "MUDAE_DB",
-      "database_name": "mudae-watcher-local",
-      "database_id": "mudae-watcher-local",
-    },
-  ],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Registrations"] },
     { "tag": "v2", "new_sqlite_classes": ["Sessions"] },
     { "tag": "v3", "new_sqlite_classes": ["Guild"] },
     { "tag": "v4", "new_sqlite_classes": ["Syncs"] },
+    { "tag": "v5", "new_sqlite_classes": ["Catalog"] },
   ],
   "vars": {
     "ENVIRONMENT": "local",
@@ -48,15 +43,9 @@
           { "name": "SESSIONS", "class_name": "Sessions" },
           { "name": "GUILDS", "class_name": "Guild" },
           { "name": "SYNCS", "class_name": "Syncs" },
+          { "name": "CATALOG", "class_name": "Catalog" },
         ],
       },
-      "d1_databases": [
-        {
-          "binding": "MUDAE_DB",
-          "database_name": "mudae-watcher",
-          "database_id": "6739a96f-e645-4478-a8f4-0212a4a40db8",
-        },
-      ],
       "vars": {
         "ENVIRONMENT": "production",
       },
@@ -72,15 +61,9 @@
           { "name": "SESSIONS", "class_name": "Sessions" },
           { "name": "GUILDS", "class_name": "Guild" },
           { "name": "SYNCS", "class_name": "Syncs" },
+          { "name": "CATALOG", "class_name": "Catalog" },
         ],
       },
-      "d1_databases": [
-        {
-          "binding": "MUDAE_DB",
-          "database_name": "mudae-watcher-dev",
-          "database_id": "fd87fbe3-f9da-4a32-8ae1-f24a2f5c7a2f",
-        },
-      ],
       "vars": {
         "ENVIRONMENT": "dev",
       },

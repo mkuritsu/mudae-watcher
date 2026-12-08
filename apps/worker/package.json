@@ -5,14 +5,13 @@
   "description": "Cloudflare Worker that serves the mudae-watcher API and website.",
   "type": "module",
   "scripts": {
-    "dev": "vp run @mudae-watcher/web#build && vp run db:migrate:local && vp dev",
+    "dev": "vp run @mudae-watcher/web#build && vp dev",
     "build": "CLOUDFLARE_ENV=production vp build --outDir dist/production && CLOUDFLARE_ENV=dev vp build --outDir dist/dev",
-    "deploy": "vp run @mudae-watcher/web#build && CLOUDFLARE_ENV=production vp build --outDir dist/production && wrangler d1 migrations apply MUDAE_DB --remote --env production --config wrangler.jsonc && wrangler deploy --secrets-file .dev.vars.production",
-    "deploy:dev": "vp run @mudae-watcher/web#build && CLOUDFLARE_ENV=dev vp build --outDir dist/dev && wrangler d1 migrations apply MUDAE_DB --remote --env dev --config wrangler.jsonc && wrangler deploy --secrets-file .dev.vars.dev",
+    "deploy": "vp run @mudae-watcher/web#build && CLOUDFLARE_ENV=production vp build --outDir dist/production && wrangler deploy --secrets-file .dev.vars.production",
+    "deploy:dev": "vp run @mudae-watcher/web#build && CLOUDFLARE_ENV=dev vp build --outDir dist/dev && wrangler deploy --secrets-file .dev.vars.dev",
     "cf-typegen": "wrangler types",
     "test": "vp test",
-    "cf-typegen:check": "wrangler types --check",
-    "db:migrate:local": "wrangler d1 migrations apply MUDAE_DB --local --force --config wrangler.jsonc"
+    "cf-typegen:check": "wrangler types --check"
   },
   "dependencies": {
     "@mudae-watcher/api-contract": "workspace:*",
