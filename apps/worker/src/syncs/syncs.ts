@@ -11,11 +11,11 @@ import { BotReply } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
+import { uniqueByName } from "../catalog/character-names.ts";
+import { toCollectionCharacter } from "../guilds/collection-character.ts";
+import type { OwnedCharacter } from "../guilds/guild.ts";
 import { BotQuestions } from "./bot-questions.ts";
-import { uniqueByName } from "./character-names.ts";
-import { toCollectionCharacter } from "./collection-character.ts";
-import type { OwnedCharacter } from "./guild.ts";
-import type { SyncPhase, SyncRecord } from "./sync-state.ts";
+import type { SyncPhase, SyncRecord } from "./state.ts";
 import {
   expire,
   finish,
@@ -31,8 +31,8 @@ import {
   saveBatch,
   startSaving,
   toSync,
-} from "./sync-state.ts";
-import { SyncTables } from "./sync-tables.ts";
+} from "./state.ts";
+import { SyncTables } from "./tables.ts";
 
 const SYNC_PREFIX = "sync:";
 const MIN_ALARM_DELAY_MS = 1000;

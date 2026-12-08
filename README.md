@@ -245,7 +245,7 @@ under `/api`:
 | `GET /api/health`                          | Liveness check                                                    |
 
 The admin API answers only the hardcoded admin's Discord account (`ADMIN_USER_ID` in
-`apps/worker/src/admin-service.ts`) and is a 404 for everyone else. `POST /api/admin/catalog/characters`
+`apps/worker/src/routes/admin.ts`) and is a 404 for everyone else. `POST /api/admin/catalog/characters`
 streams an `application/x-ndjson` body of catalog characters into the `Catalog` (upserted 5000 at a
 time) and answers `{ imported, total }`. It authenticates with the website's session cookie, so copy
 it from the browser after logging in (`__Host-session` when deployed, `session` on localhost):

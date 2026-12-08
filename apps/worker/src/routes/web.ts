@@ -21,9 +21,8 @@ import { deleteCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { timingSafeEqual } from "hono/utils/buffer";
 
-import { toCollectionCharacter } from "./collection-character.ts";
-import { randomToken } from "./crypto.ts";
-import type { DiscordFailure, DiscordGuild, DiscordUser } from "./discord.ts";
+import { randomToken } from "../auth/crypto.ts";
+import type { DiscordFailure, DiscordGuild, DiscordUser } from "../auth/discord.ts";
 import {
   authorizeUrl,
   canManageGuild,
@@ -31,8 +30,7 @@ import {
   getCurrentUser,
   guildIconUrl,
   userAvatarUrl,
-} from "./discord.ts";
-import type { GuildUserWithStats } from "./guild.ts";
+} from "../auth/discord.ts";
 import {
   dropSession,
   endSession,
@@ -40,10 +38,12 @@ import {
   isGuildMember,
   sessionGuilds,
   startSession,
-} from "./session.ts";
-import { guild, registrations, syncs } from "./stubs.ts";
-import { toSync } from "./sync-state.ts";
-import type { StartResult } from "./syncs.ts";
+} from "../auth/session.ts";
+import { toCollectionCharacter } from "../guilds/collection-character.ts";
+import type { GuildUserWithStats } from "../guilds/guild.ts";
+import { guild, registrations, syncs } from "../stubs.ts";
+import { toSync } from "../syncs/state.ts";
+import type { StartResult } from "../syncs/syncs.ts";
 import type { WebEnv } from "./web-login.ts";
 import {
   clearSessionCookie,

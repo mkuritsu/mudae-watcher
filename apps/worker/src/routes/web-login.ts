@@ -4,9 +4,9 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import type { CookieOptions } from "hono/utils/cookie";
 
-import type { DiscordApplication, DiscordFailure } from "./discord.ts";
-import type { ActiveSession, SessionResult } from "./session.ts";
-import { resumeSession } from "./session.ts";
+import type { DiscordApplication, DiscordFailure } from "../auth/discord.ts";
+import type { ActiveSession, SessionResult } from "../auth/session.ts";
+import { resumeSession } from "../auth/session.ts";
 
 export type WebEnv = {
   Bindings: Env;

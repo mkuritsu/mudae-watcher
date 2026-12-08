@@ -3,9 +3,9 @@ import { ApiError, ImportCatalogResponse } from "@mudae-watcher/api-contract";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { adminService } from "../src/admin-service.ts";
-import { sha256Hex } from "../src/crypto.ts";
-import type { StoredSession } from "../src/session.ts";
+import { sha256Hex } from "../../src/auth/crypto.ts";
+import type { StoredSession } from "../../src/auth/session.ts";
+import { adminService } from "../../src/routes/admin.ts";
 
 const adminId = "343915488562380803";
 const sessionId = "5".repeat(64);

@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 
-import { migrate } from "./migrations.ts";
+import { migrate } from "../migrations.ts";
 import type { SessionTokens, StoredSession } from "./session.ts";
 
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;

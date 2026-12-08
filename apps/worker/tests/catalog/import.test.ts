@@ -1,7 +1,7 @@
 import type { ImportedCharacter } from "@mudae-watcher/api-contract";
 import { describe, expect, it } from "vite-plus/test";
 
-import { importCharacters, ndjsonLines } from "../src/catalog-import.ts";
+import { importCharacters, ndjsonLines } from "../../src/catalog/import.ts";
 
 function textStream(chunks: ReadonlyArray<string>): ReadableStream<string> {
   return new ReadableStream({

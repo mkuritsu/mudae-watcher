@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { OwnedCharacterRef } from "../src/ownership.ts";
-import { planDivorce, planGift, planTrade } from "../src/ownership.ts";
+import type { OwnedCharacterRef } from "../../src/guilds/ownership.ts";
+import { planDivorce, planGift, planTrade } from "../../src/guilds/ownership.ts";
 
 type Stored = OwnedCharacterRef & { name: string };
 

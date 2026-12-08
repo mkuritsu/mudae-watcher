@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { orderClaimDates } from "../src/claim-order.ts";
+import { orderClaimDates } from "../../src/guilds/claim-order.ts";
 
 const now = 1_000_000;
 

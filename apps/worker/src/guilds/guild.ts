@@ -1,14 +1,19 @@
 import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
-import type { CatalogCharacter } from "./catalog.ts";
-import type { NameMatch, NameMatches } from "./character-names.ts";
-import { allNameQueries, charactersNamed, indexByName, matchNames } from "./character-names.ts";
+import type { CatalogCharacter } from "../catalog/catalog.ts";
+import type { NameMatch, NameMatches } from "../catalog/character-names.ts";
+import {
+  allNameQueries,
+  charactersNamed,
+  indexByName,
+  matchNames,
+} from "../catalog/character-names.ts";
+import { migrate } from "../migrations.ts";
+import { catalog } from "../stubs.ts";
 import { orderClaimDates } from "./claim-order.ts";
-import { migrate } from "./migrations.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planTrade } from "./ownership.ts";
-import { catalog } from "./stubs.ts";
 
 export type GuildUserWithStats = GuildUser & {
   characterCount: number;

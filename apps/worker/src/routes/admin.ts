@@ -4,8 +4,8 @@ import { Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { createMiddleware } from "hono/factory";
 
-import { importCharacters } from "./catalog-import.ts";
-import { catalog } from "./stubs.ts";
+import { importCharacters } from "../catalog/import.ts";
+import { catalog } from "../stubs.ts";
 import type { WebEnv } from "./web-login.ts";
 import { noStore, requireLogin } from "./web-login.ts";
 

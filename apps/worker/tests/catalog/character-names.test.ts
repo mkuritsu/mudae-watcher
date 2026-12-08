@@ -8,7 +8,7 @@ import {
   nameKey,
   nameQueries,
   uniqueByName,
-} from "../src/character-names.ts";
+} from "../../src/catalog/character-names.ts";
 
 function character(characterId: string, uniqueName: string) {
   return {

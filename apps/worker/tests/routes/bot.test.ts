@@ -15,12 +15,12 @@ import type {
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import { botService } from "../src/bot-service.ts";
-import type { CatalogCharacter } from "../src/catalog.ts";
-import { charactersNamed, indexByName } from "../src/character-names.ts";
-import type { OwnedCharacter } from "../src/guild.ts";
-import type { OwnershipPlan } from "../src/ownership.ts";
-import { planDivorce, planGift, planTrade } from "../src/ownership.ts";
+import type { CatalogCharacter } from "../../src/catalog/catalog.ts";
+import { charactersNamed, indexByName } from "../../src/catalog/character-names.ts";
+import type { OwnedCharacter } from "../../src/guilds/guild.ts";
+import type { OwnershipPlan } from "../../src/guilds/ownership.ts";
+import { planDivorce, planGift, planTrade } from "../../src/guilds/ownership.ts";
+import { botService } from "../../src/routes/bot.ts";
 
 const token = "test-token-0123456789";
 const guildId = "123456789012345678";

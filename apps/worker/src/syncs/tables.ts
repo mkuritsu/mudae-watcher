@@ -1,7 +1,7 @@
 import type { HaremCharacter } from "@mudae-watcher/service-contract";
 import { z } from "zod";
 
-import { migrate } from "./migrations.ts";
+import { migrate } from "../migrations.ts";
 
 // Append only (see `migrate`).
 const MIGRATIONS: ReadonlyArray<string> = [

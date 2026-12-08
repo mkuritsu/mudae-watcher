@@ -1,3 +1,4 @@
+import { sessions } from "../stubs.ts";
 import { randomToken, sha256Hex } from "./crypto.ts";
 import type {
   DiscordApplication,
@@ -8,7 +9,6 @@ import type {
 } from "./discord.ts";
 import { canManageGuild, getCurrentUserGuilds, refreshToken } from "./discord.ts";
 import type { CachedGuild } from "./sessions.ts";
-import { sessions } from "./stubs.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SESSION_TTL_MS = 30 * DAY_MS;

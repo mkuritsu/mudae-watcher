@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
-import { migrate } from "./migrations.ts";
+import { migrate } from "../migrations.ts";
 
 export type CatalogCharacter = {
   characterId: string;

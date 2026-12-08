@@ -27,9 +27,13 @@ import { timingSafeEqual } from "hono/utils/buffer";
 import type { z } from "zod";
 import { prettifyError } from "zod";
 
-import { isoTime } from "./collection-character.ts";
-import type { CharacterChanges, ClaimResult, OwnedCharacter as StoredCharacter } from "./guild.ts";
-import { guild, registrations, syncs } from "./stubs.ts";
+import { isoTime } from "../guilds/collection-character.ts";
+import type {
+  CharacterChanges,
+  ClaimResult,
+  OwnedCharacter as StoredCharacter,
+} from "../guilds/guild.ts";
+import { guild, registrations, syncs } from "../stubs.ts";
 
 const authMiddleware = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const apiToken = c.env.ENVIRONMENT === "local" ? "undefined" : c.env.API_TOKEN;

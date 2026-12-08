@@ -1,7 +1,7 @@
 import type { BotAnswer } from "@mudae-watcher/service-contract";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { BotQuestions } from "../src/bot-questions.ts";
+import { BotQuestions } from "../../src/syncs/bot-questions.ts";
 
 const answer: BotAnswer = { kind: "member", member: null };
 

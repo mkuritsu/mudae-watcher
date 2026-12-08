@@ -2,15 +2,15 @@ import type { ApiError } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 
-import { adminService } from "./admin-service.ts";
-import { botService } from "./bot-service.ts";
-import { webService } from "./web-service.ts";
+import { adminService } from "./routes/admin.ts";
+import { botService } from "./routes/bot.ts";
+import { webService } from "./routes/web.ts";
 
-export { Catalog } from "./catalog.ts";
-export { Registrations } from "./registrations.ts";
-export { Guild } from "./guild.ts";
-export { Sessions } from "./sessions.ts";
-export { Syncs } from "./syncs.ts";
+export { Catalog } from "./catalog/catalog.ts";
+export { Registrations } from "./guilds/registrations.ts";
+export { Guild } from "./guilds/guild.ts";
+export { Sessions } from "./auth/sessions.ts";
+export { Syncs } from "./syncs/syncs.ts";
 
 function notFound(c: Context) {
   return c.json({ error: "Not found" } satisfies ApiError, 404);

@@ -17,14 +17,14 @@ import type {
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { sha256Hex } from "../src/crypto.ts";
-import type { GuildUserWithStats, OwnedCharacter } from "../src/guild.ts";
-import type { SessionTokens, StoredSession } from "../src/session.ts";
-import { SESSION_TTL_MS } from "../src/session.ts";
-import type { CachedGuild } from "../src/sessions.ts";
-import type { SyncRecord } from "../src/sync-state.ts";
-import { isRequesterSync, newSync } from "../src/sync-state.ts";
-import { webService } from "../src/web-service.ts";
+import { sha256Hex } from "../../src/auth/crypto.ts";
+import type { SessionTokens, StoredSession } from "../../src/auth/session.ts";
+import { SESSION_TTL_MS } from "../../src/auth/session.ts";
+import type { CachedGuild } from "../../src/auth/sessions.ts";
+import type { GuildUserWithStats, OwnedCharacter } from "../../src/guilds/guild.ts";
+import { webService } from "../../src/routes/web.ts";
+import type { SyncRecord } from "../../src/syncs/state.ts";
+import { isRequesterSync, newSync } from "../../src/syncs/state.ts";
 
 const origin = "https://watcher.example";
 const clientId = "1234567890";

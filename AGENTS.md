@@ -37,20 +37,20 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
 them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, name, Mudae's unique
 name, series, image URL) live once, for every guild, in the `characters` table of the global `Catalog`
-Durable Object's SQLite storage (`src/catalog.ts`, addressed through `catalog()` in `src/stubs.ts`).
+Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through `catalog()` in `src/stubs.ts`).
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
 `findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s.
 `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`, `--series`)
 into `characters.ndjson`, one character per line with the table's fields (`characterId`, `name`,
 `uniqueName`, `series`, `imageUrl`). Every character has an image (its first on mudae.net): the
 tool skips one without any, the import requires it and `image_url` is `NOT NULL`. The admin API's `POST /api/admin/catalog/characters` takes that
-file as an `application/x-ndjson` body and reads it as a stream (`src/catalog-import.ts`, pure and
+file as an `application/x-ndjson` body and reads it as a stream (`src/catalog/import.ts`, pure and
 tested): it checks each line with `ImportedCharacter` and upserts 5000 at a time with the
 Catalog's `upsertCharacters` (rows that did not change are not rewritten), waiting for each batch
 before reading on, so memory stays at about one batch. It stops at the first invalid line or failed
 batch, keeping the batches before it, and the error names the line(s). Upserts never remove a
 character, and a unique name another character already has fails its batch. The admin API is its
-own router in `src/admin-service.ts`, mounted under `/api/admin` in `src/index.ts`, with the website's
+own router in `src/routes/admin.ts`, mounted under `/api/admin` in `src/index.ts`, with the website's
 login (`requireLogin`) and its own check that the user is `ADMIN_USER_ID` there (a hardcoded Discord
 user ID); anyone else gets a 404. The scrape
 has no unique names: a name shared by several characters is stored with the full series name as its
@@ -60,7 +60,7 @@ Every name from Mudae (claims aside, which carry the ID) is matched by `unique_n
 and whose `NOCASE` collation makes lookups ignore ASCII case.
 A SQLite statement binds at most 100 parameters, so many IDs or names travel as one JSON array read
 with `json_each`. Each guild's own data lives in its `Guild` Durable Object
-(`src/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users` table of the
+(`src/guilds/guild.ts`, addressed by guild ID through `guild()` in `src/stubs.ts`): a `users` table of the
 members who play Mudae and a `claims` table (character ID, owner, claim time, kakera value and when
 it was seen) saying who claimed which character. A guild never copies character details; it joins its
 claims with the catalog when it reads them. A character's kakera value differs between guilds and
@@ -82,20 +82,20 @@ The bot also follows characters changing hands (`src/mudae/ownership.ts`): a div
 <@id>") moves the characters to the recipient and a trade ("The exchange is over: … vs …") swaps
 the two sides. Mudae names characters only by their unique name, so the guild looks the names up in the catalog,
 keeps the characters someone in the guild claimed, and the worker's `planDivorce`/`planGift`/
-`planTrade` (`src/ownership.ts`, pure and tested) match those by name and leave a name that matches
+`planTrade` (`src/guilds/ownership.ts`, pure and tested) match those by name and leave a name that matches
 none, or several, alone, reporting it as `unknown`. A trade side's characters go to the owner of the
 other side's; when that owner is unknown (kakera, or characters never seen claimed), they only leave
 their owner. The bot replies to each one like a claim and logs any Mudae message that looks like one
 of them but does not parse. Only the divorce wording comes from a real sample so far; check the gift
 and trade parsers against real messages when you have them.
-Names are matched against `unique_name` by `src/character-names.ts` (pure, tested), ignoring case
+Names are matched against `unique_name` by `src/catalog/character-names.ts` (pure, tested), ignoring case
 and spacing: a series tag that `$mmk` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
 unique name ("Kokoro {OP}") first, then as written. A name must match exactly one character. The
 characters the bot API reports as changed carry `uniqueName`, which the bot's replies link by.
 Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
-(`src/syncs.ts`) coordinates. Its pure, tested logic is `src/sync-state.ts` (each sync's phases and
+(`src/syncs/syncs.ts`) coordinates. Its pure, tested logic is `src/syncs/state.ts` (each sync's phases and
 deadlines). A sync's record stays small in the DO's KV storage; the `$mmk` pages and the names it
-could not match, which grow with the harem, are in its SQL tables (`src/sync-tables.ts`, append-only `MIGRATIONS` through
+could not match, which grow with the harem, are in its SQL tables (`src/syncs/tables.ts`, append-only `MIGRATIONS` through
 `src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can hibernate between events.
 A "Sync with Mudae" of a member's collection (`POST /api/guilds/:guildId/members/:userId/syncs`) is
 the only thing that makes the bot listen. Any member of the guild can sync anyone's collection the bot
@@ -116,29 +116,29 @@ Syncs are partial: a name that matches no character, or several, is left out and
 finished sync's `missing`; only when not one name matches does the sync fail as `not-found`, without
 changing anything. After the last batch, `Guild.finishHarem` takes away the characters the `$mmk`
 did not list and dates the claims in its order, which is Mudae's claim order (oldest first;
-`orderClaimDates` in `src/claim-order.ts`, pure and tested): a character the member already had keeps
+`orderClaimDates` in `src/guilds/claim-order.ts`, pure and tested): a character the member already had keeps
 its claim date unless it is out of that order (only the fewest such dates change), and the new ones
 (batches give them the time they were saved) are placed between their neighbours, those at the end
 just before now. A save that stops for over five minutes (an evicted DO) fails as `error`, having saved the
 batches before it, and only a sync still waiting or reading can be cancelled. Syncs are private to
 their requester: each member has at most one active sync per collection (member and guild),
 independent of anyone else's sync of it, which only they see and cancel (`isRequesterSync` in
-`src/sync-state.ts`). The website follows the viewer's syncs of the collection it shows over
+`src/syncs/state.ts`). The website follows the viewer's syncs of the collection it shows over
 `GET /api/guilds/:guildId/members/:userId/syncs/socket`, which only accepts its own origin (cookies
 come with any site's WebSocket): a `syncs` event with the viewer's syncs of that collection after
 every change, and a `characters` event with the characters each batch of any sync added to it. The `$mmk` parser (`src/mudae/harem.ts`), names and kakera values, is not checked against a real harem yet:
 the bot logs the first page of every `$mmk` it reads, so take samples from those logs and turn them
 into tests.
 The worker's Hono app is defined in
-`apps/worker/src/index.ts`; the bot service API is the router in `src/bot-service.ts`, mounted under
-`/bot` behind a bearer-token middleware. The website API is the router in `src/web-service.ts`, mounted
-under `/api` (its login middleware and session cookie helpers are in `src/web-login.ts`, which the
-admin router shares): Discord OAuth2 login, the current user and their guilds (`src/discord.ts` talks to
+`apps/worker/src/index.ts`; the bot service API is the router in `src/routes/bot.ts`, mounted under
+`/bot` behind a bearer-token middleware. The website API is the router in `src/routes/web.ts`, mounted
+under `/api` (its login middleware and session cookie helpers are in `src/routes/web-login.ts`, which the
+admin router shares): Discord OAuth2 login, the current user and their guilds (`src/auth/discord.ts` talks to
 Discord), and per guild its members (`/members`, the `Guild`'s users) and each member's collection
 and syncs (`/members/:userId/...`). Seeing one's own collection only needs the guild registered;
 anything about another member needs the session user in the guild, which `isGuildMember`
-(`src/session.ts`) answers from the guild IDs the `Sessions` DO caches for five minutes, since
-Discord rate limits `/users/@me/guilds` tightly (`GET /api/guilds` refreshes the cache). Logins are server-side sessions (`src/session.ts`): the `HttpOnly` cookie (`__Host-session`
+(`src/auth/session.ts`) answers from the guild IDs the `Sessions` DO caches for five minutes, since
+Discord rate limits `/users/@me/guilds` tightly (`GET /api/guilds` refreshes the cache). Logins are server-side sessions (`src/auth/session.ts`): the `HttpOnly` cookie (`__Host-session`
 over https) holds only a random session ID, and the `Sessions` Durable Object stores its SHA-256 hash
 with the user's Discord access and refresh tokens. `requireLogin` refreshes a token that expires within
 a day and extends the session (30 days since the last refresh); logout deletes the session and clears
@@ -150,13 +150,21 @@ the guild IDs): `GET /api/guilds/:guildId/addable-members` lists the guild's Dis
 and known users aside, and `POST /api/guilds/:guildId/members` (`{ userId }`) saves one in the
 `Guild`'s users. Only the bot can see a guild's members, so both ask it over its socket to the
 `Syncs` DO (`askBot`: a `request` message with an ID, which the bot's `reply` repeats;
-`src/bot-questions.ts` waits for it, up to 20 seconds, and the waiting call keeps the DO awake).
+`src/syncs/bot-questions.ts` waits for it, up to 20 seconds, and the waiting call keeps the DO awake).
 The bot lists members through Discord's REST API (`listGuildUsers` in its `src/members.ts`,
 bots left out), which needs the Server Members privileged intent turned on for its application.
 While the bot is not connected, both answer 503.
 Requests are validated manually with the contract schemas (`safeParse`), not with validator
 middleware. Middleware answers errors by returning a response, not by throwing `HTTPException`: the
 app's `onError` turns every thrown error into a 500. See `README.md` for the roadmap.
+
+The worker's `src/` is split by domain, each Durable Object next to the logic it owns:
+`routes/` (the Hono routers and the login middleware), `auth/` (Discord OAuth2, sessions and the
+`Sessions` DO), `catalog/` (the `Catalog` DO, its NDJSON import and name matching), `guilds/` (the
+`Guild` and `Registrations` DOs, ownership changes and claim order) and `syncs/` (the `Syncs` DO,
+its state, tables and bot questions). Only `index.ts`, `stubs.ts` and `migrations.ts`, which every
+domain uses, stay at the top. Put a new file in the domain it belongs to, and its tests in the
+matching `tests/` directory.
 
 The worker is built and run by the Cloudflare Vite plugin (`apps/worker/vite.config.ts`): `vp dev`
 runs it in workerd on port 8787 and `vp build` bundles it. The website's build (`../web/dist`) is its

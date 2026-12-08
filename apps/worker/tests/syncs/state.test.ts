@@ -1,7 +1,7 @@
 import { Sync } from "@mudae-watcher/api-contract";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { PageInput, SyncRecord } from "../src/sync-state.ts";
+import type { PageInput, SyncRecord } from "../../src/syncs/state.ts";
 import {
   KEEP_FINISHED_MS,
   READ_MS,
@@ -18,7 +18,7 @@ import {
   saveBatch,
   startSaving,
   toSync,
-} from "../src/sync-state.ts";
+} from "../../src/syncs/state.ts";
 
 const now = Date.parse("2026-12-06T12:00:00.000Z");
 const guildId = "100000000000000001";
