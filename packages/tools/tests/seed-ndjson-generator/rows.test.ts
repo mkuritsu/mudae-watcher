@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import type { ScrapedCharacter } from "../../src/seed-sql-generator/input.ts";
-import { buildCatalog } from "../../src/seed-sql-generator/rows.ts";
+import type { ScrapedCharacter } from "../../src/seed-ndjson-generator/input.ts";
+import { buildCatalog } from "../../src/seed-ndjson-generator/rows.ts";
 
 function collect() {
   const warnings: Array<string> = [];

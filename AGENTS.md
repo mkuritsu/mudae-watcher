@@ -40,8 +40,10 @@ name, series, image URL) live once, for every guild, in the `characters` table o
 Durable Object's SQLite storage (`src/catalog.ts`, addressed through `catalog()` in `src/stubs.ts`).
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
 `findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s. Nothing seeds
-it yet: `@mudae-watcher/tools#seed-sql-generator` still turns a mudae.net scrape (`--characters`,
-`--series`) into SQL upserts for the table, but no path runs that SQL in the Durable Object. The scrape
+it yet: `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`,
+`--series`) into `characters.ndjson`, one character per line with the table's fields
+(`characterId`, `name`, `uniqueName`, `series`, `imageUrl`), but nothing loads that file into the
+Durable Object yet. The scrape
 has no unique names: a name shared by several characters is stored with the full series name as its
 tag, which is not Mudae's, and the tool warns about each one. `name` is the character's name, shown on the website; `unique_name` is
 Mudae's unique name, where characters that share a name carry their series tag in braces ("Rem {DN}").
@@ -184,7 +186,7 @@ Always use `vp` (Vite+), run from the repository root unless noted. Do not call 
 | Run one app's script                                      | `vp run @mudae-watcher/bot#dev`, `vp run @mudae-watcher/web#dev` |
 | Add a dependency to an app                                | `vp add <pkg> --filter @mudae-watcher/<app>` (`-D` for dev)      |
 | Regenerate worker types after editing `wrangler.jsonc`    | `vp run cf-typegen`                                              |
-| Turn a mudae.net scrape into catalog SQL                  | `vp run @mudae-watcher/tools#seed-sql-generator -- --help`       |
+| Turn a mudae.net scrape into catalog NDJSON               | `vp run @mudae-watcher/tools#seed-ndjson-generator -- --help`    |
 
 ## Definition of done
 

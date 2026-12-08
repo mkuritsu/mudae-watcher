@@ -5,7 +5,7 @@
   "description": "Node.js command-line tools for maintaining mudae-watcher.",
   "type": "module",
   "scripts": {
-    "seed-sql-generator": "node src/seed-sql-generator/index.ts",
+    "seed-ndjson-generator": "node src/seed-ndjson-generator/index.ts",
     "test": "vp test"
   },
   "dependencies": {

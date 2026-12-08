@@ -70,7 +70,7 @@ mudae-watcher/
 ├── packages/
 │   ├── api-contract/         # @mudae-watcher/api-contract     — zod schemas for the website ↔ worker API
 │   ├── service-contract/     # @mudae-watcher/service-contract — zod schemas for the bot ↔ worker API
-│   └── tools/                # @mudae-watcher/tools            — Node.js maintenance scripts (seed-sql-generator)
+│   └── tools/                # @mudae-watcher/tools            — Node.js maintenance scripts (seed-ndjson-generator)
 ├── assets/                   # logo.png (bot avatar / site icon)
 ├── vite.config.ts            # Vite+ config: oxfmt, oxlint, task runner
 ├── tsconfig.base.json        # shared strict compiler options
@@ -199,8 +199,8 @@ storage, which the other Durable Objects read through its RPC methods (`getChara
 `getCharacters`, `findByUniqueNames`): `character_id`, `name` (the character's name, e.g. `Rem`),
 `unique_name` (Mudae's unique name, with the series tag in braces when characters share a name, e.g.
 `Rem {DN}`; it is unique and what every name from Mudae is matched by), `series` and `image_url`. The data comes from a mudae.net scrape, which
-`vp run @mudae-watcher/tools#seed-sql-generator -- --characters <characters.json> --series <series.json> --out <catalog.sql>`
-turns into SQL upserts; there is no way to load them into the `Catalog` yet. Each guild
+`vp run @mudae-watcher/tools#seed-ndjson-generator -- --characters <characters.json> --series <series.json> --out <characters.ndjson>`
+turns into NDJSON, one character per line; there is no way to load it into the `Catalog` yet. Each guild
 also gets its own `Guild` Durable Object (named after the guild ID) that stores in SQLite `users` (the
 members who play Mudae) and `claims` (which member claimed which character of the catalog).
 

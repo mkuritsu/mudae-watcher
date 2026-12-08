@@ -5,17 +5,17 @@ import { parseArgs } from "node:util";
 import { messageOf } from "./errors.ts";
 import type { Warn } from "./input.ts";
 import { parseCharacters, parseSeries } from "./input.ts";
+import { catalogNdjson } from "./ndjson.ts";
 import { buildCatalog } from "./rows.ts";
-import { catalogSql } from "./sql.ts";
 
-const USAGE = `Turns mudae.net's scraped characters and series into SQL that upserts them into the
-characters table of the MUDAE_DB D1 database.
+const USAGE = `Turns mudae.net's scraped characters and series into the catalog's characters as NDJSON:
+one JSON object per line, with characterId, name, uniqueName, series and imageUrl.
 
-Usage: vp run @mudae-watcher/tools#seed-sql-generator --characters <file> --series <file> --out <file>
+Usage: vp run @mudae-watcher/tools#seed-ndjson-generator --characters <file> --series <file> --out <file>
 
   --characters <file>  characters JSON scraped from https://mudae.net/search?type=character
   --series <file>      series JSON scraped from https://mudae.net/search?type=series
-  --out <file>         where to write the SQL
+  --out <file>         where to write the NDJSON (e.g. characters.ndjson)
   --strict             fail, writing nothing, when there are warnings
   -h, --help           show this help
 
@@ -100,7 +100,7 @@ function run(args: ReadonlyArray<string>): number {
     process.stderr.write(`error: ${warnings} warnings with --strict, wrote nothing\n`);
     return 1;
   }
-  writeFileSync(outPath, catalogSql(rows));
+  writeFileSync(outPath, catalogNdjson(rows));
   const summary = warnings === 0 ? "" : ` (${warnings} warnings)`;
   process.stderr.write(`Wrote ${rows.length} characters to ${outPath}${summary}\n`);
   return 0;

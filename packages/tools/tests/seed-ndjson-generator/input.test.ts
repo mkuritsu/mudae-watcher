@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { parseCharacters, parseSeries } from "../../src/seed-sql-generator/input.ts";
+import { parseCharacters, parseSeries } from "../../src/seed-ndjson-generator/input.ts";
 
 function collect() {
   const warnings: Array<string> = [];
