@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { haremCommandOwner, parseHaremLine, parseHaremPage } from "../../src/mudae/harem.ts";
 
-// Not yet checked against a real `$mmk`: shaped like the harem embeds third-party Mudae tools read
+// Not yet checked against a real `$mmkm`: shaped like the harem embeds third-party Mudae tools read
 // (a name per line with its kakera value, a "page / pages" footer). Replace with an anonymised
 // sample when there is one.
 const harem = {
@@ -15,14 +15,14 @@ const harem = {
 describe("haremCommandOwner", () => {
   const sender = "111";
 
-  it.each(["$mmk", "$MMK", " $mmk ", "$haremk", "$mymarryk"])(
+  it.each(["$mmkm", "$MMKM", " $mmkm ", "$haremkm", "$mymarrykm"])(
     "reads %j as the sender's",
     (content) => {
       expect(haremCommandOwner(content, sender)).toBe(sender);
     },
   );
 
-  it.each(["$mmk <@222>", "$mmk <@!222>", "$haremk  <@222>", "$MMK <@222> "])(
+  it.each(["$mmkm <@222>", "$mmkm <@!222>", "$haremkm  <@222>", "$MMKM <@222> "])(
     "reads %j as the mentioned member's",
     (content) => {
       expect(haremCommandOwner(content, sender)).toBe("222");
@@ -32,14 +32,16 @@ describe("haremCommandOwner", () => {
   it.each([
     "$mm",
     "$mm <@222>",
-    "$mmks",
-    "$mmk Re:Zero",
-    "$mmk <@222> Re:Zero",
-    "$mmk <@222> <@333>",
-    "$mmk <@&222>",
-    "$mmk @someone",
-    "$mmk 2",
-    "mmk",
+    "$mmk",
+    "$mmk <@222>",
+    "$mmkms",
+    "$mmkm Re:Zero",
+    "$mmkm <@222> Re:Zero",
+    "$mmkm <@222> <@333>",
+    "$mmkm <@&222>",
+    "$mmkm @someone",
+    "$mmkm 2",
+    "mmkm",
     "$m",
   ])("rejects %j", (content) => {
     expect(haremCommandOwner(content, sender)).toBeNull();

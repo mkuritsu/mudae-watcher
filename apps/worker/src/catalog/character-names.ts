@@ -2,7 +2,7 @@ const parenthesizedTagPattern = /^(.*\S)\s*\(([^()]+)\)$/;
 
 export type Named = { characterId: string; uniqueName: string };
 
-// `entry`: what named the character, such as a `$mmk` line.
+// `entry`: what named the character, such as a `$mmkm` line.
 export type NameMatch<E, T> = { entry: E; character: T };
 
 export type NameMatches<E, T> = { found: Array<NameMatch<E, T>>; missing: Array<string> };

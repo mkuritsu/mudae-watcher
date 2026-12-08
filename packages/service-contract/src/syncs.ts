@@ -2,8 +2,8 @@ import { z } from "zod";
 
 import { GuildUser, Kakera } from "./claims.ts";
 
-// A collection the website asked to sync: the bot reads the next `$mmk` of `userId`'s harem that
-// `requesterId` sends (a bare `$mmk` when they are the owner, `$mmk @owner` otherwise).
+// A collection the website asked to sync: the bot reads the next `$mmkm` of `userId`'s harem that
+// `requesterId` sends (a bare `$mmkm` when they are the owner, `$mmkm @owner` otherwise).
 export const ListeningSync = z.compile(
   z.object({
     syncId: z.string(),
@@ -23,13 +23,13 @@ export type BotSyncMessage = z.infer<typeof BotSyncMessage>;
 export const SyncParams = z.compile(z.object({ syncId: z.string() }));
 export type SyncParams = z.infer<typeof SyncParams>;
 
-// A character as a `$mmk` lists it: its name and, unless the line lacks it, its kakera value.
+// A character as a `$mmkm` lists it: its name and, unless the line lacks it, its kakera value.
 export const HaremCharacter = z.compile(
   z.object({ name: z.string().min(1), kakera: Kakera.nullable() }),
 );
 export type HaremCharacter = z.infer<typeof HaremCharacter>;
 
-// One page of a `$mmk`, sent with the harem's owner as `user`: Mudae edits the same message as the user turns its pages. `imageUrl` is the
+// One page of a `$mmkm`, sent with the harem's owner as `user`: Mudae edits the same message as the user turns its pages. `imageUrl` is the
 // embed's thumbnail, shown on the website while the pages are read.
 export const RecordHaremPageRequest = z.compile(
   z.object({

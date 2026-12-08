@@ -75,7 +75,7 @@ members who play Mudae and a `claims` table (character ID, owner, claim time, ka
 it was seen) saying who claimed which character. A guild never copies character details; it joins its
 claims with the catalog when it reads them. A character's kakera value differs between guilds and
 changes all the time, so a guild only stores the value Mudae last showed and when (`kakera`,
-`last_updated_at`, null until seen): a claim stores the roll's value, a sync each `$mmk` line's
+`last_updated_at`, null until seen): a claim stores the roll's value, a sync each `$mmkm` line's
 (a line without one keeps the stored value), and divorces, gifts and trades leave it alone. A claimed character the catalog no longer has is left out of the collection. Its schema changes
 are append-only entries of `MIGRATIONS`, applied once per guild on startup by `migrate`
 (`src/migrations.ts`, which the constructor runs in `blockConcurrencyWhile`, tracked in `schema_migrations`), like the
@@ -99,32 +99,32 @@ their owner. The bot replies to each one like a claim and logs any Mudae message
 of them but does not parse. Only the divorce wording comes from a real sample so far; check the gift
 and trade parsers against real messages when you have them.
 Names are matched against `unique_name` by `src/catalog/character-names.ts` (pure, tested), ignoring case
-and spacing: a series tag that `$mmk` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
+and spacing: a series tag that `$mmkm` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
 unique name ("Kokoro {OP}") first, then as written. A name must match exactly one character. The
 characters the bot API reports as changed carry `uniqueName`, which the bot's replies link by.
 Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
 (`src/syncs/syncs.ts`) coordinates. Its pure, tested logic is `src/syncs/state.ts` (each sync's phases and
-deadlines). A sync's record stays small in the DO's KV storage; the `$mmk` pages and the names it
+deadlines). A sync's record stays small in the DO's KV storage; the `$mmkm` pages and the names it
 could not match, which grow with the harem, are in its SQL tables (`src/syncs/tables.ts`, append-only `MIGRATIONS` through
 `src/migrations.ts`, like `Guild`). Nothing lives in memory, so the DO can hibernate between events.
 A "Sync with Mudae" of a member's collection (`POST /api/guilds/:guildId/members/:userId/syncs`) is
 the only thing that makes the bot listen. Any member of the guild can sync anyone's collection the bot
-has seen play (Mudae's reply is the only thing trusted): the sync's `requesterId` sends a bare `$mmk`
-for their own harem or `$mmk @owner` for someone else's (`haremCommandOwner` in `src/mudae/harem.ts`),
+has seen play (Mudae's reply is the only thing trusted): the sync's `requesterId` sends a bare `$mmkm`
+for their own harem or `$mmkm @owner` for someone else's (`haremCommandOwner` in `src/mudae/harem.ts`),
 and the bot matches that exact pair. The bot keeps a hibernating WebSocket to the DO (`GET /api/bot/syncs/socket`, `src/sync-link.ts`;
 its pings are auto-answered without waking the DO), which pushes the syncs waiting for or reading a
-`$mmk` after every change. A sync waits five minutes for a bare `$mmk` (then fails as `not-sent`, and
+`$mmkm` after every change. A sync waits five minutes for a bare `$mmkm` (then fails as `not-sent`, and
 the bot is told at once), and three minutes between pages. The bot matches Mudae's reply to the
-oldest pending `$mmk` in that channel from a requester still listened for (`src/harem-tracker.ts`) and posts
+oldest pending `$mmkm` in that channel from a requester still listened for (`src/harem-tracker.ts`) and posts
 each page as the user turns it (`POST /api/bot/syncs/:syncId/pages`; Mudae edits one message), with
-the embed's thumbnail (`imageUrl`), which the website shows on its stack of `$mmk` pages. Once the
-worker takes the first page, the bot reacts to the user's `$mmk` with 🔍 (it needs the Add Reactions
+the embed's thumbnail (`imageUrl`), which the website shows on its stack of `$mmkm` pages. Once the
+worker takes the first page, the bot reacts to the user's `$mmkm` with 🔍 (it needs the Add Reactions
 and Read Message History permissions; a failed reaction is only logged). Once every page is in, the
 sync is `saving`: the guild matches the names in the catalog and saves them a batch of 25 at a time
 (`Guild.saveHaremBatch`), and every batch's new characters are pushed to the website at once.
 Syncs are partial: a name that matches no character, or several, is left out and listed in the
 finished sync's `missing`; only when not one name matches does the sync fail as `not-found`, without
-changing anything. After the last batch, `Guild.finishHarem` takes away the characters the `$mmk`
+changing anything. After the last batch, `Guild.finishHarem` takes away the characters the `$mmkm`
 did not list and dates the claims in its order, which is Mudae's claim order (oldest first;
 `orderClaimDates` in `src/guilds/claim-order.ts`, pure and tested): a character the member already had keeps
 its claim date unless it is out of that order (only the fewest such dates change), and the new ones
@@ -136,8 +136,8 @@ independent of anyone else's sync of it, which only they see and cancel (`isRequ
 `src/syncs/state.ts`). The website follows the viewer's syncs of the collection it shows over
 `GET /api/guilds/:guildId/members/:userId/syncs/socket`, which only accepts its own origin (cookies
 come with any site's WebSocket): a `syncs` event with the viewer's syncs of that collection after
-every change, and a `characters` event with the characters each batch of any sync added to it. The `$mmk` parser (`src/mudae/harem.ts`), names and kakera values, is not checked against a real harem yet:
-the bot logs the first page of every `$mmk` it reads, so take samples from those logs and turn them
+every change, and a `characters` event with the characters each batch of any sync added to it. The `$mmkm` parser (`src/mudae/harem.ts`), names and kakera values, is not checked against a real harem yet:
+the bot logs the first page of every `$mmkm` it reads, so take samples from those logs and turn them
 into tests.
 The worker's Hono app is defined in
 `apps/worker/src/index.ts`; the bot service API is the router in `src/routes/bot.ts`, mounted under
@@ -347,15 +347,15 @@ rather than code that fights them:
   done, for what it took away. Cards that join the collection while it is on screen pop into their
   slot in waves (`src/collection/use-arrivals.ts`, scaling the slot, since the card's own `scale` is
   its hover). "Sync with Mudae" opens a modal `<dialog>` (`src/components/sync-dialog.tsx`), which asks for
-  `$mmk` or, on someone else's collection, `$mmk @owner` (its Copy button copies `$mmk <@id>`,
-  which Discord sends as a mention), with a page per step (send `$mmk`, turn its pages, add characters, result), sliding from one to the next.
+  `$mmkm` or, on someone else's collection, `$mmkm @owner` (its Copy button copies `$mmkm <@id>`,
+  which Discord sends as a mention), with a page per step (send `$mmkm`, turn its pages, add characters, result), sliding from one to the next.
   The pure, tested `src/sync/progress.ts` decides the pages: one step at a time, each up for at
   least `PAGE_DWELL_MS` and held `PAGE_HOLD_MS` after its step ends so its last change (the 🔍
   reaction landing, the last page turning) is seen; failures go straight to the result. Every page
   has the same height, so the dialog never resizes. While characters are saved it docks in the
   bottom corner and drops its backdrop, so the collection fills up in plain view, then comes back
   for the result, which lists every name that was not found. Closing it before Mudae answers the
-  `$mmk` cancels the sync; after that, closing never cancels it, and the button then reopens it ("Syncing…", or "Sync finished" for a result not seen yet). Its open,
+  `$mmkm` cancels the sync; after that, closing never cancels it, and the button then reopens it ("Syncing…", or "Sync finished" for a result not seen yet). Its open,
   close and docking are CSS transitions (`@starting-style`, `allow-discrete`). Progress bars grow
   by `scale`, from a `--progress` custom property.
 - All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.

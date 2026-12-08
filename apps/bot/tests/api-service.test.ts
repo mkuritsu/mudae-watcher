@@ -160,7 +160,7 @@ describe("createApiService", () => {
     });
   });
 
-  it("records a $mmk page", async () => {
+  it("records a $mmkm page", async () => {
     const page = {
       user: {
         userId: "223456789012345678",

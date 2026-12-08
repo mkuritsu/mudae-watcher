@@ -47,7 +47,7 @@ function fill(
   return at((i) => after + Math.floor(((before - after) * (i + 1)) / (count + 1)));
 }
 
-// Claim dates for a `$mmk`'s characters in its order, which is the claim order, oldest first:
+// Claim dates for a `$mmkm`'s characters in its order, which is the claim order, oldest first:
 // `known` holds each one's stored date, or null for a character new to the collection. The fewest
 // known dates change, only those out of order, and the rest are placed between their neighbours.
 export function orderClaimDates(known: ReadonlyArray<number | null>, now: number): Array<number> {

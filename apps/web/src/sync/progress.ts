@@ -54,7 +54,7 @@ export function failedStep(sync: Sync | undefined): SyncPage | null {
   }
 }
 
-// Whether every page of the `$mmk` was read, even if saving its characters then failed.
+// Whether every page of the `$mmkm` was read, even if saving its characters then failed.
 export function readEveryPage(sync: Sync | undefined): boolean {
   return sync?.status === "saving" || sync?.status === "done" || failedStep(sync) === "save";
 }
@@ -113,7 +113,7 @@ export function describeResult(sync: FinishedSync, owner: string | null = null):
     const gone = sync.removed > 0 ? ` ${plural(sync.removed, "character")} left it.` : "";
     return {
       title: "The collection is empty",
-      detail: `${owner === null ? "Your" : whose} $mmk lists no characters.${gone}`,
+      detail: `${owner === null ? "Your" : whose} $mmkm lists no characters.${gone}`,
       tone: "done",
     };
   }
@@ -131,20 +131,20 @@ export function describeResult(sync: FinishedSync, owner: string | null = null):
   switch (sync.reason) {
     case "not-sent":
       return {
-        title: "No $mmk arrived",
-        detail: `Mudae Watcher stopped waiting for ${whose} $mmk after five minutes. ${unchanged}`,
+        title: "No $mmkm arrived",
+        detail: `Mudae Watcher stopped waiting for ${whose} $mmkm after five minutes. ${unchanged}`,
         tone: "failed",
       };
     case "expired":
       return {
         title: "The sync timed out",
-        detail: `Mudae Watcher didn’t see every page of ${whose} $mmk in time. ${unchanged}`,
+        detail: `Mudae Watcher didn’t see every page of ${whose} $mmkm in time. ${unchanged}`,
         tone: "failed",
       };
     case "not-found":
       return {
         title: "No character was found",
-        detail: `None of the names in ${whose} $mmk are in Mudae Watcher’s database. ${unchanged}`,
+        detail: `None of the names in ${whose} $mmkm are in Mudae Watcher’s database. ${unchanged}`,
         tone: "failed",
       };
     case "error":

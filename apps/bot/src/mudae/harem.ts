@@ -11,10 +11,10 @@ export type HaremPage = {
   imageUrl: string | null;
 };
 
-// A sync reads `$mmk`, the harem with each character's kakera value: the bare command shows the
-// sender's harem and a mention someone else's (`$mmk @user`). Anything else can filter the harem
-// (`$mmk Re:Zero`), and a sync must read the whole collection.
-const haremCommandPattern = /^\$(?:mm|mymarry|harem)k(?:\s+<@!?(\d+)>)?$/i;
+// A sync reads `$mmkm`, the harem with each character's kakera value: the bare command shows the
+// sender's harem and a mention someone else's (`$mmkm @user`). Anything else can filter the harem
+// (`$mmkm Re:Zero`), and a sync must read the whole collection.
+const haremCommandPattern = /^\$(?:mm|mymarry|harem)km(?:\s+<@!?(\d+)>)?$/i;
 
 const pageCounterPattern = /(\d+)\s*\/\s*(\d+)/;
 

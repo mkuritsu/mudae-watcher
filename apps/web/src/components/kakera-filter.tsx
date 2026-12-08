@@ -114,7 +114,7 @@ export function KakeraFilter({ characters, range, onChange }: KakeraFilterProps)
       <section className="filter-section kakera-filter" aria-labelledby={titleId}>
         {header}
         <p className="filter-section__empty">
-          No kakera values yet. Claims and syncs with <code>$mmk</code> fill them in.
+          No kakera values yet. Claims and syncs with <code>$mmkm</code> fill them in.
         </p>
       </section>
     );

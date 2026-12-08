@@ -27,7 +27,7 @@ import {
 } from "../sync/progress.ts";
 import type { SyncFeed } from "../sync/use-syncs.ts";
 
-// A member as the dialog shows them, in Discord's mock of the `$mmk`.
+// A member as the dialog shows them, in Discord's mock of the `$mmkm`.
 export type Person = { id: string; username: string; displayName: string; avatarUrl: string };
 
 type SyncWithMudaeProps = {
@@ -39,12 +39,12 @@ type SyncWithMudaeProps = {
 };
 
 const STEPS = [
-  { page: "send", label: "Send $mmk" },
+  { page: "send", label: "Send $mmkm" },
   { page: "read", label: "Turn pages" },
   { page: "save", label: "Add characters" },
 ] as const satisfies ReadonlyArray<{ page: SyncPage; label: string }>;
 
-// Pages a $mmk has at most for one dot each; past that, a bar.
+// Pages a $mmkm has at most for one dot each; past that, a bar.
 const MAX_PIPS = 20;
 const PILE_TILTS = 5;
 
@@ -128,7 +128,7 @@ function useNow(ticking: boolean) {
 }
 
 // Syncing a collection with its owner's harem: the button starts a sync (or shows the viewer's
-// running one) in a dialog that walks through its steps. The viewer sends `$mmk`, or `$mmk @owner`
+// running one) in a dialog that walks through its steps. The viewer sends `$mmkm`, or `$mmkm @owner`
 // for someone else's collection; anyone else syncing it meanwhile does so on their own. While the characters are saved, the dialog steps aside to the corner so the
 // collection can be watched filling up behind it.
 export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaeProps) {
@@ -192,7 +192,7 @@ export function SyncWithMudae({ guildId, viewer, owner, feed }: SyncWithMudaePro
     start.mutate();
   }
 
-  // Closing the dialog before Mudae answered the `$mmk` gives the sync up.
+  // Closing the dialog before Mudae answered the `$mmkm` gives the sync up.
   function abandon(syncId: string) {
     setSeen((previous) => new Set([...previous, syncId]));
     cancel.mutate();
@@ -374,7 +374,7 @@ function PageText({ title, children }: { title: string; children: ReactNode }) {
 
 type SendPageProps = {
   sync: Sync | undefined;
-  // Who sends the `$mmk`.
+  // Who sends the `$mmkm`.
   viewer: Person;
   owner: Person;
   error: string | null;
@@ -395,20 +395,20 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
 
   const ownHarem = viewer.id === owner.id;
   // Discord turns `<@id>` into a mention when the message is sent.
-  const command = ownHarem ? "$mmk" : `$mmk <@${owner.id}>`;
+  const command = ownHarem ? "$mmkm" : `$mmkm <@${owner.id}>`;
   const { copied, copy } = useCopy(command, "command");
   const where = "in any channel of this server Mudae Watcher can see";
 
   return (
     <>
-      <PageText title={found ? "Spotted your $mmk" : "Send $mmk in Discord"}>
+      <PageText title={found ? "Spotted your $mmkm" : "Send $mmkm in Discord"}>
         {ownHarem ? (
           <>
-            Just <code>$mmk</code>, {where}.
+            Just <code>$mmkm</code>, {where}.
           </>
         ) : (
           <>
-            Mention {owner.displayName}: <code>$mmk @{owner.username}</code>, {where}.
+            Mention {owner.displayName}: <code>$mmkm @{owner.username}</code>, {where}.
           </>
         )}{" "}
         It reacts with 🔍 when it spots it.
@@ -424,7 +424,7 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
         <div className="discord-message__body" aria-hidden="true">
           <span className="discord-message__author">{viewer.displayName}</span>
           <span className="discord-message__content">
-            $mmk
+            $mmkm
             {ownHarem ? null : (
               <>
                 {" "}
@@ -477,7 +477,7 @@ function SendPage({ sync, viewer, owner, error, busy, onCancel, onRetry }: SendP
   );
 }
 
-// The five minutes the bot waits for the `$mmk`, draining.
+// The five minutes the bot waits for the `$mmkm`, draining.
 function Countdown({
   waiting,
   found,
@@ -543,7 +543,7 @@ function ReadPage({ sync, current, cancelling, onCancel }: ReadPageProps) {
   ) {
     setLast({ pagesRead: sync.pagesRead, pageCount: sync.pageCount });
   }
-  // The thumbnail of the `$mmk` itself; a placeholder until one arrives, or if it fails to load.
+  // The thumbnail of the `$mmkm` itself; a placeholder until one arrives, or if it fails to load.
   const [image, setImage] = useState<string | null>(null);
   const [brokenImage, setBrokenImage] = useState<string | null>(null);
   const thumbnail = sync?.status === "reading" || sync?.status === "saving" ? sync.imageUrl : null;
@@ -559,7 +559,7 @@ function ReadPage({ sync, current, cancelling, onCancel }: ReadPageProps) {
   return (
     <>
       <PageText title={complete ? "Every page read" : "Turn every page"}>
-        Flip through your <code>$mmk</code> with Mudae’s arrows, all the way to the last page.
+        Flip through your <code>$mmkm</code> with Mudae’s arrows, all the way to the last page.
       </PageText>
       <div className="page-turn">
         <PageStack
@@ -604,7 +604,7 @@ const TURN: Array<Keyframe> = [
   { opacity: 0, translate: "-70% -8%", rotate: "-14deg" },
 ];
 
-// A pile of `$mmk` pages: each page read turns the top one away.
+// A pile of `$mmkm` pages: each page read turns the top one away.
 function PageStack({
   cover,
   turns,
@@ -864,7 +864,7 @@ function useCopy(text: string, what: string) {
   return { copied, copy };
 }
 
-// Every name of the `$mmk` that matched no character, or several, and was left out.
+// Every name of the `$mmkm` that matched no character, or several, and was left out.
 function MissingNames({ names }: { names: ReadonlyArray<string> }) {
   const { copied, copy } = useCopy(names.join("\n"), "names");
   const titleId = useId();

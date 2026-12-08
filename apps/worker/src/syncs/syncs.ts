@@ -56,7 +56,7 @@ function guildTag(guildId: string) {
   return `guild:${guildId}`;
 }
 
-// The one place that coordinates syncs: it tells the bot which `$mmk` to read, collects its pages,
+// The one place that coordinates syncs: it tells the bot which `$mmkm` to read, collects its pages,
 // has the guild match the names in the catalog and save them a batch at a time, and streams every
 // step, and every character added, to the website. Its WebSockets hibernate (pings are answered without waking it), and everything it
 // knows is in storage, so it can be evicted between any two events. Since it holds the bot's
@@ -136,8 +136,8 @@ export class Syncs extends DurableObject<Env> {
     );
   }
 
-  // The bot listens for the requester's `$mmk` of `userId`'s harem from now until the sync's first
-  // deadline. Other members may be syncing the same collection meanwhile, each with their own `$mmk`.
+  // The bot listens for the requester's `$mmkm` of `userId`'s harem from now until the sync's first
+  // deadline. Other members may be syncing the same collection meanwhile, each with their own `$mmkm`.
   async startHarem(guildId: string, userId: string, requesterId: string): Promise<StartResult> {
     const existing = this.activeSync(guildId, userId, requesterId);
     if (existing) {
@@ -219,7 +219,7 @@ export class Syncs extends DurableObject<Env> {
   }
 
   // Saves the characters a batch at a time, so the website can show the collection fill up, then
-  // takes away what the `$mmk` no longer lists. Unless not one name matched: then nothing changes.
+  // takes away what the `$mmkm` no longer lists. Unless not one name matched: then nothing changes.
   private async commit(
     record: SyncRecord,
     characters: ReadonlyArray<HaremCharacter>,

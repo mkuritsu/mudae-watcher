@@ -202,7 +202,7 @@ async function recordTrade(c: Context<{ Bindings: Env }, "/guilds/:guildId/trade
   return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
-// The bot keeps this socket open to learn whose `$mmk` to read (see `Syncs`).
+// The bot keeps this socket open to learn whose `$mmkm` to read (see `Syncs`).
 async function syncSocket(c: Context<{ Bindings: Env }>) {
   if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
     return c.json({ error: "Expected a WebSocket upgrade" } satisfies ApiError, 426);

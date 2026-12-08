@@ -5,7 +5,7 @@ import { haremCommandOwner } from "./mudae/harem.ts";
 // Mudae answers within seconds; an older command is assumed to have gone unanswered.
 export const COMMAND_WINDOW_MS = 15_000;
 
-// `userId` owns the harem; `requesterId` sends the `$mmk`.
+// `userId` owns the harem; `requesterId` sends the `$mmkm`.
 export type HaremTarget = ListeningSync;
 
 export type UserMessage = {
@@ -24,7 +24,7 @@ export type MudaeMessage = {
   at: number;
 };
 
-// `commandId`: the user's `$mmk` message that Mudae answered.
+// `commandId`: the user's `$mmkm` message that Mudae answered.
 export type HaremReply = { target: HaremTarget; commandId: string };
 
 type PendingCommand = { target: HaremTarget; messageId: string; at: number };
@@ -33,9 +33,9 @@ function commandKey(guildId: string, requesterId: string, ownerId: string) {
   return `${guildId}:${requesterId}:${ownerId}`;
 }
 
-// Finds the `$mmk` replies of the harems whose syncs the worker is waiting for, each sent by the
+// Finds the `$mmkm` replies of the harems whose syncs the worker is waiting for, each sent by the
 // member who started the sync. Mudae does not say who a harem belongs to, so a reply is matched to
-// the oldest `$mmk` sent before it in its channel.
+// the oldest `$mmkm` sent before it in its channel.
 export class HaremTracker {
   private listening = new Map<string, HaremTarget>();
   private readonly commands = new Map<string, Array<PendingCommand>>();
@@ -72,7 +72,7 @@ export class HaremTracker {
     return true;
   }
 
-  // The sync a new Mudae message belongs to, if it answers a pending `$mmk`.
+  // The sync a new Mudae message belongs to, if it answers a pending `$mmkm`.
   claimReply(message: MudaeMessage): HaremReply | null {
     const pending = this.recentCommands(message.channelId, message.at);
     const command = pending.shift();

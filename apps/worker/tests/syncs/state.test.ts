@@ -44,7 +44,7 @@ function page(pageNumber: number, overrides: Partial<PageInput> = {}): PageInput
 }
 
 describe("newSync", () => {
-  it("waits five minutes for a $mmk", () => {
+  it("waits five minutes for a $mmkm", () => {
     expect(harem()).toMatchObject({ phase: { status: "waiting" }, expiresAt: now + WAIT_MS });
   });
 });
@@ -54,14 +54,14 @@ describe("pageStep", () => {
     expect(pageStep(harem(), page(2), now)).toEqual({ restart: true });
   });
 
-  it("continues the $mmk being read", () => {
+  it("continues the $mmkm being read", () => {
     const reading = readPages(harem(), page(1), 1, now);
 
     expect(pageStep(reading, page(2), now)).toEqual({ restart: false });
   });
 
   it.each([
-    ["a new $mmk", { messageId: "m2" }],
+    ["a new $mmkm", { messageId: "m2" }],
     ["a different page count", { pageCount: 3 }],
   ])("starts over on %s", (_, change) => {
     const reading = readPages(harem(), page(1), 1, now);
@@ -138,7 +138,7 @@ describe("saveBatch", () => {
 });
 
 describe("expire", () => {
-  it("stops waiting for a $mmk after five minutes", () => {
+  it("stops waiting for a $mmkm after five minutes", () => {
     const record = expire(harem(), now + WAIT_MS);
 
     expect(record.phase).toEqual({ status: "failed", reason: "not-sent" });
@@ -146,7 +146,7 @@ describe("expire", () => {
     expect(listeningSyncs([record])).toEqual([]);
   });
 
-  it("stops reading a $mmk whose pages stopped turning", () => {
+  it("stops reading a $mmkm whose pages stopped turning", () => {
     const record = expire(readPages(harem(), page(1), 1, now), now + READ_MS);
 
     expect(record.phase).toMatchObject({ status: "failed", reason: "expired" });
@@ -172,7 +172,7 @@ describe("expire", () => {
 });
 
 describe("listeningSyncs", () => {
-  it("lists only the syncs that wait for or read a $mmk", () => {
+  it("lists only the syncs that wait for or read a $mmkm", () => {
     const waiting = harem();
     const reading = readPages(harem({ id: "sync-2", userId: "2", requesterId }), page(1), 1, now);
     const saving = startSaving(harem({ id: "sync-3" }), 10, now);
@@ -229,7 +229,7 @@ describe("toSync", () => {
     expect(toSync(done, names)).toMatchObject({ status: "done", missing: names });
   });
 
-  it("tells whose collection it changes and who sends the $mmk", () => {
+  it("tells whose collection it changes and who sends the $mmkm", () => {
     expect(toSync(harem({ requesterId }))).toMatchObject({ userId, requesterId });
   });
 

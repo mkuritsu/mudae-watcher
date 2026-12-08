@@ -31,7 +31,7 @@ export type ClaimResult =
   | { status: "claimed"; character: OwnedCharacter }
   | { status: "unknown-character" };
 
-// One batch of a `$mmk`'s names: `kept` are the IDs of every character matched, `added` those
+// One batch of a `$mmkm`'s names: `kept` are the IDs of every character matched, `added` those
 // that were not the user's yet, and `missing` the names that matched no character, or several.
 export type HaremBatch = {
   added: Array<OwnedCharacter>;
@@ -209,7 +209,7 @@ export class Guild extends DurableObject<Env> {
       .toSorted(compareByName);
   }
 
-  // Gives the user these characters, part of their `$mmk` (see `finishHarem`, which dates the new
+  // Gives the user these characters, part of their `$mmkm` (see `finishHarem`, which dates the new
   // ones), and saves their kakera.
   async saveHaremBatch(
     user: GuildUser,
@@ -220,7 +220,7 @@ export class Guild extends DurableObject<Env> {
     return { added, kept: found.map(({ character }) => character.characterId), missing };
   }
 
-  // Once every batch of a `$mmk` is saved, with `characterIds` in its order (the claim order) and
+  // Once every batch of a `$mmkm` is saved, with `characterIds` in its order (the claim order) and
   // `addedIds` the ones its batches added: the user loses the characters it did not list, and the
   // claim dates follow its order. Returns how many they lost.
   finishHarem(

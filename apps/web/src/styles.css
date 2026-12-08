@@ -2194,7 +2194,7 @@ a.server-card:hover .server-card__light {
   background: var(--danger-soft);
 }
 
-/* Step 1: the `$mmk` as Discord shows it, typed in once; the bot's 🔍 lands on it when spotted. */
+/* Step 1: the `$mmkm` as Discord shows it, typed in once; the bot's 🔍 lands on it when spotted. */
 .discord-message {
   display: grid;
   grid-template-columns: 40px 1fr auto;
@@ -2303,7 +2303,7 @@ a.server-card:hover .server-card__light {
   }
 }
 
-/* The time left for the `$mmk`, draining: a Web Animation scales the fill down to nothing. */
+/* The time left for the `$mmkm`, draining: a Web Animation scales the fill down to nothing. */
 .countdown {
   display: flex;
   align-items: center;
@@ -2340,7 +2340,7 @@ a.server-card:hover .server-card__light {
   text-align: right;
 }
 
-/* Step 2: a pile of `$mmk` pages; each page read turns the top one away. */
+/* Step 2: a pile of `$mmkm` pages; each page read turns the top one away. */
 .page-turn {
   display: flex;
   align-items: center;

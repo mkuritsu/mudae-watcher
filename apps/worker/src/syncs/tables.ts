@@ -25,7 +25,7 @@ const PageCharacters = z.compile(
   z.array(z.object({ name: z.string(), kakera: z.int().nullable() })),
 );
 
-// The pages of each `$mmk` being read and the names each sync could not match, which grow with the
+// The pages of each `$mmkm` being read and the names each sync could not match, which grow with the
 // size of the harem.
 export class SyncTables {
   private readonly storage: DurableObjectStorage;
@@ -42,7 +42,7 @@ export class SyncTables {
     return this.storage.sql;
   }
 
-  // Returns how many pages of the `$mmk` are now read.
+  // Returns how many pages of the `$mmkm` are now read.
   savePage(
     syncId: string,
     page: number,

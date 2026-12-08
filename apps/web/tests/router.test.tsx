@@ -1003,14 +1003,14 @@ describe("syncing with Mudae", () => {
     expect(new URL(socket.url).protocol).toBe("ws:");
   });
 
-  it("starts a sync in a dialog that asks for a $mmk", async () => {
+  it("starts a sync in a dialog that asks for a $mmkm", async () => {
     routes.set(`POST ${syncsPath()}`, () => Response.json({ sync: waiting }, { status: 201 }));
     renderApp(`/servers/${harem.id}`);
 
     fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Sync with Mudae" });
-    expect(within(dialog).getByRole("heading", { name: "Send $mmk in Discord" })).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Send $mmkm in Discord" })).toBeTruthy();
     await vi.waitFor(() => {
       expect(requests).toContain(`POST ${syncsPath()}`);
     });
@@ -1047,7 +1047,7 @@ describe("syncing with Mudae", () => {
     const cover = dialog.querySelector<HTMLImageElement>(".page-sheet--top .page-sheet__cover");
     expect(cover?.src).toBe(imageUrl);
     expect(cover?.referrerPolicy).toBe("no-referrer");
-    expect(within(dialog).queryByRole("heading", { name: "Send $mmk in Discord" })).toBeNull();
+    expect(within(dialog).queryByRole("heading", { name: "Send $mmkm in Discord" })).toBeNull();
 
     socket.receive([
       { ...sync, status: "saving", processed: 25, total: 80, added: 20, missingCount: 1, imageUrl },
@@ -1070,11 +1070,11 @@ describe("syncing with Mudae", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Syncing…" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Sync with Mudae" });
-    expect(within(dialog).getByRole("heading", { name: "Send $mmk in Discord" })).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Send $mmkm in Discord" })).toBeTruthy();
     expect(requests).not.toContain(`POST ${syncsPath()}`);
   });
 
-  it("cancels a sync that waits for a $mmk", async () => {
+  it("cancels a sync that waits for a $mmkm", async () => {
     routes.set(`DELETE ${syncsPath()}/current`, () => new Response(null, { status: 204 }));
     renderApp(`/servers/${harem.id}`);
     const socket = await syncSocket();
@@ -1341,7 +1341,7 @@ describe("other members' collections", () => {
     expect(new URL(socket.url).pathname).toBe(`${syncsPath(rem.id)}/socket`);
   });
 
-  it("syncs another member's collection from the $mmk that mentions them", async () => {
+  it("syncs another member's collection from the $mmkm that mentions them", async () => {
     routes.set(`POST ${syncsPath(rem.id)}`, () =>
       Response.json({ sync: { ...waiting, userId: rem.id } }, { status: 201 }),
     );
@@ -1350,8 +1350,8 @@ describe("other members' collections", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Sync with Mudae" });
-    expect(within(dialog).getByRole("heading", { name: "Send $mmk in Discord" })).toBeTruthy();
-    expect(within(dialog).getByText("$mmk @rem")).toBeTruthy();
+    expect(within(dialog).getByRole("heading", { name: "Send $mmkm in Discord" })).toBeTruthy();
+    expect(within(dialog).getByText("$mmkm @rem")).toBeTruthy();
     await vi.waitFor(() => {
       expect(requests).toContain(`POST ${syncsPath(rem.id)}`);
     });

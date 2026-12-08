@@ -2,16 +2,16 @@ import type { Sync, SyncFailure } from "@mudae-watcher/api-contract";
 import type { GuildUser, ListeningSync } from "@mudae-watcher/service-contract";
 
 const MINUTE_MS = 60_000;
-// To run `$mmk` once the website asks for it.
+// To run `$mmkm` once the website asks for it.
 export const WAIT_MS = 5 * MINUTE_MS;
-// Between two pages of the `$mmk`.
+// Between two pages of the `$mmkm`.
 export const READ_MS = 3 * MINUTE_MS;
 // Between two batches of saved characters.
 export const SAVE_MS = 5 * MINUTE_MS;
 // A finished sync is shown to its requester until then, or until they start the next one.
 export const KEEP_FINISHED_MS = 24 * 60 * MINUTE_MS;
 
-// The pages of a sync's `$mmk` and the names it could not match live in the `Syncs` SQL tables, so
+// The pages of a sync's `$mmkm` and the names it could not match live in the `Syncs` SQL tables, so
 // a record stays small however many characters it holds.
 export type SyncPhase =
   | { status: "waiting" }
@@ -25,11 +25,11 @@ export type SyncRecord = {
   guildId: string;
   // Whose collection it changes.
   userId: string;
-  // Who sends the `$mmk`: the owner, or another member with `$mmk @owner`.
+  // Who sends the `$mmkm`: the owner, or another member with `$mmkm @owner`.
   requesterId: string;
-  // Saved with the characters; the bot sends it with the `$mmk`.
+  // Saved with the characters; the bot sends it with the `$mmkm`.
   user: GuildUser | null;
-  // The thumbnail of the `$mmk` page read last.
+  // The thumbnail of the `$mmkm` page read last.
   imageUrl: string | null;
   createdAt: number;
   updatedAt: number;
@@ -51,7 +51,7 @@ export function isActive(record: SyncRecord): boolean {
   return status === "waiting" || status === "reading" || status === "saving";
 }
 
-// Until its `$mmk` is read or it times out.
+// Until its `$mmkm` is read or it times out.
 export function isListening(record: SyncRecord): boolean {
   const { status } = record.phase;
   return status === "waiting" || status === "reading";
@@ -111,7 +111,7 @@ export function newSync(
   };
 }
 
-// Whether a page continues the `$mmk` being read or starts reading over: the user may run `$mmk`
+// Whether a page continues the `$mmkm` being read or starts reading over: the user may run `$mmkm`
 // again, or claim someone mid-sync, and a new message or page count means a different list.
 export function pageStep(
   record: SyncRecord,

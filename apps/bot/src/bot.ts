@@ -23,7 +23,7 @@ import { RollTracker } from "./roll-tracker.ts";
 import { SyncLink } from "./sync-link.ts";
 
 const maxHandledMessages = 1000;
-// Tells the user Mudae Watcher picked up the `$mmk` of their sync.
+// Tells the user Mudae Watcher picked up the `$mmkm` of their sync.
 const HAREM_REACTION = "🔍";
 
 type GuildMessage = Message<true>;
@@ -41,7 +41,7 @@ async function reactToHaremCommand(message: GuildMessage, commandId: string) {
   try {
     await message.channel.messages.react(commandId, HAREM_REACTION);
   } catch (error: unknown) {
-    console.warn("[sync] could not react to the $mmk", { commandId, error });
+    console.warn("[sync] could not react to the $mmkm", { commandId, error });
   }
 }
 
@@ -99,7 +99,7 @@ export async function startBot(config: Config) {
     token: config.apiService.apiToken,
     onListening: (syncs) => {
       harems.setListening(syncs);
-      console.info("[sync] listening for $mmk", { syncs });
+      console.info("[sync] listening for $mmkm", { syncs });
     },
     onGiveUp: () => {
       exitForRestart("Lost the sync connection to the worker");
@@ -211,7 +211,7 @@ export async function startBot(config: Config) {
   ): Promise<boolean> {
     const member = await message.guild.members.fetch(target.userId).catch(() => null);
     if (!member) {
-      console.warn("[sync] the $mmk's owner is not a member", { messageId: message.id, target });
+      console.warn("[sync] the $mmkm's owner is not a member", { messageId: message.id, target });
       return false;
     }
     const accepted = await api.recordHaremPage(target.syncId, {
@@ -220,7 +220,7 @@ export async function startBot(config: Config) {
       messageId: message.id,
       ...page,
     });
-    console.info("[sync] $mmk page", {
+    console.info("[sync] $mmkm page", {
       messageId: message.id,
       ...target,
       page: page.page,
@@ -248,8 +248,8 @@ export async function startBot(config: Config) {
         at: message.createdTimestamp,
       });
     if (page && reply) {
-      // Kept until the $mmk parser has been checked against real harems.
-      console.info("[sync] $mmk reply", { messageId: message.id, embeds: message.embeds });
+      // Kept until the $mmkm parser has been checked against real harems.
+      console.info("[sync] $mmkm reply", { messageId: message.id, embeds: message.embeds });
       if (await recordHaremPage(message, reply.target, page)) {
         await reactToHaremCommand(message, reply.commandId);
       }
@@ -265,7 +265,7 @@ export async function startBot(config: Config) {
     if (page) {
       await recordHaremPage(message, target, page);
     } else {
-      console.warn("[sync] unrecognised $mmk page", {
+      console.warn("[sync] unrecognised $mmkm page", {
         messageId: message.id,
         embeds: message.embeds,
       });
@@ -285,7 +285,7 @@ export async function startBot(config: Config) {
       at: message.createdTimestamp,
     });
     if (noted) {
-      console.info("[sync] $mmk sent", { messageId: message.id, userId: message.author.id });
+      console.info("[sync] $mmkm sent", { messageId: message.id, userId: message.author.id });
     }
   }
 
@@ -349,7 +349,7 @@ export async function startBot(config: Config) {
 
   client.on(Events.MessageUpdate, (_oldMessage, newMessage) => {
     handleHaremEdit(newMessage).catch((error: unknown) => {
-      console.error("Failed to read a $mmk page:", error);
+      console.error("Failed to read a $mmkm page:", error);
     });
     // Mudae may post the end of a divorce, gift or trade by editing its confirmation prompt.
     handleMudaeMessage(newMessage).catch((error: unknown) => {
@@ -364,7 +364,7 @@ export async function startBot(config: Config) {
     noteHaremCommand(message);
     noteRoll(message);
     handleHaremReply(message).catch((error: unknown) => {
-      console.error("Failed to read a $mmk:", error);
+      console.error("Failed to read a $mmkm:", error);
     });
     handleMudaeMessage(message).catch((error: unknown) => {
       console.error("Failed to handle a Mudae divorce, gift or trade:", error);

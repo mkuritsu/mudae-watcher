@@ -200,18 +200,18 @@ describe("describeResult", () => {
       "1,200 characters in Nelly’s collection: 3 new, 1 gone.",
     );
     expect(describeResult(failed("not-sent"), "Nelly").detail).toBe(
-      "Mudae Watcher stopped waiting for Nelly’s $mmk after five minutes. Nelly’s collection didn’t change.",
+      "Mudae Watcher stopped waiting for Nelly’s $mmkm after five minutes. Nelly’s collection didn’t change.",
     );
   });
 
   it("says an empty harem leaves the collection empty", () => {
     expect(describeResult(empty(0), "Jay")).toEqual({
       title: "The collection is empty",
-      detail: "Jay’s $mmk lists no characters.",
+      detail: "Jay’s $mmkm lists no characters.",
       tone: "done",
     });
     expect(describeResult(empty(2)).detail).toBe(
-      "Your $mmk lists no characters. 2 characters left it.",
+      "Your $mmkm lists no characters. 2 characters left it.",
     );
   });
 
@@ -220,7 +220,7 @@ describe("describeResult", () => {
   });
 
   it.each([
-    ["not-sent", "No $mmk arrived"],
+    ["not-sent", "No $mmkm arrived"],
     ["expired", "The sync timed out"],
     ["not-found", "No character was found"],
     ["error", "The sync failed"],

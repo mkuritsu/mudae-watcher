@@ -1140,7 +1140,7 @@ describe("POST /api/guilds/:guildId/members", () => {
 });
 
 describe("POST /api/guilds/:guildId/members/:userId/syncs", () => {
-  it("starts listening for the user's $mmk", async () => {
+  it("starts listening for the user's $mmkm", async () => {
     await storeSession();
     memberOf();
 
@@ -1154,7 +1154,7 @@ describe("POST /api/guilds/:guildId/members/:userId/syncs", () => {
     });
   });
 
-  it("starts listening for the user's $mmk of another member's harem", async () => {
+  it("starts listening for the user's $mmkm of another member's harem", async () => {
     await storeSession();
     memberOf();
     users = [otherUser];

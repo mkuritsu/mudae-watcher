@@ -55,7 +55,7 @@ export function reconnectDelay(failures: number): number {
 
 export const MAX_RECONNECTS = RECONNECT.attempts;
 
-// Keeps a WebSocket open to the worker, which tells the bot whose `$mmk` to read and asks it about
+// Keeps a WebSocket open to the worker, which tells the bot whose `$mmkm` to read and asks it about
 // the guilds' members, which only the bot can see. It reconnects with a growing delay, pings to
 // notice a connection that died silently, and gives up after MAX_RECONNECTS attempts in a row
 // that never opened.
