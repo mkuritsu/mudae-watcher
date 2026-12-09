@@ -15,6 +15,7 @@ function valued(kakera: number | null): CollectionCharacter {
   return {
     id: String(kakera),
     name: "Someone",
+    uniqueName: "Someone",
     series: "Series",
     claimedAt: "2026-12-01T12:00:00.000Z",
     imageUrl: null,

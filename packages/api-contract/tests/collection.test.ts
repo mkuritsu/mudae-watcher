@@ -5,6 +5,7 @@ import { GetCollectionResponse } from "../src/collection.ts";
 const character = {
   id: "7097270",
   name: "Some Character",
+  uniqueName: "Some Character",
   series: "Some Series",
   claimedAt: "2026-12-05T12:00:00.000Z",
   imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",

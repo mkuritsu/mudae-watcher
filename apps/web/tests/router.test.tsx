@@ -48,6 +48,7 @@ const characters: Array<CollectionCharacter> = [
   {
     id: "7097270",
     name: "Some Character",
+    uniqueName: "Some Character {SS}",
     series: "Some Series",
     claimedAt: "2026-12-05T12:00:00.000Z",
     imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
@@ -57,6 +58,7 @@ const characters: Array<CollectionCharacter> = [
   {
     id: "1234567",
     name: "Another Character",
+    uniqueName: "Another Character",
     series: "Another Series",
     claimedAt: "2026-12-04T12:00:00.000Z",
     imageUrl: null,
@@ -76,6 +78,7 @@ const remsCharacters: Array<CollectionCharacter> = [
   {
     id: "4444444",
     name: "Rem's Pick",
+    uniqueName: "Rem's Pick",
     series: "Re:Zero",
     claimedAt: "2026-12-03T12:00:00.000Z",
     imageUrl: null,
@@ -206,6 +209,7 @@ function withPriceyCharacter() {
   const pricey: CollectionCharacter = {
     id: "7654321",
     name: "Pricey Character",
+    uniqueName: "Pricey Character",
     series: "Another Series",
     claimedAt: "2026-12-02T12:00:00.000Z",
     imageUrl: null,
@@ -585,6 +589,75 @@ describe("server page", () => {
     expect(stored?.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect(COVERS.map(({ image }) => image)).toContain(placeholder?.getAttribute("src"));
     expect(placeholder?.getAttribute("referrerpolicy")).toBe("no-referrer");
+  });
+
+  it("copies unique names: a click replaces them, a shift-click adds or removes one", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    renderApp(`/servers/${harem.id}`);
+    const collection = await screen.findByRole("region", { name: "Your collection" });
+    const some = within(collection).getByRole("button", { name: "Some Character" });
+    const another = within(collection).getByRole("button", { name: "Another Character" });
+    const notice = screen.getByRole("status");
+
+    fireEvent.click(some);
+
+    await vi.waitFor(() => {
+      expect(some.hasAttribute("data-copied")).toBe(true);
+    });
+    expect(writeText).toHaveBeenLastCalledWith("Some Character {SS}");
+    expect(notice.textContent).toBe("CopiedSome Character {SS}");
+
+    fireEvent.click(another, { shiftKey: true });
+
+    await vi.waitFor(() => {
+      expect(another.hasAttribute("data-copied")).toBe(true);
+    });
+    expect(writeText).toHaveBeenLastCalledWith("Some Character {SS}$Another Character");
+    expect(some.hasAttribute("data-copied")).toBe(true);
+    expect(notice.textContent).toBe("Copied 2 namesSome Character {SS}$Another Character");
+
+    fireEvent.click(some, { shiftKey: true });
+
+    await vi.waitFor(() => {
+      expect(some.hasAttribute("data-copied")).toBe(false);
+    });
+    expect(writeText).toHaveBeenLastCalledWith("Another Character");
+    expect(notice.textContent).toBe("Removed, 1 name leftSome Character {SS}");
+
+    fireEvent.click(some, { shiftKey: true });
+
+    await vi.waitFor(() => {
+      expect(some.hasAttribute("data-copied")).toBe(true);
+    });
+    expect(writeText).toHaveBeenLastCalledWith("Another Character$Some Character {SS}");
+
+    fireEvent.click(another);
+
+    await vi.waitFor(() => {
+      expect(some.hasAttribute("data-copied")).toBe(false);
+    });
+    expect(writeText).toHaveBeenLastCalledWith("Another Character");
+    expect(another.hasAttribute("data-copied")).toBe(true);
+    writeText.mockRestore();
+  });
+
+  it("says so when a name could not be copied", async () => {
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValue(new Error("Not allowed"));
+    vi.spyOn(console, "error").mockReturnValue();
+    renderApp(`/servers/${harem.id}`);
+    const collection = await screen.findByRole("region", { name: "Your collection" });
+    const some = within(collection).getByRole("button", { name: "Some Character" });
+
+    fireEvent.click(some);
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("status").textContent).toMatch(/^Couldn’t copy/);
+    });
+    expect(some.hasAttribute("data-copied")).toBe(false);
+    writeText.mockRestore();
+    vi.mocked(console.error).mockRestore();
   });
 
   it("shows a character's kakera value and when it was seen", async () => {
@@ -1114,6 +1187,7 @@ describe("syncing with Mudae", () => {
         {
           id: "5550001",
           name: "Brand New",
+          uniqueName: "Brand New",
           series: "Some Series",
           claimedAt: "2026-12-06T12:01:00.000Z",
           imageUrl: null,
@@ -1369,6 +1443,7 @@ describe("other members' collections", () => {
         {
           id: "5550002",
           name: "Rem's New One",
+          uniqueName: "Rem's New One",
           series: "Re:Zero",
           claimedAt: "2026-12-06T12:01:00.000Z",
           imageUrl: null,

@@ -10,6 +10,7 @@ export function toCollectionCharacter(character: OwnedCharacter): CollectionChar
   return {
     id: character.characterId,
     name: character.name,
+    uniqueName: character.uniqueName,
     series: character.series,
     claimedAt: new Date(character.claimedAt).toISOString(),
     imageUrl: character.imageUrl,

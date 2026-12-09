@@ -71,6 +71,7 @@ function character(id: string, name = `Character ${id}`): CollectionCharacter {
   return {
     id,
     name,
+    uniqueName: name,
     series: "Series",
     claimedAt: "2026-12-06T12:00:00.000Z",
     imageUrl: null,

@@ -319,6 +319,12 @@ rather than code that fights them:
   the card, but its tip sits on a layer over the card (`.character-card-overlay`) that scales with
   it and never tilts, so it always faces the screen. The collection's header shows its kakera total (`totalKakera`; characters
   without a value add nothing), "x of y" when filtered, like the character count.
+  A card's name is a button that copies the character's unique name (`uniqueName` in the
+  collection API), the one Mudae commands take: a click replaces what was copied, a shift-click adds
+  it after a `$`, or removes it if it was copied already (`src/collection/copy-names.ts`, tested;
+  `use-copy-names.ts` keeps the list across members). The names copied turn brass, a cursor tip
+  says how, and a notice (`src/components/copy-notice.tsx`, a `role="status"` portalled into
+  `<body>`) rises at the bottom centre with what was copied or removed, then sinks away.
   Search (Fuse.js, fuzzy over name and series), sort and series and kakera filters are the collection's own state,
   never in the URL (which only holds `member`); `src/collection/browse.ts` is the tested logic behind them. The search
   box folds into its icon while empty; one sort menu holds the field and the direction (kakera

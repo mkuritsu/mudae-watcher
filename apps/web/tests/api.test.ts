@@ -118,6 +118,7 @@ describe("parseSyncEvent", () => {
       {
         id: "1",
         name: "Rem",
+        uniqueName: "Rem",
         series: "Re:Zero",
         claimedAt: "2026-12-06T12:00:00.000Z",
         imageUrl: null,

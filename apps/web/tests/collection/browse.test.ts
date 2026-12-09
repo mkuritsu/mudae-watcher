@@ -24,6 +24,7 @@ function character(
   return {
     id,
     name,
+    uniqueName: name,
     series,
     claimedAt,
     imageUrl: null,

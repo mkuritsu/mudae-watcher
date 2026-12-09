@@ -1,6 +1,7 @@
 import type { CollectionCharacter } from "@mudae-watcher/api-contract";
 import { useEffect, useRef, useState } from "react";
 
+import type { CopyMode } from "../collection/copy-names.ts";
 import { formatKakera, kakeraAge } from "../collection/kakera.ts";
 import { placeholderCover } from "../collection/placeholder-cover.ts";
 import { useCardTilt } from "../collection/use-card-tilt.ts";
@@ -9,6 +10,10 @@ import { KakeraIcon } from "../landing/mudae-icons.tsx";
 
 type CharacterCardProps = {
   character: CollectionCharacter;
+  // Whether the character's unique name is among the names copied last.
+  copied: boolean;
+  onCopyName: (uniqueName: string, mode: CopyMode) => void;
+  copyHintId: string;
 };
 
 const updatedDate = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
@@ -30,7 +35,18 @@ function followBadge(badge: HTMLElement, overlay: HTMLElement, tip: HTMLElement)
   };
 }
 
-export function CharacterCard({ character }: CharacterCardProps) {
+// A short dip as the name is pressed, whichever way it was clicked.
+function press(name: HTMLElement) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return;
+  }
+  name.animate([{ scale: "1" }, { scale: "0.93", offset: 0.35 }, { scale: "1" }], {
+    duration: 320,
+    easing: "cubic-bezier(0.34, 1.4, 0.64, 1)",
+  });
+}
+
+export function CharacterCard({ character, copied, onCopyName, copyHintId }: CharacterCardProps) {
   const tilt = useCardTilt();
   const overlayRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
@@ -84,7 +100,18 @@ export function CharacterCard({ character }: CharacterCardProps) {
           </span>
         )}
         <span className="character-card__info">
-          <span className="character-card__name">{character.name}</span>
+          <button
+            className="character-card__name"
+            type="button"
+            data-copied={copied ? "" : undefined}
+            aria-describedby={copyHintId}
+            onClick={(event) => {
+              press(event.currentTarget);
+              onCopyName(character.uniqueName, event.shiftKey ? "toggle" : "replace");
+            }}
+          >
+            <span className="character-card__name-text">{character.name}</span>
+          </button>
           <span className="character-card__series">{character.series}</span>
         </span>
       </div>

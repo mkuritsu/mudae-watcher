@@ -4,6 +4,8 @@ export const CollectionCharacter = z.compile(
   z.object({
     id: z.string(),
     name: z.string(),
+    // Mudae's unique name, which its commands take ("Rem {DN}" where several share a name).
+    uniqueName: z.string(),
     series: z.string(),
     claimedAt: z.iso.datetime(),
     imageUrl: z.url().nullable(),
