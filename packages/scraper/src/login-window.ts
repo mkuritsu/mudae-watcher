@@ -9,7 +9,8 @@ import { Command } from "commander";
 import puppeteer from "puppeteer";
 import type { Page } from "puppeteer";
 
-import { BASE } from "./browser.ts";
+import { BASE, launchBrowser } from "./browser.ts";
+import { exitOnSignals, onInterrupt } from "./interrupt.ts";
 import { isMudaeCookie, writeSessionFile } from "./login.ts";
 import { baseDirectory, cliArgs, log } from "./util.ts";
 
@@ -81,6 +82,11 @@ async function logInByHand(
     { stdio: "ignore" },
   );
   const exited = once(browser, "exit");
+  const quit = async () => {
+    browser.kill("SIGTERM");
+    await exited;
+  };
+  const stopQuittingOnInterrupt = onInterrupt(quit);
   log("In the Chrome window that opened, log in to mudae.net (with a password or Discord),");
   log("ticking “Remember me”. The window closes by itself once you are logged in.");
   const outcome = await Promise.race([
@@ -88,10 +94,10 @@ async function logInByHand(
     loggedIn.then(() => "logged in" as const),
   ]);
   if (outcome === "logged in") {
-    browser.kill("SIGTERM");
-    await exited;
+    await quit();
     log("Logged in; closed Chrome");
   }
+  stopQuittingOnInterrupt();
 }
 
 async function enableAdultContent(page: Page): Promise<void> {
@@ -125,7 +131,7 @@ async function accountState(page: Page): Promise<{ loggedIn: boolean; adult: boo
 }
 
 async function saveSession(chrome: string, profile: string, out: string): Promise<void> {
-  const browser = await puppeteer.launch({
+  const browser = await launchBrowser({
     executablePath: chrome,
     headless: true,
     userDataDir: profile,
@@ -161,6 +167,9 @@ async function saveSession(chrome: string, profile: string, out: string): Promis
 
 const out = path.resolve(baseDirectory, args.out);
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), "mudae-login-"));
+const removeDirectory = () => fs.rm(directory, { recursive: true, force: true });
+onInterrupt(removeDirectory);
+exitOnSignals();
 const profile = path.join(directory, "profile");
 const server = http.createServer();
 try {
@@ -176,5 +185,5 @@ try {
 } finally {
   server.closeAllConnections();
   server.close();
-  await fs.rm(directory, { recursive: true, force: true });
+  await removeDirectory();
 }

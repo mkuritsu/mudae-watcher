@@ -48,6 +48,7 @@ logs in as that account. A scrape without `--session` warns, in yellow, that it 
 | `src/login.ts`          | Session file: save, read and log the scraper in with it        |
 | `src/login-window.ts`   | Login script: a browser window that saves the session          |
 | `src/browser.ts`        | Puppeteer, in-tab `Fetcher`, `goto` and the series tab pool    |
+| `src/interrupt.ts`      | Cleanup on Ctrl+C, termination or a closed terminal            |
 | `src/sitemap.ts`        | Character list from `sitemap.xml` (ids, unique names, lastmod) |
 | `src/html.ts`           | HTML parsing helpers (linkedom) shared by the extractors       |
 | `src/extract-html.ts`   | Character extractor from page HTML (runs in Node)              |

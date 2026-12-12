@@ -1,7 +1,8 @@
 import puppeteer from "puppeteer";
-import type { Browser, Page } from "puppeteer";
+import type { Browser, LaunchOptions, Page } from "puppeteer";
 import type { z } from "zod";
 
+import { onInterrupt } from "./interrupt.ts";
 import { errorMessage, log, sleep } from "./util.ts";
 import type { RateLimiter } from "./util.ts";
 
@@ -15,12 +16,24 @@ export interface Session {
   limiter: RateLimiter;
 }
 
-export async function launch(headed: boolean, limiter: RateLimiter): Promise<Session> {
+export async function launchBrowser(options: LaunchOptions): Promise<Browser> {
   const browser = await puppeteer.launch({
-    headless: !headed,
+    ...options,
+    // Chrome quits when its pipe closes, so it cannot outlive this process even on SIGKILL.
+    pipe: true,
+    handleSIGHUP: false,
     handleSIGINT: false,
     handleSIGTERM: false,
   });
+  browser.once(
+    "disconnected",
+    onInterrupt(() => browser.close()),
+  );
+  return browser;
+}
+
+export async function launch(headed: boolean, limiter: RateLimiter): Promise<Session> {
+  const browser = await launchBrowser({ headless: !headed });
   const userAgent = (await browser.userAgent()).replace("HeadlessChrome", "Chrome");
   return { browser, userAgent, limiter };
 }

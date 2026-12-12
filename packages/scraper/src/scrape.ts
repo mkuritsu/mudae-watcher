@@ -29,6 +29,7 @@ import type { PoolOptions, Session } from "./browser.ts";
 import { imageDownloader } from "./download.ts";
 import { extractCharacterFromHtml } from "./extract-html.ts";
 import { extractSeriesFromHtml } from "./extract-series.ts";
+import { exitOnSignals, onInterrupt } from "./interrupt.ts";
 import { logIn, readSessionFile } from "./login.ts";
 import { SeriesStore } from "./series-store.ts";
 import { forEachSitemapBatch } from "./sitemap.ts";
@@ -251,17 +252,10 @@ async function scrapeCharacters(
   } else if (discardedJournal) {
     log(`Discarded ${journalFile} from an interrupted run (pass --resume to continue it)`);
   }
-  const stopOnSignal = async () => {
-    log(`Interrupted; progress is saved in ${journalFile}. Re-run with --resume to continue.`);
+  const stopSavingOnInterrupt = onInterrupt(async () => {
     await store.close();
-    await session.browser.close().catch(() => {});
-    process.exit(130);
-  };
-  const onSignal = () => {
-    void stopOnSignal();
-  };
-  process.once("SIGINT", onSignal);
-  process.once("SIGTERM", onSignal);
+    log(`Progress is saved in ${journalFile}. Re-run with --resume to continue.`);
+  });
 
   let scraped = 0;
   const failures = new Map<string, { job: CharacterJob; error: string; gone: boolean }>();
@@ -390,8 +384,7 @@ async function scrapeCharacters(
     }
   } finally {
     clearInterval(progress);
-    process.off("SIGINT", onSignal);
-    process.off("SIGTERM", onSignal);
+    stopSavingOnInterrupt();
     await store.close();
     await fetcher.close();
   }
@@ -627,6 +620,7 @@ async function main(): Promise<void> {
   }
 }
 
+exitOnSignals();
 try {
   await main();
 } catch (error) {
