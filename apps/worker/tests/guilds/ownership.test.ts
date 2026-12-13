@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { OwnedCharacterRef } from "../../src/guilds/ownership.ts";
-import { planDivorce, planGift, planTrade } from "../../src/guilds/ownership.ts";
+import {
+  HAREM_PAGE_SIZE,
+  planDivorce,
+  planGift,
+  planPageGift,
+  planTrade,
+} from "../../src/guilds/ownership.ts";
 
 type Stored = OwnedCharacterRef & { name: string };
 
@@ -65,6 +71,41 @@ describe("planGift", () => {
       removals: [],
       unknown: ["Rin", "Nobody"],
     });
+  });
+});
+
+describe("planPageGift", () => {
+  const harem = Array.from({ length: 2 * HAREM_PAGE_SIZE + 3 }, (_, index) => ({
+    characterId: String(index),
+    ownerId: alice,
+  }));
+  const movedIds = (pages: ReadonlyArray<number>) =>
+    planPageGift(bob, pages, harem).moves.map(({ character }) => Number(character.characterId));
+
+  it("moves the characters of the page to the recipient", () => {
+    const plan = planPageGift(bob, [2], harem);
+
+    expect(plan.moves).toEqual(
+      harem.slice(15, 30).map((character) => ({ character, ownerId: bob })),
+    );
+    expect(plan.removals).toEqual([]);
+    expect(plan.unknown).toEqual([]);
+  });
+
+  it("moves what a shorter last page holds", () => {
+    expect(movedIds([3])).toEqual([30, 31, 32]);
+  });
+
+  it("counts every page from the harem before the gift", () => {
+    expect(movedIds([1, 3])).toEqual([...Array.from({ length: 15 }, (_, i) => i), 30, 31, 32]);
+  });
+
+  it("moves a repeated page once", () => {
+    expect(movedIds([3, 3])).toEqual([30, 31, 32]);
+  });
+
+  it("reports pages past the end of the harem", () => {
+    expect(planPageGift(bob, [4], harem)).toEqual({ moves: [], removals: [], unknown: ["page 4"] });
   });
 });
 

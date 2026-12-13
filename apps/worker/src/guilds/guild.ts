@@ -13,7 +13,7 @@ import {
 import { migrate } from "../migrations.ts";
 import { orderClaimDates } from "./claim-order.ts";
 import type { OwnershipPlan } from "./ownership.ts";
-import { planDivorce, planGift, planTrade } from "./ownership.ts";
+import { planDivorce, planGift, planPageGift, planTrade } from "./ownership.ts";
 
 export type GuildUserWithStats = GuildUser & {
   characterCount: number;
@@ -196,17 +196,7 @@ export class Guild extends DurableObject<Env> {
   }
 
   async listCollection(userId: string): Promise<Array<OwnedCharacter>> {
-    const claims = this.userClaims(userId);
-    const characters = await catalog(this.env).getCharacters(
-      claims.map((claim) => claim.character_id),
-    );
-    const byId = new Map(characters.map((character) => [character.characterId, character]));
-    return claims
-      .flatMap((claim) => {
-        const character = byId.get(claim.character_id);
-        return character ? [toOwned(character, claim)] : [];
-      })
-      .toSorted(compareByName);
+    return (await this.withCharacters(this.userClaims(userId))).toSorted(compareByName);
   }
 
   // Gives the user these characters, part of their `$mmkm` (see `finishHarem`, which dates the new
@@ -277,6 +267,30 @@ export class Guild extends DurableObject<Env> {
     });
   }
 
+  // Pages count every claim, also of characters the catalog no longer has, so the moves are planned
+  // from the claims alone.
+  async recordPageGift(
+    giverId: string,
+    recipient: GuildUser,
+    pages: ReadonlyArray<number>,
+  ): Promise<CharacterChanges> {
+    const { claims, unknown } = this.ctx.storage.transactionSync(() => {
+      this.saveUser(recipient);
+      const harem = this.userClaims(giverId).map((claim) => ({
+        characterId: claim.character_id,
+        ownerId: giverId,
+      }));
+      const plan = planPageGift(recipient.userId, pages, harem);
+      return {
+        claims: plan.moves.map(({ character, ownerId }) =>
+          this.moveClaim(character.characterId, ownerId),
+        ),
+        unknown: plan.unknown,
+      };
+    });
+    return { moved: await this.withCharacters(claims), removed: [], unknown };
+  }
+
   async recordTrade(
     sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>],
   ): Promise<CharacterChanges> {
@@ -314,6 +328,18 @@ export class Guild extends DurableObject<Env> {
     return catalog(this.env).findByUniqueNames(allNameQueries(names));
   }
 
+  // Leaves out the claims of characters the catalog no longer has.
+  private async withCharacters(claims: ReadonlyArray<ClaimRow>): Promise<Array<OwnedCharacter>> {
+    const characters = await catalog(this.env).getCharacters(
+      claims.map((claim) => claim.character_id),
+    );
+    const byId = new Map(characters.map((character) => [character.characterId, character]));
+    return claims.flatMap((claim) => {
+      const character = byId.get(claim.character_id);
+      return character ? [toOwned(character, claim)] : [];
+    });
+  }
+
   private claimedAmong(characters: ReadonlyArray<CatalogCharacter>): Array<OwnedCharacter> {
     const claims = new Map(
       this.sql
@@ -331,9 +357,13 @@ export class Guild extends DurableObject<Env> {
     });
   }
 
+  // In claim order, oldest first, like `$mm`.
   private userClaims(userId: string): Array<ClaimRow> {
     return this.sql
-      .exec<ClaimRow>(`SELECT ${CLAIM_COLUMNS} FROM claims WHERE user_id = ?`, userId)
+      .exec<ClaimRow>(
+        `SELECT ${CLAIM_COLUMNS} FROM claims WHERE user_id = ? ORDER BY claimed_at, rowid`,
+        userId,
+      )
       .toArray();
   }
 
@@ -379,20 +409,30 @@ export class Guild extends DurableObject<Env> {
 
   // Call inside a transaction, the one that planned the changes.
   private applyPlan(plan: OwnershipPlan<OwnedCharacter>): CharacterChanges {
-    const claimedAt = Date.now();
-    const moved = plan.moves.map(({ character, ownerId }) => {
-      this.sql.exec(
-        "UPDATE claims SET user_id = ?, claimed_at = ? WHERE character_id = ?",
-        ownerId,
-        claimedAt,
-        character.characterId,
-      );
-      return { ...character, ownerId, claimedAt };
-    });
+    const moved = plan.moves.map(({ character, ownerId }) =>
+      toOwned(character, this.moveClaim(character.characterId, ownerId)),
+    );
     for (const character of plan.removals) {
       this.removeClaim(character.characterId);
     }
     return { moved, removed: plan.removals, unknown: plan.unknown };
+  }
+
+  // Dated after the new owner's last claim, since Mudae adds characters to the end of their harem in
+  // the order it names them.
+  private moveClaim(characterId: string, ownerId: string): ClaimRow {
+    return this.sql
+      .exec<ClaimRow>(
+        `UPDATE claims SET
+           user_id = ?1,
+           claimed_at = MAX(?2, (SELECT IFNULL(MAX(claimed_at), 0) + 1 FROM claims WHERE user_id = ?1))
+         WHERE character_id = ?3
+         RETURNING ${CLAIM_COLUMNS}`,
+        ownerId,
+        Date.now(),
+        characterId,
+      )
+      .one();
   }
 
   private removeClaim(characterId: string): void {

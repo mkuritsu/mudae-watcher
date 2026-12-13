@@ -15,13 +15,20 @@ export type RecordDivorceRequest = z.infer<typeof RecordDivorceRequest>;
 export const RecordGiftRequest = z.compile(z.object({ recipient: GuildUser, characterNames }));
 export type RecordGiftRequest = z.infer<typeof RecordGiftRequest>;
 
+// `pages`: pages of the giver's `$mm`, counted from 1, which Mudae gives without naming characters.
+export const RecordPageGiftRequest = z.compile(
+  z.object({ giverId: z.string(), recipient: GuildUser, pages: z.array(z.int().min(1)).min(1) }),
+);
+export type RecordPageGiftRequest = z.infer<typeof RecordPageGiftRequest>;
+
 // Each side lists the characters one party gives to the other.
 export const RecordTradeRequest = z.compile(
   z.object({ sides: z.tuple([z.array(z.string().min(1)), z.array(z.string().min(1))]) }),
 );
 export type RecordTradeRequest = z.infer<typeof RecordTradeRequest>;
 
-// `unknown` lists the names that matched no stored character, or more than one.
+// `unknown` lists the names that matched no stored character, or more than one, and the given pages
+// ("page 3") past the end of the giver's stored collection.
 export const OwnershipChanges = z.compile(
   z.object({
     moved: z.array(OwnedCharacter),

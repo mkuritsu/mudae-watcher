@@ -6,6 +6,7 @@ import {
   OwnershipChanges,
   RecordDivorceRequest,
   RecordGiftRequest,
+  RecordPageGiftRequest,
   RecordTradeRequest,
 } from "../src/ownership.ts";
 
@@ -31,6 +32,23 @@ describe("RecordGiftRequest", () => {
   });
 });
 
+describe("RecordPageGiftRequest", () => {
+  const giverId = "223456789012345678";
+
+  it("accepts a gift of several pages", () => {
+    const gift = { giverId, recipient, pages: [1, 2] };
+
+    expect(RecordPageGiftRequest.parse(gift)).toStrictEqual(gift);
+  });
+
+  it.each([
+    ["no pages", []],
+    ["a page before the first", [0]],
+  ])("rejects %s", (_, pages) => {
+    expect(RecordPageGiftRequest.safeParse({ giverId, recipient, pages }).success).toBe(false);
+  });
+});
+
 describe("RecordTradeRequest", () => {
   it("accepts a trade where one side gives nothing", () => {
     const trade = { sides: [["Megumi Sakura"], []] };
@@ -49,6 +67,7 @@ describe("compiled schemas", () => {
       GuildParams,
       RecordDivorceRequest,
       RecordGiftRequest,
+      RecordPageGiftRequest,
       RecordTradeRequest,
       OwnershipChanges,
     }),

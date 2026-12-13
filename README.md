@@ -183,15 +183,16 @@ or `apps/worker/.dev.vars.production` (git-ignored), which `deploy:dev` and `dep
 The bot service API lives under `/api/bot`; every route there requires
 `Authorization: Bearer <API_TOKEN>`:
 
-| Route                                    | Description                                        |
-| ---------------------------------------- | -------------------------------------------------- |
-| `GET /api/bot/registrations`             | List the guilds the bot is registered in           |
-| `POST /api/bot/registrations`            | Register `{ "guildId": "..." }` (idempotent)       |
-| `DELETE /api/bot/registrations/:guildId` | Unregister a guild (`{ "removed": false }` if not) |
-| `POST /api/bot/guilds/:guildId/claims`   | Store a claim of a character the catalog has       |
-| `POST /api/bot/guilds/:guildId/divorces` | Remove a divorced character from its owner         |
-| `POST /api/bot/guilds/:guildId/gifts`    | Move the given characters to the recipient         |
-| `POST /api/bot/guilds/:guildId/trades`   | Swap the characters of a trade's two sides         |
+| Route                                      | Description                                          |
+| ------------------------------------------ | ---------------------------------------------------- |
+| `GET /api/bot/registrations`               | List the guilds the bot is registered in             |
+| `POST /api/bot/registrations`              | Register `{ "guildId": "..." }` (idempotent)         |
+| `DELETE /api/bot/registrations/:guildId`   | Unregister a guild (`{ "removed": false }` if not)   |
+| `POST /api/bot/guilds/:guildId/claims`     | Store a claim of a character the catalog has         |
+| `POST /api/bot/guilds/:guildId/divorces`   | Remove a divorced character from its owner           |
+| `POST /api/bot/guilds/:guildId/gifts`      | Move the given characters to the recipient           |
+| `POST /api/bot/guilds/:guildId/page-gifts` | Move whole `$mm` pages of the giver to the recipient |
+| `POST /api/bot/guilds/:guildId/trades`     | Swap the characters of a trade's two sides           |
 
 Registrations live in the `Registrations` Durable Object's SQLite storage. Mudae's characters live
 once, for every guild, in the `characters` table of the global `Catalog` Durable Object's SQLite

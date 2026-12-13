@@ -9,15 +9,22 @@ import { HaremTracker } from "./harem-tracker.ts";
 import { MEMBERS_PAGE, findMemberByUsername, listGuildUsers, toGuildUser } from "./members.ts";
 import type { HaremPage } from "./mudae/harem.ts";
 import { parseHaremPage } from "./mudae/harem.ts";
-import type { Divorce, Gift, Trade } from "./mudae/ownership.ts";
-import { mentionsOwnershipChange, parseOwnershipChange } from "./mudae/ownership.ts";
+import type { Divorce, Gift, PageGift, Trade } from "./mudae/ownership.ts";
+import {
+  mentionsOwnershipChange,
+  parseOwnershipChange,
+  parsePageGiftOffer,
+} from "./mudae/ownership.ts";
+import { PageGiftTracker } from "./page-gift-tracker.ts";
 import { RegistrationSync } from "./registrations.ts";
 import {
   formatClaimReply,
   formatDivorceReply,
   formatGiftReply,
+  formatPageGiftReply,
   formatTradeReply,
   formatUnknownClaimReply,
+  formatUnknownPageGiftReply,
 } from "./replies.ts";
 import { RollTracker } from "./roll-tracker.ts";
 import { SyncLink } from "./sync-link.ts";
@@ -86,6 +93,7 @@ export async function startBot(config: Config) {
   const registrations = new RegistrationSync(api);
   const harems = new HaremTracker();
   const rolls = new RollTracker();
+  const pageGifts = new PageGiftTracker();
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -129,6 +137,16 @@ export async function startBot(config: Config) {
         message.id,
         message.embeds.map((embed) => embed.data),
       );
+    }
+  }
+
+  function notePageGiftOffer(message: Message) {
+    if (message.author.id !== config.mudaeBotId || !message.inGuild()) {
+      return;
+    }
+    const offer = parsePageGiftOffer(message.content);
+    if (offer) {
+      pageGifts.noteOffer(message.channelId, offer, message.createdTimestamp);
     }
   }
 
@@ -195,6 +213,35 @@ export async function startBot(config: Config) {
     });
     console.info("[gift]", { messageId: message.id, ...gift, changes });
     await reply(message, formatGiftReply(gift, recipient.user.username, changes));
+  }
+
+  async function handlePageGift(message: GuildMessage, gift: PageGift) {
+    const giverUsername = pageGifts.takeGiver(message.channelId, gift, message.createdTimestamp);
+    const recipient = await message.guild.members.fetch(gift.recipientId).catch(() => null);
+    if (!recipient) {
+      console.warn("[gift] the recipient is not a member", { messageId: message.id, ...gift });
+      return;
+    }
+    const giver = giverUsername && (await findMember(message.guild, giverUsername));
+    if (!giver) {
+      console.warn("[gift] the pages' giver is unknown", {
+        messageId: message.id,
+        ...gift,
+        giverUsername,
+      });
+      await reply(message, formatUnknownPageGiftReply(gift, recipient.user.username));
+      return;
+    }
+    const changes = await api.recordPageGift(message.guildId, {
+      giverId: giver.id,
+      recipient: toGuildUser(recipient),
+      pages: gift.pages,
+    });
+    console.info("[gift]", { messageId: message.id, ...gift, giverId: giver.id, changes });
+    await reply(
+      message,
+      formatPageGiftReply(gift, giver.user.username, recipient.user.username, changes),
+    );
   }
 
   async function handleTrade(message: GuildMessage, trade: Trade) {
@@ -313,6 +360,8 @@ export async function startBot(config: Config) {
         return handleDivorce(message, change);
       case "gift":
         return handleGift(message, change);
+      case "page-gift":
+        return handlePageGift(message, change);
       case "trade":
         return handleTrade(message, change);
     }
@@ -363,6 +412,7 @@ export async function startBot(config: Config) {
   client.on(Events.MessageCreate, (message) => {
     noteHaremCommand(message);
     noteRoll(message);
+    notePageGiftOffer(message);
     handleHaremReply(message).catch((error: unknown) => {
       console.error("Failed to read a $mmkm:", error);
     });

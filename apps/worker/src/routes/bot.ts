@@ -16,6 +16,7 @@ import {
   RecordDivorceRequest,
   RecordGiftRequest,
   RecordHaremPageRequest,
+  RecordPageGiftRequest,
   RecordTradeRequest,
   RemoveRegistrationParams,
   SyncParams,
@@ -193,6 +194,16 @@ async function recordGift(c: Context<{ Bindings: Env }, "/guilds/:guildId/gifts"
   return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
+async function recordPageGift(c: Context<{ Bindings: Env }, "/guilds/:guildId/page-gifts">) {
+  const request = await readGuildRequest(c, RecordPageGiftRequest);
+  if (!request.valid) {
+    return request.response;
+  }
+  const { giverId, recipient, pages } = request.body;
+  const changes = await guild(c.env, request.guildId).recordPageGift(giverId, recipient, pages);
+  return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
+}
+
 async function recordTrade(c: Context<{ Bindings: Env }, "/guilds/:guildId/trades">) {
   const request = await readGuildRequest(c, RecordTradeRequest);
   if (!request.valid) {
@@ -238,6 +249,7 @@ export const botService = new Hono<{ Bindings: Env }>()
   .post("/guilds/:guildId/claims", recordClaim)
   .post("/guilds/:guildId/divorces", recordDivorce)
   .post("/guilds/:guildId/gifts", recordGift)
+  .post("/guilds/:guildId/page-gifts", recordPageGift)
   .post("/guilds/:guildId/trades", recordTrade)
   .get("/syncs/socket", syncSocket)
   .post("/syncs/:syncId/pages", recordHaremPage);

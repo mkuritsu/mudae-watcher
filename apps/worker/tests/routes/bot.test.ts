@@ -19,7 +19,7 @@ import type { CatalogCharacter } from "../../src/catalog/catalog.ts";
 import { charactersNamed, indexByName } from "../../src/catalog/character-names.ts";
 import type { OwnedCharacter } from "../../src/guilds/guild.ts";
 import type { OwnershipPlan } from "../../src/guilds/ownership.ts";
-import { planDivorce, planGift, planTrade } from "../../src/guilds/ownership.ts";
+import { planDivorce, planGift, planPageGift, planTrade } from "../../src/guilds/ownership.ts";
 import { botService } from "../../src/routes/bot.ts";
 
 const token = "test-token-0123456789";
@@ -100,6 +100,12 @@ class MemoryGuild {
   recordGift(recipient: GuildUser, characterNames: ReadonlyArray<string>) {
     this.users.set(recipient.userId, recipient);
     return this.apply(planGift(recipient.userId, characterNames, this.findByName));
+  }
+
+  recordPageGift(giverId: string, recipient: GuildUser, pages: ReadonlyArray<number>) {
+    this.users.set(recipient.userId, recipient);
+    const harem = [...this.claims.values()].filter(({ ownerId }) => ownerId === giverId);
+    return this.apply(planPageGift(recipient.userId, pages, harem));
   }
 
   recordTrade(sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>]) {
@@ -478,6 +484,38 @@ describe("POST /guilds/:guildId/gifts", () => {
     await guildWithBothCollections();
 
     const response = await postTo("gifts", { recipient: partner, characterNames: [] });
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("POST /guilds/:guildId/page-gifts", () => {
+  it("moves the giver's pages to the recipient", async () => {
+    const memory = await guildWithBothCollections();
+
+    const response = await postTo("page-gifts", {
+      giverId: user.userId,
+      recipient: partner,
+      pages: [1, 2],
+    });
+
+    expect(response.status).toBe(200);
+    expect(OwnershipChanges.parse(await response.json())).toEqual({
+      moved: [owned(character, partner.userId, 345)],
+      removed: [],
+      unknown: ["page 2"],
+    });
+    expect(memory.claims.get(character.characterId)?.ownerId).toBe(partner.userId);
+  });
+
+  it("rejects a gift of no pages", async () => {
+    await guildWithBothCollections();
+
+    const response = await postTo("page-gifts", {
+      giverId: user.userId,
+      recipient: partner,
+      pages: [],
+    });
 
     expect(response.status).toBe(400);
   });

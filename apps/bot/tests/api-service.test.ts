@@ -1,10 +1,21 @@
-import type { RecordTradeRequest } from "@mudae-watcher/service-contract";
+import type { RecordPageGiftRequest, RecordTradeRequest } from "@mudae-watcher/service-contract";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createApiService, isTransient } from "../src/api-service.ts";
 
 const guildId = "123456789012345678";
 const registration = { guildId, registeredAt: "2026-12-04T12:00:00.000Z" };
+
+const pageGift: RecordPageGiftRequest = {
+  giverId: "323456789012345678",
+  recipient: {
+    userId: "223456789012345678",
+    username: "someone",
+    displayName: "Someone",
+    avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+  },
+  pages: [1, 2],
+};
 
 type RecordedRequest = { method: string; url: string; headers: Headers; body: string | null };
 
@@ -150,6 +161,14 @@ describe("createApiService", () => {
       expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/gifts`);
     });
 
+    it("records a page gift", async () => {
+      const { api, requests } = fakeFetch(200, changes);
+
+      await expect(api.recordPageGift(guildId, pageGift)).resolves.toEqual(changes);
+      expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/page-gifts`);
+      expect(requests[0]?.body).toBe(JSON.stringify(pageGift));
+    });
+
     it("records a trade", async () => {
       const trade: RecordTradeRequest = { sides: [["Some Character"], ["Other Character"]] };
       const { api, requests } = fakeFetch(200, changes);
@@ -236,6 +255,13 @@ describe("createApiService", () => {
       await expect(api.recordTrade(guildId, { sides: [["Rem"], ["Ram"]] })).rejects.toThrow(
         "failed with 503",
       );
+      expect(calls()).toBe(1);
+    });
+
+    it("never resends a page gift", async () => {
+      const { api, calls } = flakyFetch([503, 200], changes);
+
+      await expect(api.recordPageGift(guildId, pageGift)).rejects.toThrow("failed with 503");
       expect(calls()).toBe(1);
     });
 

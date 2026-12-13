@@ -27,7 +27,8 @@ The bot relies on that restart: what it cannot recover from ends the process (`e
 `src/bot.ts`). Requests to the worker time out after 15s and retry transient failures (unreachable,
 timed out, 5xx, 408, 429) with backoff (`src/retry.ts`, policies in `src/api-service.ts`):
 registrations for about two minutes and then exit, a Mudae message's request a few times and then
-only log, and a trade never, since one applied twice swaps the characters back. The sync socket
+only log, and a trade or a gift of `$mm` pages never, since one applied twice swaps the characters back
+or gives the next page too. The sync socket
 exits after ten reconnects in a row that never opened, and an unrecoverable gateway close
 (`ShardDisconnect`) exits too; discord.js reconnects the gateway on its own otherwise.
 
@@ -90,14 +91,22 @@ so its later edits (its kakera button) are not claims, and nor are edits of roll
 The bot also follows characters changing hands (`src/mudae/ownership.ts`): a divorce ("… and
 <username> are now divorced.") removes the character from that member, a gift ("… given to
 <@id>") moves the characters to the recipient and a trade ("The exchange is over: … vs …") swaps
-the two sides. Mudae names characters only by their unique name, so the guild looks the names up in the catalog,
+the two sides. A gift of whole `$mm` pages ("Harem page(s) n°1, 2 given to <@id>") names neither the
+characters nor the giver: `src/page-gift-tracker.ts` takes the giver from the confirmation Mudae
+asked for just before ("<@id>, <username> wants to give you …"), and `planPageGift` takes the
+characters by position from the giver's claims in claim order, 15 to a page (`HAREM_PAGE_SIZE`).
+That is only as right as the giver's stored collection: a character missing from it, or a harem
+reordered since the last sync, shifts the pages. A gift whose giver the bot cannot tell (it missed the
+confirmation, or two members offered the same pages) moves nothing, and its reply asks for a sync.
+Characters that change hands are dated after their new owner's last claim, in the order given
+(`Guild.moveClaim`), since Mudae adds them to the end of that harem.
+Otherwise Mudae names characters, only by their unique name, so the guild looks the names up in the catalog,
 keeps the characters someone in the guild claimed, and the worker's `planDivorce`/`planGift`/
 `planTrade` (`src/guilds/ownership.ts`, pure and tested) match those by name and leave a name that matches
 none, or several, alone, reporting it as `unknown`. A trade side's characters go to the owner of the
 other side's; when that owner is unknown (kakera, or characters never seen claimed), they only leave
 their owner. The bot replies to each one like a claim and logs any Mudae message that looks like one
-of them but does not parse. Only the divorce wording comes from a real sample so far; check the gift
-and trade parsers against real messages when you have them.
+of them but does not parse. The divorce, page gift, gift and trade wordings come from real samples.
 Names are matched against `unique_name` by `src/catalog/character-names.ts` (pure, tested), ignoring case
 and spacing: a series tag that `$mmkm` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
 unique name ("Kokoro {OP}") first, then as written, and then without the emoji Mudae may flag it

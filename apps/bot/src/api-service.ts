@@ -7,6 +7,7 @@ import type {
   RecordDivorceRequest,
   RecordGiftRequest,
   RecordHaremPageRequest,
+  RecordPageGiftRequest,
   RecordTradeRequest,
   Registration,
 } from "@mudae-watcher/service-contract";
@@ -28,7 +29,8 @@ const REQUEST_TIMEOUT_MS = 15_000;
 // The bot cannot work without its registrations, so these keep trying for about two minutes.
 const CRITICAL_RETRY: RetryPolicy = { attempts: 8, minDelayMs: 1000, maxDelayMs: 30_000 };
 const MESSAGE_RETRY: RetryPolicy = { attempts: 4, minDelayMs: 1000, maxDelayMs: 4000 };
-// A trade applied twice swaps the characters back, so it is never resent.
+// Never resent: a trade applied twice swaps the characters back, and a page gift applied twice also
+// gives the characters that took the given page's place.
 const NO_RETRY: RetryPolicy = { attempts: 1, minDelayMs: 0, maxDelayMs: 0 };
 
 const apiRequestErrorBrand = Symbol("ApiRequestError");
@@ -71,6 +73,7 @@ export type ApiService = {
   recordClaim(guildId: string, claim: RecordClaimRequest): Promise<RecordClaimResponseType>;
   recordDivorce(guildId: string, divorce: RecordDivorceRequest): Promise<OwnershipChangesType>;
   recordGift(guildId: string, gift: RecordGiftRequest): Promise<OwnershipChangesType>;
+  recordPageGift(guildId: string, gift: RecordPageGiftRequest): Promise<OwnershipChangesType>;
   recordTrade(guildId: string, trade: RecordTradeRequest): Promise<OwnershipChangesType>;
   // False once the sync stopped listening.
   recordHaremPage(syncId: string, page: RecordHaremPageRequest): Promise<boolean>;
@@ -181,6 +184,15 @@ export function createApiService({
         OwnershipChanges,
         "POST",
         `/api/bot/guilds/${guildId}/gifts`,
+        gift,
+      );
+    },
+    recordPageGift(guildId, gift) {
+      return call(
+        NO_RETRY,
+        OwnershipChanges,
+        "POST",
+        `/api/bot/guilds/${guildId}/page-gifts`,
         gift,
       );
     },

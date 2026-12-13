@@ -8,6 +8,9 @@ export type OwnershipPlan<T extends OwnedCharacterRef> = {
 
 export type FindByName<T> = (name: string) => ReadonlyArray<T>;
 
+// How many characters Mudae shows on each page of a `$mm`.
+export const HAREM_PAGE_SIZE = 15;
+
 type Resolved<T> = { found: Array<T>; unknown: Array<string> };
 
 // Mudae names characters only by name, so a name shared by several candidates is left alone.
@@ -59,6 +62,23 @@ export function planGift<T extends OwnedCharacterRef>(
     removals: [],
     unknown,
   };
+}
+
+// `harem`: the giver's characters in claim order, which is the order `$mm` pages them in.
+export function planPageGift<T extends OwnedCharacterRef>(
+  recipientId: string,
+  pages: ReadonlyArray<number>,
+  harem: ReadonlyArray<T>,
+): OwnershipPlan<T> {
+  const plan: OwnershipPlan<T> = { moves: [], removals: [], unknown: [] };
+  for (const page of new Set(pages)) {
+    const characters = harem.slice((page - 1) * HAREM_PAGE_SIZE, page * HAREM_PAGE_SIZE);
+    plan.moves.push(...characters.map((character) => ({ character, ownerId: recipientId })));
+    if (characters.length === 0) {
+      plan.unknown.push(`page ${page}`);
+    }
+  }
+  return plan;
 }
 
 // Each side's characters go to the owner of the other side's. When that owner is unknown (the side

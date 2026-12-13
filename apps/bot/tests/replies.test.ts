@@ -4,8 +4,10 @@ import {
   formatClaimReply,
   formatDivorceReply,
   formatGiftReply,
+  formatPageGiftReply,
   formatTradeReply,
   formatUnknownClaimReply,
+  formatUnknownPageGiftReply,
 } from "../src/replies.ts";
 
 const layton = {
@@ -107,6 +109,43 @@ describe("formatGiftReply", () => {
       ),
     ).toBe(
       `Gift of ${laytonLink}, **Nobody** to **friend** was been watched 🔍\n-# Not in any watched collection: Nobody`,
+    );
+  });
+});
+
+describe("formatPageGiftReply", () => {
+  it("says how many characters the page held", () => {
+    expect(
+      formatPageGiftReply({ kind: "page-gift", pages: [1], recipientId: "1" }, "giver", "friend", {
+        moved: [layton],
+        removed: [],
+        unknown: [],
+      }),
+    ).toBe(
+      "Gift of harem page **1** (1 character) from **giver** to **friend** was been watched 🔍",
+    );
+  });
+
+  it("notes the pages past the end of the giver's watched collection", () => {
+    expect(
+      formatPageGiftReply(
+        { kind: "page-gift", pages: [1, 2, 3], recipientId: "1" },
+        "giver",
+        "friend",
+        { moved: [layton, layton], removed: [], unknown: ["page 2", "page 3"] },
+      ),
+    ).toBe(
+      "Gift of harem pages **1, 2, 3** (2 characters) from **giver** to **friend** was been watched 🔍\n-# Not in any watched collection: page 2, page 3",
+    );
+  });
+});
+
+describe("formatUnknownPageGiftReply", () => {
+  it("says the gift was not watched and what to do", () => {
+    expect(
+      formatUnknownPageGiftReply({ kind: "page-gift", pages: [1], recipientId: "1" }, "friend"),
+    ).toBe(
+      "Gift of harem page **1** to **friend** was not watched: Mudae Watcher could not tell who gave it. Sync both collections to update them ⚠️",
     );
   });
 });

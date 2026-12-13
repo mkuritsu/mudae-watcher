@@ -1,6 +1,6 @@
 import type { OwnedCharacter, OwnershipChanges } from "@mudae-watcher/service-contract";
 
-import type { Divorce, Gift, Trade } from "./mudae/ownership.ts";
+import type { Divorce, Gift, PageGift, Trade } from "./mudae/ownership.ts";
 import type { CharacterClaim } from "./mudae/roll.ts";
 import { characterPageUrl } from "./mudae/roll.ts";
 
@@ -54,6 +54,26 @@ export function formatGiftReply(
 ): string {
   const characters = characterList(gift.characterNames, changes);
   return `Gift of ${characters} to **${recipientUsername}** ${watched}${untrackedNote(changes)}`;
+}
+
+function pageGiftLabel({ pages }: PageGift): string {
+  return `Gift of harem ${pages.length === 1 ? "page" : "pages"} **${pages.join(", ")}**`;
+}
+
+// Only counts the characters, since a few pages of links already pass Discord's message limit.
+export function formatPageGiftReply(
+  gift: PageGift,
+  giverUsername: string,
+  recipientUsername: string,
+  changes: OwnershipChanges,
+): string {
+  const count = changes.moved.length;
+  const characters = `${count} ${count === 1 ? "character" : "characters"}`;
+  return `${pageGiftLabel(gift)} (${characters}) from **${giverUsername}** to **${recipientUsername}** ${watched}${untrackedNote(changes)}`;
+}
+
+export function formatUnknownPageGiftReply(gift: PageGift, recipientUsername: string): string {
+  return `${pageGiftLabel(gift)} to **${recipientUsername}** was not watched: Mudae Watcher could not tell who gave it. Sync both collections to update them ⚠️`;
 }
 
 export function formatTradeReply(trade: Trade, changes: OwnershipChanges): string {
