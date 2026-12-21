@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { joinNames, nextCopiedNames } from "../../src/collection/copy-names.ts";
+import { discordName, joinNames, nextCopiedNames } from "../../src/collection/copy-names.ts";
 
 describe("nextCopiedNames", () => {
   it("copies a name on its own", () => {
@@ -35,12 +35,23 @@ describe("nextCopiedNames", () => {
   });
 });
 
-describe("joinNames", () => {
-  it("separates names with a dollar sign, as Mudae commands do", () => {
-    expect(joinNames(["Rem {DN}", "Emilia", "Ram"])).toBe("Rem {DN}$Emilia$Ram");
+describe("discordName", () => {
+  it("writes the series tag in parentheses", () => {
+    expect(discordName("Rem {DN}")).toBe("Rem (DN)");
+    expect(discordName("🪨 {BAPBAP}")).toBe("🪨 (BAPBAP)");
   });
 
-  it("writes a single name as it is", () => {
-    expect(joinNames(["Rem {DN}"])).toBe("Rem {DN}");
+  it("leaves a name without a series tag as it is", () => {
+    expect(discordName("Emilia")).toBe("Emilia");
+  });
+});
+
+describe("joinNames", () => {
+  it("separates names with a dollar sign, as Mudae commands do", () => {
+    expect(joinNames(["Rem {DN}", "Emilia", "Ram"])).toBe("Rem (DN)$Emilia$Ram");
+  });
+
+  it("writes a single name without a separator", () => {
+    expect(joinNames(["Rem {DN}"])).toBe("Rem (DN)");
   });
 });

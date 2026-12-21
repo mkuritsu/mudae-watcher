@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 
-import { NAME_SEPARATOR } from "../collection/copy-names.ts";
+import { discordName, NAME_SEPARATOR } from "../collection/copy-names.ts";
 import type { CopyNotice as Notice } from "../collection/use-copy-names.ts";
 
 type CopyNoticeProps = {
@@ -56,7 +56,9 @@ function NoticeBody({ notice, names }: { notice: Notice; names: ReadonlyArray<st
               : `Removed, ${copiedCount(notice.count)} left`}
           </span>
           <span className="copy-notice__names">
-            <del className="copy-notice__name copy-notice__name--removed">{notice.name}</del>
+            <del className="copy-notice__name copy-notice__name--removed">
+              {discordName(notice.name)}
+            </del>
           </span>
         </span>
       </div>
@@ -86,7 +88,7 @@ function NoticeBody({ notice, names }: { notice: Notice; names: ReadonlyArray<st
                     : "copy-notice__name"
                 }
               >
-                {name}
+                {discordName(name)}
               </span>
             </span>
           ))}

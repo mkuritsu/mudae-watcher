@@ -604,17 +604,17 @@ describe("server page", () => {
     await vi.waitFor(() => {
       expect(some.hasAttribute("data-copied")).toBe(true);
     });
-    expect(writeText).toHaveBeenLastCalledWith("Some Character {SS}");
-    expect(notice.textContent).toBe("CopiedSome Character {SS}");
+    expect(writeText).toHaveBeenLastCalledWith("Some Character (SS)");
+    expect(notice.textContent).toBe("CopiedSome Character (SS)");
 
     fireEvent.click(another, { shiftKey: true });
 
     await vi.waitFor(() => {
       expect(another.hasAttribute("data-copied")).toBe(true);
     });
-    expect(writeText).toHaveBeenLastCalledWith("Some Character {SS}$Another Character");
+    expect(writeText).toHaveBeenLastCalledWith("Some Character (SS)$Another Character");
     expect(some.hasAttribute("data-copied")).toBe(true);
-    expect(notice.textContent).toBe("Copied 2 namesSome Character {SS}$Another Character");
+    expect(notice.textContent).toBe("Copied 2 namesSome Character (SS)$Another Character");
 
     fireEvent.click(some, { shiftKey: true });
 
@@ -622,14 +622,14 @@ describe("server page", () => {
       expect(some.hasAttribute("data-copied")).toBe(false);
     });
     expect(writeText).toHaveBeenLastCalledWith("Another Character");
-    expect(notice.textContent).toBe("Removed, 1 name leftSome Character {SS}");
+    expect(notice.textContent).toBe("Removed, 1 name leftSome Character (SS)");
 
     fireEvent.click(some, { shiftKey: true });
 
     await vi.waitFor(() => {
       expect(some.hasAttribute("data-copied")).toBe(true);
     });
-    expect(writeText).toHaveBeenLastCalledWith("Another Character$Some Character {SS}");
+    expect(writeText).toHaveBeenLastCalledWith("Another Character$Some Character (SS)");
 
     fireEvent.click(another);
 

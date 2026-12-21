@@ -329,7 +329,7 @@ rather than code that fights them:
   it and never tilts, so it always faces the screen. The collection's header shows its kakera total (`totalKakera`; characters
   without a value add nothing), "x of y" when filtered, like the character count.
   A card's name is a button that copies the character's unique name (`uniqueName` in the
-  collection API), the one Mudae commands take: a click replaces what was copied, a shift-click adds
+  collection API), its series tag in parentheses as Mudae writes it on Discord (`discordName`): a click replaces what was copied, a shift-click adds
   it after a `$`, or removes it if it was copied already (`src/collection/copy-names.ts`, tested;
   `use-copy-names.ts` keeps the list across members). The names copied turn brass, a cursor tip
   says how, and a notice (`src/components/copy-notice.tsx`, a `role="status"` portalled into
