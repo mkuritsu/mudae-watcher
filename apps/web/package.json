@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@material/material-color-utilities": "catalog:",
+    "@mdx-js/rollup": "catalog:",
     "@tanstack/router-plugin": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
@@ -31,6 +32,8 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "happy-dom": "catalog:",
+    "remark-frontmatter": "catalog:",
+    "remark-mdx-frontmatter": "catalog:",
     "typescript": "catalog:",
     "vite-plus": "catalog:"
   }

@@ -370,6 +370,14 @@ rather than code that fights them:
   do nothing while off) and whether `/` opens the server seen last (`src/last-server.ts`; the
   index route's `beforeLoad` redirects there while it is still watched). Turning either memory off
   forgets what it had saved. Modals share the `.dialog` styles.
+- The changelog ("What’s new", `src/components/changelog-dialog.tsx`) lists the MDX files of
+  `apps/web/changelog/`, newest first (`src/changelog/entries.ts`). **Add a file with every change
+  people will notice**, in plain words: `NNNN-some-change.mdx`, with the next number (the entry's
+  version), a frontmatter `title` and `date` (`YYYY-MM-DD`), and a `##` heading with a sentence or
+  two for each change. Never add news to a released entry: whoever read it would not see it. Browsers keep the last version read (`src/changelog/read-version.ts`); when there is a newer
+  one the dialog opens by itself after arriving (unless the "Show what’s new" setting is off), and the
+  sidebar's Changelog button (and the drawer's menu button) carries a hopping "!" until it is closed.
+  A first visit has nothing unread; someone who used the site before the changelog has everything unread.
 - A watched server's page also hosts syncs of the collection shown: `useSyncs`
   (`src/sync/use-syncs.ts`) keeps that collection's sync socket open, puts the characters a sync saves straight into the collection's query data (at most
   every 300ms, so a large collection re-sorts smoothly) and refetches the collection when a sync is

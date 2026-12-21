@@ -6,8 +6,16 @@ import { guildsQuery } from "../queries.ts";
 import { Account } from "./account.tsx";
 import { Brand } from "./brand.tsx";
 import { ServerSwitcher } from "./server-switcher.tsx";
+import { UnreadMark } from "./unread-mark.tsx";
 
-export function Sidebar({ id, user }: { id: string; user: User }) {
+type SidebarProps = {
+  id: string;
+  user: User;
+  unread: boolean;
+  onOpenChangelog: () => void;
+};
+
+export function Sidebar({ id, user, unread, onOpenChangelog }: SidebarProps) {
   const { guildId } = useParams({ strict: false });
   const { data: guilds = [] } = useQuery(guildsQuery);
   const guild = guilds.find((candidate) => candidate.id === guildId);
@@ -38,6 +46,18 @@ export function Sidebar({ id, user }: { id: string; user: User }) {
           </Link>
         </nav>
       ) : null}
+      <button
+        className="sidebar__changelog"
+        type="button"
+        aria-haspopup="dialog"
+        onClick={onOpenChangelog}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 10v4a1 1 0 0 0 1 1h3l8 4V5L8 9H5a1 1 0 0 0-1 1zM19.500 9.500a4 4 0 0 1 0 5M8.500 15.500V20" />
+        </svg>
+        Changelog
+        {unread ? <UnreadMark /> : null}
+      </button>
       <div className="sidebar__account">
         <Account user={user} />
       </div>

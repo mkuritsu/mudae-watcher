@@ -10,6 +10,7 @@ const StoredSettings = z.object({
     .min(0)
     .max(CARD_SIZES.length - 1)
     .catch(DEFAULT_CARD_SIZE),
+  changelogPopup: z.boolean().catch(true),
   rememberServer: z.boolean().catch(true),
   saveViews: z.boolean().catch(false),
 });

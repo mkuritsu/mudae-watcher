@@ -1,8 +1,11 @@
 import { createFileRoute, Link, Outlet, redirect, useLocation } from "@tanstack/react-router";
 import { useId, useState } from "react";
 
+import { useChangelog } from "../changelog/use-changelog.ts";
 import { Brand } from "../components/brand.tsx";
+import { ChangelogDialog } from "../components/changelog-dialog.tsx";
 import { Sidebar } from "../components/sidebar.tsx";
+import { UnreadMark } from "../components/unread-mark.tsx";
 import { loadUser } from "../session.ts";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -20,6 +23,7 @@ function AppLayout() {
   const { user } = Route.useRouteContext();
   const { href } = useLocation();
   const sidebarId = useId();
+  const changelog = useChangelog();
   // On small screens the sidebar is a drawer. Kept as where it was opened: going elsewhere closes it.
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const open = openedAt === href;
@@ -44,6 +48,7 @@ function AppLayout() {
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
+          {changelog.unread ? <UnreadMark /> : null}
         </button>
       </header>
       <button
@@ -53,12 +58,22 @@ function AppLayout() {
         aria-label="Close the menu"
         onClick={toggleDrawer}
       />
-      <Sidebar id={sidebarId} user={user} />
+      <Sidebar
+        id={sidebarId}
+        user={user}
+        unread={changelog.unread}
+        onOpenChangelog={changelog.show}
+      />
       <main className="app__main">
         <div className="app__page">
           <Outlet />
         </div>
       </main>
+      <ChangelogDialog
+        open={changelog.open}
+        lastRead={changelog.lastRead}
+        onClose={changelog.close}
+      />
     </div>
   );
 }

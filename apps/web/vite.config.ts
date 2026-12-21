@@ -1,5 +1,8 @@
+import mdx from "@mdx-js/rollup";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
+import remarkFrontmatter from "remark-frontmatter";
+import remarkMdxFrontmatter from "remark-mdx-frontmatter";
 import { defineConfig } from "vite-plus";
 
 // Forwards /api to `vp run @mudae-watcher/worker#dev`. Keeps the Host header (no `changeOrigin`):
@@ -7,7 +10,11 @@ import { defineConfig } from "vite-plus";
 const apiProxy = { "/api": { target: "http://localhost:8787", ws: true } };
 
 export default defineConfig({
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react()],
+  plugins: [
+    tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    { enforce: "pre", ...mdx({ remarkPlugins: [remarkFrontmatter, remarkMdxFrontmatter] }) },
+    react(),
+  ],
   server: {
     // Discord only redirects to registered URLs, so the dev origin must not change.
     port: 5173,

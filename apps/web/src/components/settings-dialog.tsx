@@ -70,6 +70,15 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
         >
           Mudae Watcher opens on the server you looked at last, instead of your servers.
         </SwitchSetting>
+        <SwitchSetting
+          label="Show what’s new"
+          checked={settings.changelogPopup}
+          onChange={(changelogPopup) => {
+            updateSettings({ changelogPopup });
+          }}
+        >
+          The changelog opens by itself when something new was added since your last visit.
+        </SwitchSetting>
       </div>
     </dialog>
   );

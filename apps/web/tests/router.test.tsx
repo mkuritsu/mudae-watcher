@@ -12,6 +12,7 @@ import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { LATEST_VERSION } from "../src/changelog/read-version.ts";
 import { COVERS } from "../src/covers.ts";
 import { createAppRouter } from "../src/router.tsx";
 
@@ -96,6 +97,7 @@ function syncsPath(userId = user.id) {
 }
 
 const SETTINGS_KEY = "mudae-watcher:settings";
+const CHANGELOG_KEY = "mudae-watcher:changelog";
 const LAST_SERVER_KEY = "mudae-watcher:last-server";
 
 function rememberViews() {
@@ -159,6 +161,7 @@ const waiting: Sync = { ...sync, status: "waiting", expiresAt };
 const imageUrl = "https://mudae.net/uploads/4190198/bZZfHPc~bFtvJih.png";
 
 beforeEach(() => {
+  localStorage.setItem(CHANGELOG_KEY, String(LATEST_VERSION));
   requests = [];
   bodies = new Map();
   FakeSocket.instances.length = 0;
@@ -323,6 +326,62 @@ async function openSettings() {
   fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   return within(await screen.findByRole("dialog", { name: "Settings" }));
 }
+
+describe("changelog", () => {
+  const unreadButton = { name: "Changelog (something new)" };
+
+  it("opens by itself when something was added, once", async () => {
+    localStorage.setItem(CHANGELOG_KEY, String(LATEST_VERSION - 1));
+    renderApp("/dashboard");
+
+    const dialog = within(await screen.findByRole("dialog", { name: "What’s new" }));
+    expect(dialog.getAllByText("New")).toHaveLength(1);
+    expect(screen.getByRole("button", unreadButton)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+
+    await screen.findByRole("button", { name: "Changelog" });
+    expect(localStorage.getItem(CHANGELOG_KEY)).toBe(String(LATEST_VERSION));
+    cleanup();
+
+    renderApp("/dashboard");
+    await screen.findByRole("button", { name: "Changelog" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("labels every unread entry as new", async () => {
+    localStorage.setItem(CHANGELOG_KEY, String(LATEST_VERSION - 3));
+    renderApp("/dashboard");
+
+    const dialog = within(await screen.findByRole("dialog", { name: "What’s new" }));
+    expect(dialog.getAllByText("New")).toHaveLength(3);
+  });
+
+  it("only marks the button while it may not open by itself", async () => {
+    localStorage.setItem(CHANGELOG_KEY, String(LATEST_VERSION - 1));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ changelogPopup: false }));
+    renderApp("/dashboard");
+
+    const button = await screen.findByRole("button", unreadButton);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(button);
+
+    const dialog = within(await screen.findByRole("dialog", { name: "What’s new" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await screen.findByRole("button", { name: "Changelog" });
+  });
+
+  it("has nothing new for a first visit, even after it saved something", async () => {
+    localStorage.clear();
+    renderApp(`/servers/${harem.id}`);
+
+    await screen.findByRole("button", { name: "Changelog" });
+    await vi.waitFor(() => {
+      expect(localStorage.getItem(LAST_SERVER_KEY)).toBe(harem.id);
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(localStorage.getItem(CHANGELOG_KEY)).toBe(String(LATEST_VERSION));
+  });
+});
 
 describe("settings", () => {
   it("opens from the account menu, remembering only the last server by default", async () => {

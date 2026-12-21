@@ -10,6 +10,7 @@ catalog:
   "@fontsource/dela-gothic-one": ^5.3.1
   "@fontsource/m-plus-rounded-1c": ^5.3.1
   "@material/material-color-utilities": ^0.4.0
+  "@mdx-js/rollup": ^3.1.1
   "@tanstack/react-query": ^5.108.7
   "@tanstack/react-router": ^1.171.0
   "@tanstack/router-plugin": ^1.170.1
@@ -29,6 +30,8 @@ catalog:
   puppeteer: ^26.0.0
   react: ^19.3.1
   react-dom: ^19.3.1
+  remark-frontmatter: ^5.0.0
+  remark-mdx-frontmatter: ^6.0.0
   typescript: ^7.0.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
   vite-plus: 1.9.0
