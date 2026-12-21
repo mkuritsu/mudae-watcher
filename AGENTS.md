@@ -307,7 +307,12 @@ rather than code that fights them:
   Link with typed paths (`to="/servers/$guildId" params={...}`), never interpolated strings; search
   params are validated with a zod `validateSearch`; mutations (log out) use `useMutation`, then
   navigate. Never fetch in `useEffect`.
-- Opening a server morphs its card into the page: links pass `viewTransition` (the browser's View
+- Every logged-in page sits beside a floating sidebar (`src/components/sidebar.tsx`, in the
+  `_authenticated` layout): the logo, the server switcher (`server-switcher.tsx`, a dropdown of the
+  watched servers, with the unwatched ones listed but not links), the server's tabs
+  (only the collection so far; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
+  `logout-dialog.tsx`). At 820px and narrower the sidebar is a drawer, opened from a bar at the top.
+- Opening a server morphs its card into the sidebar's switcher: links pass `viewTransition` (the browser's View
   Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
   `<ViewTransition>` does not fire, since TanStack Router commits navigations synchronously.
 - A watched server's page shows one member's collection
@@ -331,7 +336,7 @@ rather than code that fights them:
   A card with a kakera value shows it in its top corner; hovering it says when Mudae last showed it
   (`kakeraAge` in `src/collection/kakera.ts`), since it may be out of date. The value tilts with
   the card, but its tip sits on a layer over the card (`.character-card-overlay`) that scales with
-  it and never tilts, so it always faces the screen. The collection's header shows its kakera total (`totalKakera`; characters
+  it and never tilts, so it always faces the screen. The collection shows its kakera total above the sort and filter buttons (`totalKakera`; characters
   without a value add nothing), "x of y" when filtered, like the character count.
   A card's name is a button that copies the character's unique name (`uniqueName` in the
   collection API), its series tag in parentheses as Mudae writes it on Discord (`discordName`): a click replaces what was copied, a shift-click adds
@@ -358,7 +363,7 @@ rather than code that fights them:
   which forgets the cards a filter hides). As soon as the page is scrolled, a back-to-top button rises into the
   bottom-right corner (`src/components/back-to-top.tsx`). It is portalled into `<body>`, since a
   transformed or contained ancestor would pin a `position: fixed` element to itself.
-- Settings (the account menu's "Settings", a modal `<dialog>` in `src/components/settings-dialog.tsx`,
+- Settings (the account's "Settings", a modal `<dialog>` in `src/components/settings-dialog.tsx`,
   about a third of a desktop screen wide, closed by Escape or a click outside it) apply at once and live in local storage (`src/settings.ts`, read with `readSettings()` outside
   React and `useSettings()` inside it): the collection's card size (a stepped slider; `data-card-size` on the grid,
   which scales its narrowest column), whether sort and filters are saved (`saveView`/`restoreView`

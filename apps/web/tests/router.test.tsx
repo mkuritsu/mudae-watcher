@@ -238,6 +238,10 @@ function cardNames(title = "Your collection") {
   );
 }
 
+async function findServer(name: string) {
+  return screen.findByRole("button", { name: `${name}, switch server` });
+}
+
 function renderApp(path: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createAppRouter(queryClient, createMemoryHistory({ initialEntries: [path] }));
@@ -277,7 +281,7 @@ describe("landing page", () => {
   it("opens the server seen last, with its saved view", async () => {
     rememberViews();
     renderApp(`/servers/${kakera.id}`);
-    await screen.findByRole("heading", { name: "Kakera Lounge", level: 1 });
+    await findServer("Kakera Lounge");
     localStorage.setItem(
       `mudae-watcher:collection-view:${kakera.id}:${user.id}`,
       JSON.stringify({ sort: "claimed" }),
@@ -286,7 +290,7 @@ describe("landing page", () => {
 
     const router = renderApp("/");
 
-    await screen.findByRole("heading", { name: "Kakera Lounge", level: 1 });
+    await findServer("Kakera Lounge");
     expect(router.state.location.pathname).toBe(`/servers/${kakera.id}`);
     expect(router.state.location.search).toEqual({});
   });
@@ -303,7 +307,7 @@ describe("landing page", () => {
   it("opens the dashboard while the last server is not remembered", async () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rememberServer: false }));
     renderApp(`/servers/${harem.id}`);
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     expect(localStorage.getItem(LAST_SERVER_KEY)).toBeNull();
     cleanup();
 
@@ -316,8 +320,7 @@ describe("landing page", () => {
 });
 
 async function openSettings() {
-  fireEvent.click(await screen.findByRole("button", { name: "Nelly" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
   return within(await screen.findByRole("dialog", { name: "Settings" }));
 }
 
@@ -339,7 +342,7 @@ describe("settings", () => {
     await vi.waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Nelly" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Settings" }));
   });
 
   it("closes on a click outside it, but not inside it", async () => {
@@ -403,7 +406,7 @@ describe("settings", () => {
 
   it("forgets the last server when it is no longer remembered", async () => {
     renderApp(`/servers/${harem.id}`);
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     expect(localStorage.getItem(LAST_SERVER_KEY)).toBe(harem.id);
     const dialog = await openSettings();
 
@@ -423,49 +426,13 @@ describe("dashboard", () => {
     expect(screen.queryByRole("heading", { name: "Your servers" })).toBeNull();
   });
 
-  it("shows the logged-in user", async () => {
+  it("shows the logged-in user, and no tabs without a server", async () => {
     renderApp("/dashboard");
 
-    const banner = within(await screen.findByRole("banner"));
-    const account = banner.getByRole("button", { name: "Nelly" });
-    expect(account.getAttribute("aria-haspopup")).toBe("menu");
-    expect(screen.queryByRole("menu")).toBeNull();
-  });
-
-  it("opens an account menu with settings and log out", async () => {
-    renderApp("/dashboard");
-
-    const account = await screen.findByRole("button", { name: "Nelly" });
-    fireEvent.click(account);
-
-    const menu = within(screen.getByRole("menu", { name: "Account" }));
-    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Settings",
-      "Log out",
-    ]);
-    expect(account.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement).toBe(menu.getByRole("menuitem", { name: "Settings" }));
-
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
-    expect(document.activeElement).toBe(menu.getByRole("menuitem", { name: "Log out" }));
-
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(document.activeElement).toBe(account);
-  });
-
-  it("closes the account menu on an outside click or on Settings", async () => {
-    renderApp("/dashboard");
-
-    const account = await screen.findByRole("button", { name: "Nelly" });
-    fireEvent.click(account);
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole("menu")).toBeNull();
-
-    fireEvent.click(account);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(requests).not.toContain("POST /api/auth/logout");
+    const sidebar = within(await screen.findByRole("complementary", { name: "Sidebar" }));
+    expect(sidebar.getByText("Nelly")).toBeTruthy();
+    expect(sidebar.getByRole("button", { name: "Choose a server" })).toBeTruthy();
+    expect(sidebar.queryByRole("navigation", { name: "Server" })).toBeNull();
   });
 
   it("lists watched servers first, linking to their pages", async () => {
@@ -522,7 +489,7 @@ describe("dashboard", () => {
 
     fireEvent.click(await screen.findByRole("link", { name: /Harem Enjoyers/ }));
 
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     expect(router.state.location.pathname).toBe(`/servers/${harem.id}`);
   });
 
@@ -554,8 +521,10 @@ describe("dashboard", () => {
   it("logs out", async () => {
     const router = renderApp("/dashboard");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Nelly" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Log out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
+    const dialog = await screen.findByRole("dialog", { name: "Log out?" });
+    expect(requests).not.toContain("POST /api/auth/logout");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Log out" }));
 
     await screen.findByRole("link", { name: "Continue with Discord" });
     expect(requests).toContain("POST /api/auth/logout");
@@ -564,10 +533,30 @@ describe("dashboard", () => {
 });
 
 describe("server page", () => {
+  it("switches server from the sidebar", async () => {
+    const router = renderApp(`/servers/${harem.id}`);
+
+    fireEvent.click(await findServer("Harem Enjoyers"));
+    const servers = within(screen.getByRole("navigation", { name: "Servers" }));
+    expect(servers.getByText("Book Club").closest("a")).toBeNull();
+    fireEvent.click(servers.getByRole("link", { name: /Kakera Lounge/ }));
+
+    await findServer("Kakera Lounge");
+    expect(router.state.location.pathname).toBe(`/servers/${kakera.id}`);
+    expect(screen.queryByRole("navigation", { name: "Servers" })).toBeNull();
+  });
+
+  it("shows the server's tabs", async () => {
+    renderApp(`/servers/${harem.id}`);
+
+    const tabs = within(await screen.findByRole("navigation", { name: "Server" }));
+    expect(tabs.getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Collection"]);
+  });
+
   it("shows the user's collection in a watched server", async () => {
     renderApp(`/servers/${harem.id}`);
 
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     const collection = screen.getByRole("region", { name: "Your collection" });
     expect(within(collection).getByText("2 characters")).toBeTruthy();
     const cards = within(collection).getAllByRole("listitem");
@@ -575,9 +564,9 @@ describe("server page", () => {
       "Some CharacterSome Series",
       "Another CharacterAnother Series",
     ]);
-    expect(screen.getByRole("link", { name: /All servers/ }).getAttribute("href")).toBe(
-      "/dashboard",
-    );
+    expect(
+      screen.getAllByRole("link", { name: "Mudae Watcher home" })[0]?.getAttribute("href"),
+    ).toBe("/dashboard");
   });
 
   it("shows a character's stored image, without sending a referrer", async () => {
@@ -793,7 +782,7 @@ describe("server page", () => {
     localStorage.setItem(viewKey(), JSON.stringify({ kmax: 500 }));
     renderApp(`/servers/${harem.id}`);
 
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     expect(document.querySelector(".collection__kakera")?.textContent).toBe("345 of 1,245 kakera");
   });
 
@@ -818,7 +807,7 @@ describe("server page", () => {
     localStorage.setItem(viewKey(), JSON.stringify({ kmin: 100, kmax: 500 }));
     renderApp(`/servers/${harem.id}`);
 
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     expect(cardNames()).toEqual(["Some Character"]);
     expect(screen.getByRole("button", { name: "Filters, kakera 100–500" })).toBeTruthy();
   });
@@ -880,7 +869,7 @@ describe("server page", () => {
     localStorage.setItem(viewKey(), JSON.stringify({ sort: "claimed", order: "asc" }));
     renderApp(`/servers/${harem.id}`);
 
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     expect(cardNames()).toEqual(["Another Character", "Some Character"]);
     expect(screen.getByRole("button", { name: "Sort: Claim date, oldest first" })).toBeTruthy();
   });
@@ -1016,7 +1005,7 @@ describe("server page", () => {
 
     fireEvent.click(await screen.findByRole("link", { name: "Harem Enjoyers" }));
 
-    await screen.findByRole("heading", { name: "Harem Enjoyers", level: 1 });
+    await findServer("Harem Enjoyers");
     expect(router.state.location.search).toEqual({});
     expect(cardNames()).toEqual(["Another Character", "Some Character"]);
   });

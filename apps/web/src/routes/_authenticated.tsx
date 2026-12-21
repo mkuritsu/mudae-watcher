@@ -1,7 +1,8 @@
-import { createFileRoute, Link, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useLocation } from "@tanstack/react-router";
+import { useId, useState } from "react";
 
-import { AccountMenu } from "../components/account-menu.tsx";
 import { Brand } from "../components/brand.tsx";
+import { Sidebar } from "../components/sidebar.tsx";
 import { loadUser } from "../session.ts";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -17,22 +18,46 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AppLayout() {
   const { user } = Route.useRouteContext();
+  const { href } = useLocation();
+  const sidebarId = useId();
+  // On small screens the sidebar is a drawer. Kept as where it was opened: going elsewhere closes it.
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
+  const open = openedAt === href;
+  const toggleDrawer = () => {
+    setOpenedAt(open ? null : href);
+  };
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <Link
-          className="topbar__home"
-          to="/dashboard"
-          viewTransition
-          aria-label="Mudae Watcher home"
-        >
+    <div className="app" data-drawer={open ? "" : undefined}>
+      <header className="drawer-bar">
+        <Link className="drawer-bar__home" to="/dashboard" aria-label="Mudae Watcher home">
           <Brand />
         </Link>
-        <AccountMenu user={user} />
+        <button
+          className="drawer-bar__toggle"
+          type="button"
+          aria-label="Menu"
+          aria-expanded={open}
+          aria-controls={sidebarId}
+          onClick={toggleDrawer}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
       </header>
+      <button
+        className="drawer-backdrop"
+        type="button"
+        tabIndex={-1}
+        aria-label="Close the menu"
+        onClick={toggleDrawer}
+      />
+      <Sidebar id={sidebarId} user={user} />
       <main className="app__main">
-        <Outlet />
+        <div className="app__page">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

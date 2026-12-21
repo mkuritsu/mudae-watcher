@@ -1,7 +1,7 @@
 import type { Guild, Member, User } from "@mudae-watcher/api-contract";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound, redirect } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import type { ReactNode, RefObject } from "react";
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
@@ -22,9 +22,7 @@ import { CollectionToolbar } from "../../../components/collection-toolbar.tsx";
 import { CopyNotice } from "../../../components/copy-notice.tsx";
 import { CursorTip } from "../../../components/cursor-tip.tsx";
 import { EmptyState } from "../../../components/empty-state.tsx";
-import { GuildIcon } from "../../../components/guild-icon.tsx";
 import { MemberPicker } from "../../../components/member-picker.tsx";
-import { useServerMorph } from "../../../components/server-morph.ts";
 import { SyncWithMudae } from "../../../components/sync-dialog.tsx";
 import { KakeraIcon } from "../../../landing/mudae-icons.tsx";
 import { rememberServer } from "../../../last-server.ts";
@@ -98,8 +96,6 @@ function ServerPage() {
     ...guildsQuery,
     select: (guilds) => guilds.find(({ id }) => id === guildId),
   });
-  const iconMorph = useServerMorph(guildId, "icon");
-  const nameMorph = useServerMorph(guildId, "name");
 
   if (!guild) {
     throw notFound();
@@ -107,14 +103,8 @@ function ServerPage() {
   return (
     <ServerSection>
       <title>{`${guild.name} · Mudae Watcher`}</title>
-      <div className="server__header">
-        <GuildIcon key={guild.iconUrl} guild={guild} size="lg" ref={iconMorph} />
-        <h1 className="server__name" ref={nameMorph}>
-          {guild.name}
-        </h1>
-      </div>
       {guild.registered ? (
-        <WatchedServer guild={guild} />
+        <WatchedServer key={guildId} guild={guild} />
       ) : (
         <EmptyState title="Mudae Watcher isn’t in this server yet">
           <p>Once the bot joins this server, its collections will show up here.</p>
@@ -139,6 +129,7 @@ function WatchedServer({ guild }: { guild: Guild }) {
   const peopleById = useMemo(() => new Map(people.map((person) => [person.id, person])), [people]);
   const [viewer = { ...user, characterCount: 0 }] = people;
   const owner = (member === undefined ? undefined : peopleById.get(member)) ?? viewer;
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const feed = useSyncs(guildId, owner.id);
   // Kept across members, so names from several collections can be put together.
   const copy = useCopyNames();
@@ -149,15 +140,27 @@ function WatchedServer({ guild }: { guild: Guild }) {
 
   return (
     <>
-      <div className="server__actions">
-        <MemberPicker guild={guild} members={people} viewerId={user.id} selected={owner} />
-        <SyncWithMudae key={owner.id} guildId={guildId} viewer={viewer} owner={owner} feed={feed} />
+      <div className="collection-head">
+        <h1 className="page-title" id="collection-title" tabIndex={-1} ref={titleRef}>
+          {owner.id === user.id ? "Your collection" : `${possessive(owner.displayName)} collection`}
+        </h1>
+        <div className="collection-head__actions">
+          <MemberPicker guild={guild} members={people} viewerId={user.id} selected={owner} />
+          <SyncWithMudae
+            key={owner.id}
+            guildId={guildId}
+            viewer={viewer}
+            owner={owner}
+            feed={feed}
+          />
+        </div>
       </div>
       <Collection
         key={owner.id}
         guildId={guildId}
         ownerId={owner.id}
         ownerName={owner.id === user.id ? null : owner.displayName}
+        titleRef={titleRef}
         copiedNames={copy.names}
         onCopyName={copy.copy}
       />
@@ -171,11 +174,19 @@ type CollectionProps = {
   ownerId: string;
   // Null for the viewer's own collection.
   ownerName: string | null;
+  titleRef: RefObject<HTMLHeadingElement | null>;
   copiedNames: ReadonlyArray<string>;
   onCopyName: (uniqueName: string, mode: CopyMode) => void;
 };
 
-function Collection({ guildId, ownerId, ownerName, copiedNames, onCopyName }: CollectionProps) {
+function Collection({
+  guildId,
+  ownerId,
+  ownerName,
+  titleRef,
+  copiedNames,
+  onCopyName,
+}: CollectionProps) {
   const { data: characters } = useSuspenseQuery(collectionQuery(guildId, ownerId));
   const { cardSize } = useSettings();
   const [view, setView] = useState(() => toView(restoreView(guildId, ownerId)));
@@ -194,7 +205,6 @@ function Collection({ guildId, ownerId, ownerName, copiedNames, onCopyName }: Co
   const [toolbarKey, setToolbarKey] = useState(0);
   const sectionRef = useRef<HTMLElement>(null);
   const gridRef = useRef<HTMLUListElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
   useFlip(gridRef, shown);
   useArrivals(gridRef, ids);
   useEntrances(gridRef, shownIds, ids);
@@ -237,24 +247,19 @@ function Collection({ guildId, ownerId, ownerName, copiedNames, onCopyName }: Co
   }
   return (
     <section className="collection" aria-labelledby="collection-title" ref={sectionRef}>
-      <div className="collection__header">
-        <h2 className="collection__title" id="collection-title" tabIndex={-1} ref={titleRef}>
-          {ownerName === null ? "Your collection" : `${possessive(ownerName)} collection`}
-        </h2>
-        <div className="collection__stats">
-          <p className="collection__count">
-            {shown.length === characters.length ? "" : `${shown.length} of `}
-            {characters.length} {characters.length === 1 ? "character" : "characters"}
+      <div className="collection__stats">
+        <p className="collection__count">
+          {shown.length === characters.length ? "" : `${shown.length} of `}
+          {characters.length} {characters.length === 1 ? "character" : "characters"}
+        </p>
+        {kakera > 0 ? (
+          <p className="collection__kakera">
+            <KakeraIcon />
+            {shownKakera === kakera ? "" : `${formatKakera(shownKakera)} of `}
+            {formatKakera(kakera)}
+            <span className="visually-hidden"> kakera</span>
           </p>
-          {kakera > 0 ? (
-            <p className="collection__kakera">
-              <KakeraIcon />
-              {shownKakera === kakera ? "" : `${formatKakera(shownKakera)} of `}
-              {formatKakera(kakera)}
-              <span className="visually-hidden"> kakera</span>
-            </p>
-          ) : null}
-        </div>
+        ) : null}
       </div>
       <CollectionToolbar
         key={toolbarKey}
@@ -306,12 +311,5 @@ function ServerNotFound() {
 }
 
 function ServerSection({ children }: { children: ReactNode }) {
-  return (
-    <section className="server">
-      <Link className="back-link" to="/dashboard" viewTransition>
-        <span aria-hidden="true">←</span> All servers
-      </Link>
-      {children}
-    </section>
-  );
+  return <section className="server">{children}</section>;
 }
