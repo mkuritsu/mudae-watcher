@@ -33,7 +33,8 @@ data/
 # AI agent worktrees
 .claude/worktrees/
 
-# Cloudflare / Wrangler
+# Cloudflare (build output, generated types, local state)
+.cloudflare/
 .wrangler/
 .dev.vars
 .dev.vars.*

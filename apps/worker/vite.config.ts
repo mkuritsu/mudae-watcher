@@ -4,11 +4,7 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig(({ mode }) => ({
   publicDir: "../web/dist",
-  plugins: [
-    mode === "test"
-      ? cloudflareTest({ wrangler: { configPath: "./wrangler.jsonc" } })
-      : cloudflare(),
-  ],
+  plugins: [mode === "test" ? cloudflareTest({ config: true }) : cloudflare()],
   server: { port: 8787, strictPort: true },
   preview: { port: 8787, strictPort: true },
 }));

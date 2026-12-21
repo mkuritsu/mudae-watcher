@@ -192,14 +192,18 @@ its state, tables and bot questions). Each DO's module also exports the function
 `index.ts` and `migrations.ts`, which every domain uses, stay at the top. Put a new file in the
 domain it belongs to, and its tests in the matching `tests/` directory.
 
-The worker is built and run by the Cloudflare Vite plugin (`apps/worker/vite.config.ts`): `vp dev`
-runs it in workerd on port 8787 and `vp build` bundles it. The website's build (`../web/dist`) is its
-`publicDir`, which the plugin publishes as static assets; `wrangler.jsonc` serves them in
-single-page-application mode (no `assets.directory`: the plugin sets it), and `/api/*`
+The worker is configured in `apps/worker/cloudflare.config.ts` and run with the `cf` CLI, which hands
+the work to Vite and the Cloudflare plugin (`apps/worker/vite.config.ts`): `cf dev` runs it in workerd
+on port 8787 and `cf build` bundles it. The website's build (`../web/dist`) is its
+`publicDir`, which the plugin publishes as static assets; `cloudflare.config.ts` serves them
+in single-page-application mode, and `/api/*`
 always runs the worker first. The worker's `dev`/`deploy*` scripts build the website first, and the
 worker devDepends on `@mudae-watcher/web` so `vp run -r build` builds it before the worker. The
-Wrangler environment is picked at build time with `CLOUDFLARE_ENV` (`build` makes both, into
-`dist/production` and `dist/dev`), and `wrangler deploy` (no `--env`) deploys the last build.
+environment is the Vite mode (`--mode dev`, `--mode production`; anything else is the local one), and
+without `--mode`, `cf build` and `cf deploy` use `production`. Every build replaces the last one in
+`apps/worker/.cloudflare/output` (`build` makes both, to check them), and `cf deploy` always builds
+first. `.cloudflare/` is git-ignored; it also holds the generated types and the local Durable
+Objects' data (`.cloudflare/state`).
 
 ### API contracts (`packages/service-contract`, `packages/api-contract`)
 
@@ -228,7 +232,7 @@ Always use `vp` (Vite+), run from the repository root unless noted. Do not call 
 | Run all apps in dev mode (website: http://localhost:5173) | `vp run dev`                                                     |
 | Run one app's script                                      | `vp run @mudae-watcher/bot#dev`, `vp run @mudae-watcher/web#dev` |
 | Add a dependency to an app                                | `vp add <pkg> --filter @mudae-watcher/<app>` (`-D` for dev)      |
-| Regenerate worker types after editing `wrangler.jsonc`    | `vp run cf-typegen`                                              |
+| Generate the worker's types (needed before `vp check`)    | `vp run cf-typegen`                                              |
 | Scrape mudae.net's characters or series                   | `vp run @mudae-watcher/scraper#scrape -- --help`                 |
 | Turn a mudae.net scrape into catalog NDJSON               | `vp run @mudae-watcher/tools#seed-ndjson-generator -- --help`    |
 | Upload catalog NDJSON to the worker                       | `vp run @mudae-watcher/tools#upload-catalog -- --help`           |
@@ -237,8 +241,8 @@ Always use `vp` (Vite+), run from the repository root unless noted. Do not call 
 
 Before you consider a change finished, `vp run ready` must pass. It runs, in order:
 
-1. `vp check` - oxfmt formatting, oxlint (type-aware) and full TypeScript type checking (tsrs / TS 7).
-2. `wrangler types --check` - generated worker types match `wrangler.jsonc`.
+1. `vp run cf-typegen` - generates the worker's types, which are not committed.
+2. `vp check` - oxfmt formatting, oxlint (type-aware) and full TypeScript type checking (tsrs / TS 7).
 3. `vp run -r test` - Vitest (via `vp test`) in every package that has tests.
 4. `vp run -r build` - production builds (the worker's for both deployed environments).
 
@@ -259,8 +263,9 @@ with a comment explaining why, and call it out in your summary.
   - `apps/bot`: Node types only (no DOM).
   - `apps/web`: DOM libs, `react-jsx`, and `vite-plus/client` types (asset imports). Its own
     `vite.config.ts` holds the Vite build/dev/test settings (React plugin, `/api` proxy, happy-dom).
-  - `apps/worker`: Workers runtime types from the generated `worker-configuration.d.ts` (no Node, no
-    DOM). Do not install `@cloudflare/workers-types`; run `vp run cf-typegen` instead and commit the result.
+  - `apps/worker`: Workers runtime types from the generated `.cloudflare/types/index.d.ts` (no Node, no
+    DOM; git-ignored). Do not install `@cloudflare/workers-types`; run `vp run cf-typegen` instead. `Env`
+    is inferred from `cloudflare.config.ts`, so it follows edits to it on its own.
 - Dependency versions live in the pnpm **catalog** in `pnpm-workspace.yaml`; package manifests use
   `"catalog:"`. Packages that need install scripts must be listed under `allowBuilds`.
 - Node.js and pnpm versions are pinned via `devEngines` in the root `package.json` and managed by `vp env`.
@@ -422,7 +427,7 @@ rather than code that fights them:
   (anonymised) Mudae message/embed samples.
 - Worker tests run inside workerd through `@cloudflare/vitest-plugin` (`cloudflareTest` in
   `apps/worker/vite.config.ts`, in place of the Cloudflare Vite plugin when the mode is `test`), with
-  the bindings of `wrangler.jsonc`'s local environment, so `cloudflare:workers` and the real Durable
+  the bindings of `cloudflare.config.ts`'s local environment, so `cloudflare:workers` and the real Durable
   Objects (`env` from `cloudflare:workers`) are available. The route tests still call the handler
   directly with a fake `env`. Outbound Discord calls are faked with `vi.stubGlobal("fetch", ...)`.
 - Website tests run in happy-dom with `@testing-library/react` (call `cleanup()` in `afterEach`); route
@@ -435,13 +440,15 @@ rather than code that fights them:
   The local worker's API token is the literal `undefined`; its Discord OAuth2 credentials
   (`DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`) go in `apps/worker/.dev.vars` (see
   `.dev.vars.example`). Deployed secrets go in `apps/worker/.dev.vars.dev` and `.dev.vars.production`
-  (git-ignored), which `deploy:dev` and `deploy` upload with `wrangler deploy --secrets-file`.
-- Add new worker bindings to `wrangler.jsonc`, then run `vp run cf-typegen` so `Env` stays typed.
-- `wrangler.jsonc`: the top level is the local environment (`vp dev`, `ENVIRONMENT=local`);
-  `env.production` (`mudae-watcher`) and `env.dev` (`mudae-watcher-dev`) are the deployed ones, and
-  every deploy builds with `CLOUDFLARE_ENV` set to one of them. Bindings, `vars` and `secrets` are not inherited by named
-  environments: add every new one to the top level, `env.production` and `env.dev`. (Durable Object
-  `migrations` are inherited, so only declare them at the top level.)
+  (git-ignored), which `deploy:dev` and `deploy` upload with `cf deploy --secrets-file`.
+- `cloudflare.config.ts` switches on the mode: `production` (`mudae-watcher`) and `dev`
+  (`mudae-watcher-dev`) are the deployed environments, and the default is the local one (`cf dev`, tests,
+  `ENVIRONMENT=local`). Settings they share go in `baseWorker`; a binding goes in the `env` of every
+  mode that needs it, and one missing from a mode is optional in `Env`. Secrets must be declared there
+  too (`bindings.secret()`).
+- A new Durable Object class goes in `baseWorker`'s `exports` and in `durableObjects`. `exports` lists the
+  live classes in place of Wrangler's `migrations`: removing or renaming one needs a tombstone
+  (`state: "deleted"` or `"renamed"`), never just dropping its entry.
 
 ## Adding a shared package
 

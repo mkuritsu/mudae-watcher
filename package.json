@@ -5,7 +5,7 @@
   "description": "Friendlier web view of Mudae collections for our Discord server.",
   "type": "module",
   "scripts": {
-    "ready": "vp check && vp run -r cf-typegen:check && vp run -r test && vp run -r build",
+    "ready": "vp run cf-typegen && vp check && vp run -r test && vp run -r build",
     "dev": "vp run -r --parallel dev",
     "cf-typegen": "vp run @mudae-watcher/worker#cf-typegen"
   },

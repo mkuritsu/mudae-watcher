@@ -10,12 +10,7 @@ import { defineConfig } from "vite-plus";
  */
 
 /** Generated or vendored files that must never be linted or formatted. */
-const generated = [
-  "**/dist/**",
-  "**/.wrangler/**",
-  "**/worker-configuration.d.ts",
-  "**/routeTree.gen.ts",
-];
+const generated = ["**/dist/**", "**/.cloudflare/**", "**/routeTree.gen.ts"];
 
 export default defineConfig({
   fmt: {
@@ -95,6 +90,13 @@ export default defineConfig({
         files: ["apps/web/src/routes/**", "apps/web/src/settings.ts"],
         rules: {
           "unicorn/prefer-top-level-await": "off",
+        },
+      },
+      {
+        // `cf` infers the worker's types from a namespace import of its entrypoint.
+        files: ["apps/worker/cloudflare.config.ts"],
+        rules: {
+          "import/no-namespace": "off",
         },
       },
     ],
