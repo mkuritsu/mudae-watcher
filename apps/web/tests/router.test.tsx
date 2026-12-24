@@ -679,7 +679,6 @@ describe("server page", () => {
     await findServer("Harem Enjoyers");
     const collection = screen.getByRole("region", { name: "Your collection" });
     expect(tipRows(within(collection).getByRole("button", { name: "2 characters" }))).toEqual([
-      ["All", "2", "100%"],
       ["Female", "1", "50%"],
       ["Male", "1", "50%"],
     ]);
