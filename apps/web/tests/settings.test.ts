@@ -17,7 +17,7 @@ afterEach(() => {
 describe("settings", () => {
   it("starts with medium cards, remembering only the last server, and shows the changelog", () => {
     expect(readSettings()).toEqual({
-      cardSize: 2,
+      cardSize: 1,
       changelogPopup: true,
       rememberServer: true,
       saveViews: false,
@@ -25,11 +25,11 @@ describe("settings", () => {
   });
 
   it("keeps a change in local storage", () => {
-    updateSettings({ cardSize: 4 });
+    updateSettings({ cardSize: 2 });
     updateSettings({ saveViews: true });
 
     expect(readSettings()).toEqual({
-      cardSize: 4,
+      cardSize: 2,
       changelogPopup: true,
       rememberServer: true,
       saveViews: true,
@@ -47,9 +47,9 @@ describe("settings", () => {
   });
 
   it("falls back to the default of each value it does not understand", () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cardSize: 9, rememberServer: false }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cardSize: -1, rememberServer: false }));
     expect(readSettings()).toEqual({
-      cardSize: 2,
+      cardSize: 1,
       changelogPopup: true,
       rememberServer: false,
       saveViews: false,
@@ -57,11 +57,17 @@ describe("settings", () => {
 
     localStorage.setItem(STORAGE_KEY, "{not json");
     expect(readSettings()).toEqual({
-      cardSize: 2,
+      cardSize: 1,
       changelogPopup: true,
       rememberServer: true,
       saveViews: false,
     });
+  });
+
+  it("turns a larger size that no longer exists into the largest", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cardSize: 4 }));
+
+    expect(readSettings().cardSize).toBe(2);
   });
 
   it("keeps a change for the page when storage is unavailable", () => {

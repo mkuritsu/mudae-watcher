@@ -3,10 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { INITIAL_VIEW, pageLinks, pageSizeFor, toQuery } from "../../src/catalog/view.ts";
 
 describe("toQuery", () => {
-  it("keeps the place when the smallest cards make the pages longer", () => {
+  it("keeps the place when the small cards make the pages longer", () => {
     const view = { ...INITIAL_VIEW, start: 180 };
 
-    expect(toQuery(view, pageSizeFor(2))).toMatchObject({ page: 4, pageSize: 60 });
+    expect(toQuery(view, pageSizeFor(1))).toMatchObject({ page: 4, pageSize: 60 });
     expect(toQuery(view, pageSizeFor(0))).toMatchObject({ page: 3, pageSize: 84 });
   });
 });

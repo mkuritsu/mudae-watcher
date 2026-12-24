@@ -428,22 +428,22 @@ describe("settings", () => {
     const grid = (await screen.findByRole("region", { name: "Your collection" })).querySelector(
       ".collection-grid",
     );
-    expect(grid?.getAttribute("data-card-size")).toBe("2");
+    expect(grid?.getAttribute("data-card-size")).toBe("1");
     const dialog = await openSettings();
 
     const slider = dialog.getByRole<HTMLInputElement>("slider", { name: "Card size" });
     expect(slider.getAttribute("aria-valuetext")).toBe("Medium");
 
-    fireEvent.change(slider, { target: { value: "4" } });
+    fireEvent.change(slider, { target: { value: "2" } });
 
-    expect(grid?.getAttribute("data-card-size")).toBe("4");
-    expect(slider.getAttribute("aria-valuetext")).toBe("Largest");
+    expect(grid?.getAttribute("data-card-size")).toBe("2");
+    expect(slider.getAttribute("aria-valuetext")).toBe("Large");
 
-    fireEvent.change(slider, { target: { value: "3" } });
+    fireEvent.change(slider, { target: { value: "0" } });
 
-    expect(grid?.getAttribute("data-card-size")).toBe("3");
+    expect(grid?.getAttribute("data-card-size")).toBe("0");
     expect(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null")).toMatchObject({
-      cardSize: 3,
+      cardSize: 0,
     });
   });
 
@@ -1776,7 +1776,7 @@ describe("catalog", () => {
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "All" }).checked).toBe(true);
   });
 
-  it("loads more of the smallest cards at a time", async () => {
+  it("loads more of the small cards at a time", async () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ cardSize: 0 }));
     onCatalog("order=asc&page=1&pageSize=84", [ram], 125);
     renderApp(`/servers/${harem.id}/catalog`);

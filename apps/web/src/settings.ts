@@ -1,14 +1,16 @@
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
-export const CARD_SIZES = ["Smallest", "Small", "Medium", "Large", "Largest"] as const;
-const DEFAULT_CARD_SIZE = 2;
+export const CARD_SIZES = ["Small", "Medium", "Large"] as const;
+const DEFAULT_CARD_SIZE = 1;
+const LARGEST_CARD_SIZE = CARD_SIZES.length - 1;
 
 const StoredSettings = z.object({
   cardSize: z
     .int()
     .min(0)
-    .max(CARD_SIZES.length - 1)
+    // Browsers may still hold one of the two larger sizes there used to be.
+    .transform((size) => Math.min(size, LARGEST_CARD_SIZE))
     .catch(DEFAULT_CARD_SIZE),
   changelogPopup: z.boolean().catch(true),
   rememberServer: z.boolean().catch(true),

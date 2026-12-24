@@ -4735,14 +4735,6 @@ a.server-card:hover .server-card__light {
   --card-scale: 0.875;
 }
 
-.collection-grid[data-card-size="3"] {
-  --card-scale: 1.25;
-}
-
-.collection-grid[data-card-size="4"] {
-  --card-scale: 1.5;
-}
-
 /* The slot stays put and is what gets measured; the card inside it tilts. Each card is sized in em
    from the slot's width, so it scales as a unit with the grid. */
 .collection-slot {
