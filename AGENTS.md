@@ -426,7 +426,8 @@ rather than code that fights them:
   (`kakeraAge` in `src/collection/kakera.ts`), since it may be out of date. The value tilts with
   the card, but its tip sits on a layer over the card (`.character-card-overlay`) that scales with
   it and never tilts, so it always faces the screen. The collection shows its kakera total above the sort and filter buttons (`totalKakera`; characters
-  without a value add nothing), "x of y" when filtered, like the character count.
+  without a value add nothing), "x of y" when filtered, like the character count, which when hovered (`collection-total.tsx`)
+  tells how many of the characters shown are of each gender, and their share. The catalog's total shares its popup (`count-tip.tsx`).
   A card's name is a button that copies the character's unique name (`uniqueName` in the
   collection API), its series tag in parentheses as Mudae writes it on Discord (`discordName`): a click replaces what was copied, a shift-click adds
   it after a `$`, or removes it if it was copied already, and so does holding it on a touch screen (`src/collection/copy-names.ts`, tested; `use-hold.ts`, where the name

@@ -16,3 +16,12 @@ export function toggleGender(hidden: ReadonlyArray<Gender>, toggled: Gender): Ar
 export function hiddenGendersLabel(hidden: ReadonlyArray<Gender>): string | null {
   return hidden.length > 0 ? `${list.format(hidden)} hidden` : null;
 }
+
+export function countGenders(
+  characters: ReadonlyArray<{ gender: Gender | null }>,
+): Array<{ gender: Gender; count: number }> {
+  return GENDERS.map((gender) => ({
+    gender,
+    count: characters.filter((character) => character.gender === gender).length,
+  })).filter(({ count }) => count > 0);
+}

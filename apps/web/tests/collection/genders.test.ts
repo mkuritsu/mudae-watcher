@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { hiddenGendersLabel, toggleGender } from "../../src/collection/genders.ts";
+import { countGenders, hiddenGendersLabel, toggleGender } from "../../src/collection/genders.ts";
 
 describe("toggleGender", () => {
   it("hides a gender and shows it again, in the same order whichever came first", () => {
@@ -15,5 +15,16 @@ describe("hiddenGendersLabel", () => {
     expect(hiddenGendersLabel([])).toBeNull();
     expect(hiddenGendersLabel(["male"])).toBe("male hidden");
     expect(hiddenGendersLabel(["male", "other"])).toBe("male and other hidden");
+  });
+});
+
+describe("countGenders", () => {
+  it("counts the genders there are, leaving out the unknown", () => {
+    const characters = (["other", "female", null, "female"] as const).map((gender) => ({ gender }));
+
+    expect(countGenders(characters)).toEqual([
+      { gender: "female", count: 2 },
+      { gender: "other", count: 1 },
+    ]);
   });
 });

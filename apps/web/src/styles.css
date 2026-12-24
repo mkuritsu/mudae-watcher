@@ -3905,12 +3905,12 @@ a.server-card:hover .server-card__light {
   color: var(--text-muted);
 }
 
-.catalog-total {
+.count-tip {
   position: relative;
   z-index: 3;
 }
 
-.catalog-total__count {
+.count-tip__trigger {
   padding: 0;
   border: 0;
   border-radius: 0.2em;
@@ -3922,11 +3922,11 @@ a.server-card:hover .server-card__light {
   transition: color 150ms var(--ease);
 }
 
-.catalog-total__count:hover {
+.count-tip__trigger:hover {
   color: var(--text);
 }
 
-.catalog-total__tip {
+.count-tip__panel {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -3951,29 +3951,29 @@ a.server-card:hover .server-card__light {
     visibility 150ms;
 }
 
-.catalog-total:hover .catalog-total__tip,
-.catalog-total:has(:focus-visible) .catalog-total__tip {
+.count-tip:hover .count-tip__panel,
+.count-tip:has(:focus-visible) .count-tip__panel {
   opacity: 1;
   visibility: visible;
   translate: 0 0;
 }
 
-.catalog-total__table {
+.count-tip__table {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
-.catalog-total__table :is(th, td) {
+.count-tip__table :is(th, td) {
   padding: 0.15em 0 0.15em 1.2em;
 }
 
-.catalog-total__table :is(th, td):first-child {
+.count-tip__table :is(th, td):first-child {
   padding-left: 0;
   text-align: left;
 }
 
-.catalog-total__table th {
+.count-tip__table th {
   font-weight: 600;
   color: var(--text-muted);
 }

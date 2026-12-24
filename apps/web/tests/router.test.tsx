@@ -678,7 +678,11 @@ describe("server page", () => {
 
     await findServer("Harem Enjoyers");
     const collection = screen.getByRole("region", { name: "Your collection" });
-    expect(within(collection).getByText("2 characters")).toBeTruthy();
+    expect(tipRows(within(collection).getByRole("button", { name: "2 characters" }))).toEqual([
+      ["All", "2", "100%"],
+      ["Female", "1", "50%"],
+      ["Male", "1", "50%"],
+    ]);
     const cards = within(collection).getAllByRole("listitem");
     expect(cards.map((card) => card.querySelector(".character-card__info")?.textContent)).toEqual([
       "Some CharacterSome Series",
@@ -1748,6 +1752,13 @@ describe("adding someone the bot hasn’t seen play", () => {
   });
 });
 
+function tipRows(trigger: HTMLElement) {
+  const tip = document.getElementById(trigger.getAttribute("aria-describedby") ?? "");
+  return [...(tip?.querySelectorAll("tr") ?? [])]
+    .slice(1)
+    .map((row) => [...row.cells].map((cell) => cell.textContent));
+}
+
 function onCatalog(query: string, page: Array<CatalogCharacter>, total = page.length) {
   const males = Math.floor(total / 5);
   routes.set(`GET /api/guilds/${harem.id}/catalog?${query}`, () =>
@@ -1818,13 +1829,8 @@ describe("catalog", () => {
     renderApp(`/servers/${harem.id}/catalog`);
 
     const total = await screen.findByRole("button", { name: "125 characters" });
-    const tip = document.getElementById(total.getAttribute("aria-describedby") ?? "");
 
-    const rows = [...(tip?.querySelectorAll("tr") ?? [])].map((row) =>
-      [...row.cells].map((cell) => cell.textContent),
-    );
-
-    expect(rows.slice(1)).toEqual([
+    expect(tipRows(total)).toEqual([
       ["All", "125", "1", "0.8%"],
       ["Female", "100", "1", "1%"],
       ["Male", "25", "0", "0%"],

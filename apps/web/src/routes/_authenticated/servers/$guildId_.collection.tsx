@@ -19,6 +19,7 @@ import { useFlip } from "../../../collection/use-flip.ts";
 import { BackToTop } from "../../../components/back-to-top.tsx";
 import { CharacterCard } from "../../../components/character-card.tsx";
 import { CollectionToolbar } from "../../../components/collection-toolbar.tsx";
+import { CollectionTotal } from "../../../components/collection-total.tsx";
 import { CopyNotice } from "../../../components/copy-notice.tsx";
 import { CursorTip } from "../../../components/cursor-tip.tsx";
 import { EmptyState } from "../../../components/empty-state.tsx";
@@ -222,10 +223,7 @@ function Collection({
   return (
     <section className="collection" aria-labelledby="collection-title" ref={sectionRef}>
       <div className="collection__stats">
-        <p className="collection__count">
-          {shown.length === characters.length ? "" : `${shown.length} of `}
-          {characters.length} {characters.length === 1 ? "character" : "characters"}
-        </p>
+        <CollectionTotal shown={shown} total={characters.length} />
         {kakera > 0 ? (
           <p className="collection__kakera">
             <KakeraIcon />
