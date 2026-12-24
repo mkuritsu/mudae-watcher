@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { catalog } from "../../src/catalog/catalog.ts";
+import { EVENTS_PAGE } from "../../src/guilds/events.ts";
 import { guild } from "../../src/guilds/guild.ts";
 
 function userNamed(userId: string, username: string): GuildUser {
@@ -167,11 +168,15 @@ function clearEvents() {
   });
 }
 
+function roll(index: number, time: number) {
+  return { at: time, user: null, characterId: String(index), kakera: 1 };
+}
+
 describe("events", () => {
   it("records rolls once, however often they are sent", async () => {
     const rolls = [
-      { at, userId: alice.userId, characterId: "1", kakera: 40 },
-      { at: at + 1, userId: null, characterId: "1", kakera: 41 },
+      { at, user: alice, characterId: "1", kakera: 40 },
+      { at: at + 1, user: null, characterId: "1", kakera: 41 },
     ];
 
     expect(await stub.recordRolls(rolls)).toBe(2);
@@ -180,6 +185,105 @@ describe("events", () => {
       ["roll", at, alice.userId, null, "1", 40],
       ["roll", at + 1, null, null, "1", 41],
     ]);
+  });
+
+  it("saves who rolled among the guild’s users", async () => {
+    await stub.recordRolls([{ at, user: alice, characterId: "1", kakera: 40 }]);
+    const renamed = { ...alice, displayName: "Alice!" };
+    await stub.recordRolls([{ at: at + 1, user: renamed, characterId: "1", kakera: 40 }]);
+
+    expect(await stub.getUser(alice.userId)).toEqual(renamed);
+  });
+
+  it("lists a trade and a gift of several characters as one event each", async () => {
+    await claimAll(alice, ["1", "3"]);
+    await claimAll(bob, ["2"]);
+    await clearEvents();
+    await stub.recordTrade([names(["1", "3"]), names(["2"])], at);
+    await stub.recordGift(alice, names(["1", "3"]), at + 1);
+
+    const { events: listed, next, users } = await stub.listEvents({});
+
+    expect(next).toBeNull();
+    expect([...users.keys()].toSorted()).toEqual([alice.userId, bob.userId]);
+    expect(listed).toMatchObject([
+      {
+        kind: "gift",
+        userId: bob.userId,
+        targetId: alice.userId,
+        characters: [{ characterId: "1" }, { characterId: "3" }],
+        received: [],
+      },
+      {
+        kind: "trade",
+        userId: alice.userId,
+        targetId: bob.userId,
+        characters: [{ characterId: "1" }, { characterId: "3" }],
+        received: [{ characterId: "2" }],
+      },
+    ]);
+  });
+
+  it("pages from the newest event, never splitting those of the same moment", async () => {
+    await stub.recordRolls([
+      ...Array.from({ length: EVENTS_PAGE - 1 }, (_, index) => roll(index, at + 10 + index)),
+      ...[0, 1, 2].map((index) => roll(index, at + 5)),
+      roll(9, at),
+    ]);
+
+    const first = await stub.listEvents({});
+    expect(first.events).toHaveLength(EVENTS_PAGE + 2);
+    expect(first.next).toBe(at + 5);
+    const second = await stub.listEvents({ before: at + 5 });
+    expect(second.events.map((event) => event.at)).toEqual([at]);
+    expect(second.next).toBeNull();
+  });
+
+  it("searches by member, character and series, keeping trades whole", async () => {
+    await claimAll(alice, ["1", "3"]);
+    await claimAll(bob, ["2"]);
+    await clearEvents();
+    await stub.recordTrade([names(["1", "3"]), names(["2"])], at);
+    await stub.recordRolls([
+      { at: at + 1, user: alice, characterId: "1", kakera: 40 },
+      { at: at + 2, user: bob, characterId: "2", kakera: 40 },
+      { at: at + 3, user: null, characterId: "4", kakera: 40 },
+    ]);
+    const search = async (text: string) => (await stub.listEvents({ search: text })).events;
+    const times = async (text: string) => (await search(text)).map((event) => event.at - at);
+
+    expect(await times("ALICE")).toEqual([1, 0]);
+    expect(await times("bo")).toEqual([2, 0]);
+    expect(await times("li")).toEqual([]);
+    expect(await times('bob "character')).toEqual([]);
+    expect(await times("alice character")).toEqual([1, 0]);
+    expect(await search("alice")).toMatchObject([
+      { kind: "roll" },
+      {
+        characters: [{ characterId: "1" }, { characterId: "3" }],
+        received: [{ characterId: "2" }],
+      },
+    ]);
+    expect((await stub.listEvents({ search: "alice", kind: "trade" })).events).toHaveLength(1);
+  });
+
+  it("lists one kind, through the index that leaves rolls out", async () => {
+    await stub.recordRolls([{ at: at + 1, user: alice, characterId: "1", kakera: 40 }]);
+    await stub.recordClaim(alice, "3", 40, at);
+
+    expect((await stub.listEvents({ kind: "claim" })).events).toMatchObject([{ kind: "claim" }]);
+    expect((await stub.listEvents({ kind: "roll" })).events).toMatchObject([{ kind: "roll" }]);
+    const plan = await runInDurableObject(stub, (_, { storage }) =>
+      storage.sql
+        .exec<{ detail: string }>(
+          "EXPLAIN QUERY PLAN SELECT * FROM events WHERE kind <> 'roll' AND kind = ?1 AND at < ?2 ORDER BY at DESC",
+          "claim",
+          at,
+        )
+        .toArray()
+        .map(({ detail }) => detail),
+    );
+    expect(plan).toEqual([expect.stringContaining("events_kind (kind=? AND at<?)")]);
   });
 
   it("records a claim, also of a character the catalog does not have", async () => {

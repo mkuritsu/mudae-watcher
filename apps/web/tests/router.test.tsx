@@ -665,6 +665,7 @@ describe("server page", () => {
       "Collection",
       "Catalog",
       "Trading",
+      "Logs",
     ]);
   });
 

@@ -148,6 +148,16 @@ describe("browse", () => {
     expect(await totals()).toEqual([6, 3, 3]);
   });
 
+  it("finds the characters with each word in their name or series", async () => {
+    expect(await stub.findIdsByWords(["pokemon", "zero", "em", "ai", '"'])).toEqual([
+      ["4"],
+      ["1", "2"],
+      ["2"],
+      ["5"],
+      [],
+    ]);
+  });
+
   it("keeps the count when an import's batch fails", async () => {
     await browse();
     const taken = { ...character("7", "Other", "Air"), uniqueName: "Rem {1}" };

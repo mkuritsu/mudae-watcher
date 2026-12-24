@@ -7,6 +7,7 @@ import {
   catalogQuery,
   collectionQuery,
   guildsQuery,
+  logsQuery,
   meQuery,
   membersQuery,
   tradeChannelQuery,
@@ -50,6 +51,12 @@ export function loadCatalog(queryClient: QueryClient, guildId: string) {
   const firstPage = toQuery(INITIAL_VIEW, pageSizeFor(readSettings().cardSize));
   return whileLoggedIn(queryClient, () =>
     queryClient.query({ ...catalogQuery(guildId, firstPage), staleTime: "static" }),
+  );
+}
+
+export function loadLogs(queryClient: QueryClient, guildId: string) {
+  return whileLoggedIn(queryClient, () =>
+    queryClient.infiniteQuery({ ...logsQuery(guildId), staleTime: "static" }),
   );
 }
 

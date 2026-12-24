@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { foldText, searchCharacters } from "../src/index.ts";
+import { foldText, matchesWord, searchCharacters, searchWords } from "../src/index.ts";
 
 const characters = [
   { name: "Megumin", series: "KonoSuba" },
@@ -37,5 +37,20 @@ describe("searchCharacters", () => {
 describe("foldText", () => {
   it("ignores case and accents", () => {
     expect(foldText("Pokémon")).toBe("pokemon");
+  });
+});
+
+describe("searchWords", () => {
+  it("splits a search into its different words", () => {
+    expect(searchWords("  Rem  Pokémon rem ")).toEqual(["rem", "pokemon"]);
+    expect(searchWords("   ")).toEqual([]);
+  });
+});
+
+describe("matchesWord", () => {
+  it("finds a word anywhere, and one of a letter or two only at the start", () => {
+    expect(matchesWord("Hatsune Miku", "miku")).toBe(true);
+    expect(matchesWord("Émilia", "em")).toBe(true);
+    expect(matchesWord("Rem", "em")).toBe(false);
   });
 });

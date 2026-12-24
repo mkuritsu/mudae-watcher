@@ -1,5 +1,5 @@
-import type { BotAnswer, BotRequest } from "@mudae-watcher/service-contract";
-import type { APIEmbed, Guild, GuildMember, Message } from "discord.js";
+import type { BotAnswer, BotRequest, GuildUser } from "@mudae-watcher/service-contract";
+import type { APIEmbed, Guild, GuildMember, Message, User } from "discord.js";
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 
 import { createApiService } from "./api-service.ts";
@@ -7,7 +7,13 @@ import type { Config } from "./config.ts";
 import { formatUnknownCharacter, formatUnknownGiver, formatUnmatched } from "./failure-replies.ts";
 import type { HaremTarget } from "./harem-tracker.ts";
 import { HaremTracker } from "./harem-tracker.ts";
-import { MEMBERS_PAGE, findMemberByUsername, listGuildUsers, toGuildUser } from "./members.ts";
+import {
+  MEMBERS_PAGE,
+  findMemberByUsername,
+  listGuildUsers,
+  toGuildUser,
+  userProfile,
+} from "./members.ts";
 import type { HaremPage } from "./mudae/harem.ts";
 import { parseHaremPage } from "./mudae/harem.ts";
 import type { Divorce, Gift, PageGift, Trade } from "./mudae/ownership.ts";
@@ -39,6 +45,11 @@ async function findMember(guild: Guild, username: string): Promise<GuildMember |
   }
   const found = await guild.members.search({ query: username, limit: 10 });
   return findMemberByUsername(found.values(), username);
+}
+
+async function findProfile(guild: Guild, user: User): Promise<GuildUser> {
+  const member = await guild.members.fetch(user.id).catch(() => null);
+  return member ? toGuildUser(member) : userProfile(user);
 }
 
 async function reactToHaremCommand(message: GuildMessage, commandId: string) {
@@ -172,20 +183,15 @@ export async function startBot(config: Config) {
     }
   }
 
-  function noteRoll(message: Message) {
+  async function noteRoll(message: Message) {
     if (!message.inGuild()) {
       return;
     }
     const { channelId, author, content, createdTimestamp: at } = message;
     if (author.id !== config.mudaeBotId) {
       if (!author.bot) {
-        rollers.noteCommand({
-          channelId,
-          userId: author.id,
-          username: author.username,
-          content,
-          at,
-        });
+        const user = message.member ? toGuildUser(message.member) : userProfile(author);
+        rollers.noteCommand({ channelId, user, content, at });
       }
       return;
     }
@@ -198,9 +204,13 @@ export async function startBot(config: Config) {
       message.embeds.map((embed) => embed.data),
     );
     if (roll) {
+      const slashUser = message.interactionMetadata?.user;
+      const user = slashUser
+        ? await findProfile(message.guild, slashUser)
+        : rollers.takeRoller(channelId, at);
       rollBatches.add(message.guildId, {
         at: new Date(at).toISOString(),
-        userId: message.interactionMetadata?.user.id ?? rollers.takeRoller(channelId, at),
+        user,
         characterId: roll.characterId,
         kakera: roll.kakeraValue,
       });
@@ -486,7 +496,9 @@ export async function startBot(config: Config) {
 
   client.on(Events.MessageCreate, (message) => {
     noteHaremCommand(message);
-    noteRoll(message);
+    noteRoll(message).catch((error: unknown) => {
+      console.error("Failed to note a roll:", error);
+    });
     notePageGiftOffer(message);
     handleHaremReply(message).catch((error: unknown) => {
       console.error("Failed to read a $mmkm:", error);

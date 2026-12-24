@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { CharacterId, Kakera } from "./claims.ts";
+import { CharacterId, GuildUser, Kakera } from "./claims.ts";
 
 export const MAX_ROLLS_PER_REQUEST = 100;
 
 export const Roll = z.compile(
   z.object({
     at: z.iso.datetime(),
-    userId: z.string().nullable(),
+    user: GuildUser.nullable(),
     characterId: CharacterId,
     kakera: Kakera,
   }),

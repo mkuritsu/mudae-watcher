@@ -2,8 +2,17 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { ROLL_WINDOW_MS, RollerTracker } from "../src/roller-tracker.ts";
 
-const alice = { channelId: "c1", userId: "1", username: "alice", content: "$wa", at: 0 };
-const bob = { ...alice, userId: "2", username: "bob", at: 100 };
+function userNamed(username: string) {
+  return {
+    userId: username,
+    username,
+    displayName: username,
+    avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+  };
+}
+
+const alice = { channelId: "c1", user: userNamed("alice"), content: "$wa", at: 0 };
+const bob = { ...alice, user: userNamed("bob"), at: 100 };
 
 describe("RollerTracker", () => {
   it("matches rolls to the commands of their channel, oldest first", () => {
@@ -12,8 +21,8 @@ describe("RollerTracker", () => {
     tracker.noteCommand(bob);
 
     expect(tracker.takeRoller("c2", 200)).toBeNull();
-    expect(tracker.takeRoller("c1", 200)).toBe("1");
-    expect(tracker.takeRoller("c1", 200)).toBe("2");
+    expect(tracker.takeRoller("c1", 200)).toEqual(alice.user);
+    expect(tracker.takeRoller("c1", 200)).toEqual(bob.user);
     expect(tracker.takeRoller("c1", 200)).toBeNull();
   });
 
@@ -33,6 +42,6 @@ describe("RollerTracker", () => {
     tracker.noteRefusal("c1", "alice", 200);
     tracker.noteRefusal("c1", "someone", 200);
 
-    expect(tracker.takeRoller("c1", 300)).toBe("2");
+    expect(tracker.takeRoller("c1", 300)).toEqual(bob.user);
   });
 });

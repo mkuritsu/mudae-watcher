@@ -6,7 +6,7 @@ import { BATCH_DELAY_MS, RollBatcher } from "../src/roll-batcher.ts";
 
 const roll: Roll = {
   at: "2026-12-05T12:00:00.000Z",
-  userId: "1",
+  user: null,
   characterId: "7097270",
   kakera: 41,
 };

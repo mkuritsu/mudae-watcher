@@ -312,6 +312,7 @@ vp run dev        # runs every app's dev script in parallel
 - [ ] Worker: ingest API for Mudae data
 - [x] Website: Discord login and server list
 - [x] Website: your own collection on each server's page (placeholder card art)
+- [x] Website: each server's logs of rolls, claims, gifts, trades and divorces
 - [x] Website: browse the whole catalog, with what each server has claimed
 - [x] Website + bot: trade offers and live trading, announced on Discord and completed once
       Mudae makes them

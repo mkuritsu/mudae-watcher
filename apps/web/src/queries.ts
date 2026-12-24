@@ -1,5 +1,5 @@
 import type { BrowseCatalogQuery, Trade } from "@mudae-watcher/api-contract";
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import {
   browseCatalog,
@@ -11,10 +11,13 @@ import {
   listAddableMembers,
   listCatalogSeries,
   listGuilds,
+  listLogs,
   listMembers,
   listTradeChannels,
   listTrades,
 } from "./api.ts";
+import type { LogsFilter } from "./logs/feed.ts";
+import { NO_LOGS_FILTER } from "./logs/feed.ts";
 import { isOpen } from "./trading/offers.ts";
 
 export const meQuery = queryOptions({
@@ -68,6 +71,18 @@ export function addableMembersQuery(guildId: string) {
     queryKey: ["addable-members", guildId],
     queryFn: ({ signal }) => listAddableMembers(guildId, signal),
     staleTime: 30_000,
+  });
+}
+
+export function logsQuery(guildId: string, { kind, search }: LogsFilter = NO_LOGS_FILTER) {
+  return infiniteQueryOptions({
+    queryKey: ["logs", guildId, kind, search],
+    queryFn: ({ pageParam, signal }) =>
+      listLogs(guildId, { kind, search, before: pageParam }, signal),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: ({ next }) => next ?? undefined,
+    placeholderData: keepPreviousData,
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

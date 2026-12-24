@@ -188,7 +188,7 @@ describe("createApiService", () => {
   });
 
   it("records a batch of rolls", async () => {
-    const rolls = [{ at, userId: null, characterId: "7097270", kakera: 345 }];
+    const rolls = [{ at, user: null, characterId: "7097270", kakera: 345 }];
     const { api, requests } = fakeFetch(200, { recorded: 1 });
 
     await expect(api.recordRolls(guildId, rolls)).resolves.toBe(1);

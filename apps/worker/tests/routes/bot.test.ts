@@ -563,18 +563,18 @@ describe("POST /guilds/:guildId/trades", () => {
 });
 
 describe("POST /guilds/:guildId/rolls", () => {
-  const roll = { at, userId: user.userId, characterId: character.characterId, kakera: 345 };
+  const roll = { at, user, characterId: character.characterId, kakera: 345 };
 
   it("stores the batch in the guild", async () => {
     store.add(guildId);
 
-    const response = await postTo("rolls", { rolls: [roll, { ...roll, userId: null }] });
+    const response = await postTo("rolls", { rolls: [roll, { ...roll, user: null }] });
 
     expect(response.status).toBe(200);
     expect(RecordRollsResponse.parse(await response.json())).toEqual({ recorded: 2 });
     expect(guilds.get(guildId)?.rolls).toEqual([
       { ...roll, at: Date.parse(at) },
-      { ...roll, at: Date.parse(at), userId: null },
+      { ...roll, at: Date.parse(at), user: null },
     ]);
   });
 

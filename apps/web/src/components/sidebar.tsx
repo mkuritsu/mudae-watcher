@@ -65,6 +65,16 @@ export function Sidebar({ id, user, unread, onOpenChangelog }: SidebarProps) {
             </svg>
             Trading
           </Link>
+          <Link
+            className="server-tabs__tab"
+            to="/servers/$guildId/logs"
+            params={{ guildId: guild.id }}
+          >
+            <svg className="server-tabs__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01" />
+            </svg>
+            Logs
+          </Link>
           {guild.canManage ? (
             <Link
               className="server-tabs__tab"

@@ -1,9 +1,15 @@
 import type { BrowseCatalogQuery, CatalogSeries } from "@mudae-watcher/api-contract";
-import { searchCharacters } from "@mudae-watcher/character-search";
+import { isPrefixOnly, searchCharacters } from "@mudae-watcher/character-search";
 import { DurableObject } from "cloudflare:workers";
 
 import { migrate } from "../migrations.ts";
-import { containsPattern, searchSeries, trigramQuery } from "./browse.ts";
+import {
+  containsPattern,
+  phraseQuery,
+  prefixPattern,
+  searchSeries,
+  trigramQuery,
+} from "./browse.ts";
 import { Recent } from "./recent.ts";
 
 export type CatalogCharacter = {
@@ -39,6 +45,7 @@ type CharacterRow = {
 };
 
 const MAX_CANDIDATES = 10_000;
+const MAX_WORD_MATCHES = 100_000;
 const MAX_SERIES_LISTED = 50;
 const MAX_RECENT_SEARCHES = 10;
 const MAX_RECENT_TOTALS = 200;
@@ -190,6 +197,10 @@ export class Catalog extends DurableObject<Env> {
     return query.search === ""
       ? this.listPage(query, filter, kakera)
       : this.searchPage(query, filter, kakera);
+  }
+
+  findIdsByWords(words: ReadonlyArray<string>): Array<Array<string>> {
+    return words.map((word) => this.findIdsByWord(word));
   }
 
   findSeries(search: string): SeriesPage {
@@ -361,6 +372,24 @@ export class Catalog extends DurableObject<Env> {
       characters: this.inOrder(sorted.slice(start, start + pageSize)),
       total: matches.length,
     };
+  }
+
+  private findIdsByWord(word: string): Array<string> {
+    const rows = isPrefixOnly(word)
+      ? this.ctx.storage.sql.exec<Pick<CharacterRow, "character_id">>(
+          `SELECT character_id FROM characters
+           WHERE name LIKE ?1 ESCAPE '\\' OR series LIKE ?1 ESCAPE '\\' LIMIT ?2`,
+          prefixPattern(word),
+          MAX_WORD_MATCHES,
+        )
+      : this.ctx.storage.sql.exec<Pick<CharacterRow, "character_id">>(
+          `SELECT characters.character_id
+           FROM character_search JOIN characters ON characters.rowid = character_search.rowid
+           WHERE character_search MATCH ? LIMIT ?`,
+          phraseQuery(word),
+          MAX_WORD_MATCHES,
+        );
+    return rows.toArray().map((row) => row.character_id);
   }
 
   private findCandidates(search: string, { sql, bindings }: Conditions): Array<Candidate> {

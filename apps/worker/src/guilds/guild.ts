@@ -1,4 +1,10 @@
-import type { BrowseCatalogQuery, TradeChannel } from "@mudae-watcher/api-contract";
+import type {
+  BrowseCatalogQuery,
+  ListLogsQuery,
+  LogEvent,
+  TradeChannel,
+} from "@mudae-watcher/api-contract";
+import { matchesWord, searchWords } from "@mudae-watcher/character-search";
 import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
@@ -12,12 +18,14 @@ import {
   matchNames,
 } from "../catalog/character-names.ts";
 import { migrate } from "../migrations.ts";
+import { closeSocket, sendTo } from "../sockets.ts";
 import { tradesMadeBy } from "../trades/completion.ts";
 import type { RoomEntry, TradeEntry } from "../trades/trade-index.ts";
 import { TradeIndex } from "../trades/trade-index.ts";
 import { orderClaimDates } from "./claim-order.ts";
-import type { EventCharacter, GuildEvent } from "./events.ts";
-import { EventLog, divorceEvents, giftEvents, tradeEvents } from "./events.ts";
+import type { EventCharacter, EventGroup, GuildEvent, StoredEvent, WordMatch } from "./events.ts";
+import { EventLog, divorceEvents, giftEvents, groupEvents, tradeEvents } from "./events.ts";
+import { toLogEntries } from "./log-entry.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planPageGift, planTrade } from "./ownership.ts";
 
@@ -76,7 +84,15 @@ type ClaimRow = {
   last_updated_at: number | null;
 };
 
-export type RolledCharacter = Pick<GuildEvent, "at" | "userId" | "characterId" | "kakera">;
+export type RolledCharacter = Pick<GuildEvent, "at" | "characterId" | "kakera"> & {
+  user: GuildUser | null;
+};
+
+export type EventListing = {
+  events: Array<EventGroup>;
+  users: Map<string, GuildUser>;
+  characters: Map<string, CatalogCharacter>;
+};
 
 type HaremMatch = NameMatch<HaremCharacter, CatalogCharacter>;
 
@@ -143,6 +159,10 @@ const MIGRATIONS: ReadonlyArray<string> = [
     kakera INTEGER
   ) STRICT;
   CREATE UNIQUE INDEX events_character_id ON events (character_id, at, kind);
+  `,
+  `
+  CREATE INDEX events_at ON events (at);
+  CREATE INDEX events_kind ON events (kind, at) WHERE kind <> 'roll';
   `,
 ];
 
@@ -211,6 +231,39 @@ export class Guild extends DurableObject<Env> {
     return this.ctx.storage.sql;
   }
 
+  override fetch(request: Request): Response {
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("Expected a WebSocket upgrade", { status: 426 });
+    }
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  override webSocketClose(ws: WebSocket, code: number, reason: string): void {
+    closeSocket(ws, code, reason);
+  }
+
+  override webSocketError(ws: WebSocket): void {
+    closeSocket(ws, 1011, "WebSocket error");
+  }
+
+  private logEvents(events: ReadonlyArray<GuildEvent>): number {
+    const stored = this.events.record(events);
+    if (stored.length > 0 && this.ctx.getWebSockets().length > 0) {
+      this.ctx.waitUntil(this.broadcastEvents(stored));
+    }
+    return stored.length;
+  }
+
+  private async broadcastEvents(events: ReadonlyArray<StoredEvent>): Promise<void> {
+    const entries = toLogEntries(await this.describeEvents(events));
+    const message = JSON.stringify({ type: "entries", entries } satisfies LogEvent);
+    for (const socket of this.ctx.getWebSockets()) {
+      sendTo(socket, message);
+    }
+  }
+
   saveUser(user: GuildUser): GuildUser {
     return toUser(
       this.sql
@@ -277,19 +330,66 @@ export class Guild extends DurableObject<Env> {
       kakera,
     };
     if (!character) {
-      this.events.record([event]);
+      this.logEvents([event]);
       return { status: "unknown-character" };
     }
     const claim = this.ctx.storage.transactionSync(() => {
       this.saveUser(user);
-      this.events.record([event]);
+      this.logEvents([event]);
       return this.saveClaim(characterId, user.userId, kakera, Date.now());
     });
     return { status: "claimed", character: toOwned(character, claim) };
   }
 
   recordRolls(rolls: ReadonlyArray<RolledCharacter>): number {
-    return this.events.record(rolls.map((roll) => ({ ...roll, kind: "roll", targetId: null })));
+    return this.ctx.storage.transactionSync(() => {
+      this.saveChangedUsers(rolls.flatMap(({ user }) => (user ? [user] : [])));
+      return this.logEvents(
+        rolls.map(({ user, ...roll }) => ({
+          ...roll,
+          kind: "roll",
+          userId: user?.userId ?? null,
+          targetId: null,
+        })),
+      );
+    });
+  }
+
+  async listEvents({
+    kind,
+    search = "",
+    before,
+  }: ListLogsQuery): Promise<EventListing & { next: number | null }> {
+    const words = await this.matchWords(searchWords(search));
+    const { events, next } = this.events.page({ kind, words }, before);
+    return { ...(await this.describeEvents(events)), next };
+  }
+
+  private async matchWords(words: ReadonlyArray<string>): Promise<Array<WordMatch>> {
+    if (words.length === 0) {
+      return [];
+    }
+    const characterIds = await catalog(this.env).findIdsByWords(words);
+    const users = this.sql.exec<UserRow>(`SELECT ${USER_COLUMNS} FROM users`).toArray();
+    return words.map((word, index) => ({
+      userIds: users
+        .filter((user) => matchesWord(user.display_name, word) || matchesWord(user.username, word))
+        .map((user) => user.user_id),
+      characterIds: characterIds[index] ?? [],
+    }));
+  }
+
+  private async describeEvents(events: ReadonlyArray<StoredEvent>): Promise<EventListing> {
+    const characters = await catalog(this.env).getCharacters([
+      ...new Set(events.map(({ characterId }) => characterId)),
+    ]);
+    return {
+      events: groupEvents(events),
+      users: this.usersById(
+        events.flatMap(({ userId, targetId }) => [userId, targetId].filter((id) => id !== null)),
+      ),
+      characters: new Map(characters.map((character) => [character.characterId, character])),
+    };
   }
 
   async listCollection(userId: string): Promise<Array<OwnedCharacter>> {
@@ -388,7 +488,7 @@ export class Guild extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => {
       const claimed = this.claimedAmong(candidates);
       const index = indexByName(claimed);
-      this.events.record(
+      this.logEvents(
         divorceEvents(at, userId, eventCharacters([characterName], claimed, candidates)),
       );
       return this.applyPlan(
@@ -407,7 +507,7 @@ export class Guild extends DurableObject<Env> {
       this.saveUser(recipient);
       const claimed = this.claimedAmong(candidates);
       const index = indexByName(claimed);
-      this.events.record(
+      this.logEvents(
         giftEvents(at, recipient.userId, eventCharacters(characterNames, claimed, candidates)),
       );
       return this.applyPlan(
@@ -431,7 +531,7 @@ export class Guild extends DurableObject<Env> {
         ownerId: giverId,
       }));
       const plan = planPageGift(recipient.userId, pages, harem);
-      this.events.record(
+      this.logEvents(
         giftEvents(
           at,
           recipient.userId,
@@ -456,7 +556,7 @@ export class Guild extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => {
       const claimed = this.claimedAmong(candidates);
       const index = indexByName(claimed);
-      this.events.record(
+      this.logEvents(
         tradeEvents(at, [
           eventCharacters(sides[0], claimed, candidates),
           eventCharacters(sides[1], claimed, candidates),
@@ -572,6 +672,21 @@ export class Guild extends DurableObject<Env> {
       const character = byId.get(claim.character_id);
       return character ? [toOwned(character, claim)] : [];
     });
+  }
+
+  private saveChangedUsers(users: ReadonlyArray<GuildUser>): void {
+    const latest = new Map(users.map((user) => [user.userId, user]));
+    const known = this.usersById([...latest.keys()]);
+    for (const user of latest.values()) {
+      const saved = known.get(user.userId);
+      if (
+        saved?.username !== user.username ||
+        saved.displayName !== user.displayName ||
+        saved.avatarUrl !== user.avatarUrl
+      ) {
+        this.saveUser(user);
+      }
+    }
   }
 
   private usersById(userIds: ReadonlyArray<string>): Map<string, GuildUser> {

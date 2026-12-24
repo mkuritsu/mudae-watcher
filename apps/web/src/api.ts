@@ -5,7 +5,10 @@ import type {
   Guild,
   CreateTradeRequest,
   ListCatalogSeriesResponse as CatalogSeriesPage,
+  ListLogsQuery,
+  ListLogsResponse as LogsPage,
   ListTradesResponse as Trades,
+  LogEntry,
   Member,
   OpenTradingRoomRequest,
   RoomEvent as RoomEventType,
@@ -27,8 +30,10 @@ import {
   ListAddableMembersResponse,
   ListCatalogSeriesResponse,
   ListGuildsResponse,
+  ListLogsResponse,
   ListMembersResponse,
   ListTradeChannelsResponse,
+  LogEvent,
   ListTradesResponse,
   RoomEvent,
   TradeChannelResponse,
@@ -171,6 +176,20 @@ export async function browseCatalog(
   return getJson(BrowseCatalogResponse, guildPath(guildId, `catalog?${params}`), signal);
 }
 
+export async function listLogs(
+  guildId: string,
+  { kind, search, before }: ListLogsQuery,
+  signal: AbortSignal,
+): Promise<LogsPage> {
+  const params = new URLSearchParams({
+    ...(kind && { kind }),
+    ...(search && { search }),
+    ...(before !== undefined && { before: String(before) }),
+  });
+  const query = params.size > 0 ? `?${params}` : "";
+  return getJson(ListLogsResponse, guildPath(guildId, `logs${query}`), signal);
+}
+
 export async function listCatalogSeries(
   search: string,
   signal: AbortSignal,
@@ -211,6 +230,14 @@ function parseEvent<T>(
 
 export function parseSyncEvent(data: unknown): SyncEventType | null {
   return parseEvent(SyncEvent, data);
+}
+
+export function logsSocketUrl(guildId: string, base: string): string {
+  return socketUrl(guildPath(guildId, "logs/socket"), base);
+}
+
+export function parseLogEntries(data: unknown): Array<LogEntry> {
+  return parseEvent(LogEvent, data)?.entries ?? [];
 }
 
 export async function listTrades(guildId: string, signal: AbortSignal): Promise<Trades> {

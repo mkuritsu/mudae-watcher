@@ -11,11 +11,19 @@ export function trigramQuery(search: string): string | null {
   const trigrams = letters
     .slice(TRIGRAM_LENGTH - 1)
     .map((_, index) => letters.slice(index, index + TRIGRAM_LENGTH).join(""));
-  return [...new Set(trigrams)].map((trigram) => `"${trigram.replaceAll('"', '""')}"`).join(" OR ");
+  return [...new Set(trigrams)].map(phraseQuery).join(" OR ");
+}
+
+export function phraseQuery(text: string): string {
+  return `"${text.normalize("NFC").replaceAll('"', '""')}"`;
+}
+
+export function prefixPattern(search: string): string {
+  return `${search.replaceAll(/[\\%_]/g, String.raw`\$&`)}%`;
 }
 
 export function containsPattern(search: string): string {
-  return `%${search.replaceAll(/[\\%_]/g, String.raw`\$&`)}%`;
+  return `%${prefixPattern(search)}`;
 }
 
 function closeness(series: string, needle: string): number | null {

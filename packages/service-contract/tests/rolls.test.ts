@@ -10,14 +10,19 @@ import {
 
 const roll = {
   at: "2026-12-05T12:00:00.000Z",
-  userId: "123456789012345678",
+  user: {
+    userId: "123456789012345678",
+    username: "someone",
+    displayName: "Someone",
+    avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
+  },
   characterId: "7097270",
   kakera: 345,
 };
 
 describe("RecordRollsRequest", () => {
   it("accepts rolls, also by someone unknown", () => {
-    const request = { rolls: [roll, { ...roll, userId: null }] };
+    const request = { rolls: [roll, { ...roll, user: null }] };
 
     expect(RecordRollsRequest.parse(request)).toStrictEqual(request);
   });

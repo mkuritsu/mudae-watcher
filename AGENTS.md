@@ -118,7 +118,17 @@ Every roll, claim, gift, trade and divorce is also kept for good in the `Guild`'
 transaction that applies it, since only the guild knows the previous owners; names the catalog has count even when
 the guild never saw the character claimed, and a member it cannot tell is null. The characters of one trade share
 its `at`. Every record request carries `at`, when Mudae said it (`happenedAt` in the bot), and an event is unique by character, `at` and
-kind, so a request sent again adds nothing. Nothing reads the events yet.
+kind, so a request sent again adds nothing. `GET /api/guilds/:guildId/logs` lists them for the server's members, newest first
+(`EventLog.page`): about `EVENTS_PAGE` rows at a time, plus the rest of the oldest moment, so a page never splits a trade
+or a gift, and `before` continues from there. `groupEvents` then puts the characters of one trade or gift in one entry. `events_kind` is
+a partial index without rolls (most of the rows), so filtering by another kind must also say `kind <> 'roll'`.
+`search` keeps the events where every word is in the name of a member, or in the name or series of a character: `searchWords` and
+`matchesWord` (`packages/character-search`) say what a match is, for the worker and for the website's live events alike, and a word
+of one or two letters only matches the start of a name. The guild asks the catalog for each word's character IDs (`Catalog.findIdsByWords`).
+A trade or gift with one matching character is listed whole.
+`GET /api/guilds/:guildId/logs/socket` is a hibernating WebSocket to the `Guild`, for the server's members on this website only:
+after recording events, `Guild.broadcastEvents` sends them as one `entries` message (`LogEvent`), in the shape the list has.
+Whoever rolls is saved in `users`, so they have a name in the logs and appear in the member picker.
 Rolls have no request of their own: `src/roll-batcher.ts` sends each guild's together
 (`POST /api/bot/guilds/:guildId/rolls`), 5 seconds after the first or once 100 wait, and SIGTERM sends the rest before the
 bot exits. Mudae's embed does not say who rolled: a slash command's message does (`interactionMetadata`), and otherwise
@@ -366,7 +376,7 @@ rather than code that fights them:
 - Every logged-in page sits beside a floating sidebar (`src/components/sidebar.tsx`, in the
   `_authenticated` layout): the logo, the server switcher (`server-switcher.tsx`, a dropdown of the
   watched servers, with the unwatched ones listed but not links), the server's tabs
-  (Collection, Catalog, Trading and, for its admins, Server Config; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
+  (Collection, Catalog, Trading, Logs and, for its admins, Server Config; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
   `logout-dialog.tsx`). At 820px and narrower the sidebar is a drawer, opened from a bar at the top.
 - Behind every logged-in page is a dithered pixel-art backdrop (`src/components/app-background.tsx`): a summoning circle under a
   floating kakera crystal, a WebGL2 shader (`src/background/summoning-circle.ts`) on a fixed canvas. `painter.ts` draws it every
@@ -465,6 +475,14 @@ rather than code that fights them:
   shown (on small screens, from an eye in place of the plus), and the countdown closes the sheet. `useTradingRoom` (`src/trading/use-trading-room.ts`) follows the room's socket and asks
   for the room before reconnecting, since one that expired refuses every connection.
   `src/trading/offers.ts` is the tested logic.
+- The Logs tab (`servers/$guildId_.logs.tsx`) is a console: the page never scrolls, only the box of lines
+  (`src/components/log-console.tsx`), oldest at the top and newest at the bottom, under the visitor's calendar days
+  (`src/logs/days.ts`, tested). The bar under the lines holds the search
+  (`log-search.tsx`, which `/` focuses) and, inside its field, the filter button's popover (`log-filter.tsx`: one kind at a time or all of them); neither is saved nor in the URL. A line (`log-line.tsx`) opens to show the people and covers. `src/logs/use-live-logs.ts` follows
+  the logs' socket, reconnecting and refetching the list whenever it opens, and `src/logs/feed.ts` (tested) merges what
+  arrives into the pages loaded. `src/logs/use-console-scroll.ts` keeps the console at the bottom while the visitor is there, sliding new lines
+  in; once they scroll up it stays put and offers "Jump to recent", counting the new ones. Older pages load on nearing the top,
+  without moving the lines on screen.
 - The Server Config tab (`servers/$guildId_.config.tsx`) holds what a server's admins set for everyone in it,
   saved in the `Guild`: for now the channel or thread trades are announced in (`trade-channel-picker.tsx`, whose
   threads hang from their channel in a tree: `channelTree` in `src/trading/channels.ts`, tested).

@@ -32,6 +32,18 @@ export function toGuildUser(member: ClaimingMember): GuildUser {
   };
 }
 
+export type DiscordUser = ClaimingMember["user"] &
+  Pick<ClaimingMember, "id" | "displayName" | "displayAvatarURL">;
+
+export function userProfile(user: DiscordUser): GuildUser {
+  return {
+    userId: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    avatarUrl: user.displayAvatarURL({ extension: "webp", size: 128 }),
+  };
+}
+
 export type ListedMember = ClaimingMember & { user: { username: string; bot: boolean } };
 
 // Discord's largest page of guild members.

@@ -8,10 +8,10 @@ import type {
   ListAddableMembersResponse,
   ListCatalogSeriesResponse,
   ListGuildsResponse,
+  ListLogsResponse,
   ListMembersResponse,
   LoginError,
   Member,
-  ServerMember,
   StartSyncResponse,
   User,
 } from "@mudae-watcher/api-contract";
@@ -19,8 +19,8 @@ import {
   AddMemberRequest,
   BrowseCatalogQuery,
   ListCatalogSeriesQuery,
+  ListLogsQuery,
 } from "@mudae-watcher/api-contract";
-import type { GuildUser } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
@@ -42,6 +42,7 @@ import { catalog } from "../catalog/catalog.ts";
 import { toCatalogCharacter, toCollectionCharacter } from "../guilds/collection-character.ts";
 import type { GuildUserWithStats } from "../guilds/guild.ts";
 import { guild } from "../guilds/guild.ts";
+import { toLogEntries, toServerMember } from "../guilds/log-entry.ts";
 import { registrations } from "../guilds/registrations.ts";
 import { toSync } from "../syncs/state.ts";
 import { syncs } from "../syncs/syncs.ts";
@@ -105,15 +106,6 @@ function toMember(user: GuildUserWithStats): Member {
     displayName: user.displayName,
     avatarUrl: user.avatarUrl,
     characterCount: user.characterCount,
-  };
-}
-
-function toServerMember(user: GuildUser): ServerMember {
-  return {
-    id: user.userId,
-    username: user.username,
-    displayName: user.displayName,
-    avatarUrl: user.avatarUrl,
   };
 }
 
@@ -305,6 +297,43 @@ async function browseCatalog(c: Context<WebEnv, "/guilds/:guildId/catalog">) {
   } satisfies BrowseCatalogResponse);
 }
 
+async function listLogs(c: Context<WebEnv, "/guilds/:guildId/logs">) {
+  const guildId = c.req.param("guildId");
+  const query = ListLogsQuery.safeParse({
+    kind: c.req.query("kind"),
+    search: c.req.query("search"),
+    before: c.req.query("before"),
+  });
+  if (!query.success) {
+    return c.json({ error: "Invalid filters" } satisfies ApiError, 400);
+  }
+  const access = await requireMember(c, guildId);
+  if (!access.ok) {
+    return access.response;
+  }
+  const listing = await guild(c.env, guildId).listEvents(query.data);
+  return c.json({
+    entries: toLogEntries(listing),
+    next: listing.next,
+  } satisfies ListLogsResponse);
+}
+
+async function logsSocket(c: Context<WebEnv, "/guilds/:guildId/logs/socket">) {
+  const refused = refuseSocket(c);
+  if (refused) {
+    return refused;
+  }
+  const guildId = c.req.param("guildId");
+  const access = await requireMember(c, guildId);
+  if (!access.ok) {
+    return access.response;
+  }
+  const response = await guild(c.env, guildId).fetch("https://guild/logs", {
+    headers: { upgrade: "websocket" },
+  });
+  return new Response(null, { status: response.status, webSocket: response.webSocket });
+}
+
 async function listCatalogSeries(c: Context<WebEnv>) {
   const query = ListCatalogSeriesQuery.safeParse({ search: c.req.query("search") ?? "" });
   if (!query.success) {
@@ -370,6 +399,7 @@ export const webService = new Hono<WebEnv>()
   // Before the middleware that changes response headers: a WebSocket upgrade must pass unchanged.
   .get("/guilds/:guildId/members/:userId/syncs/socket", requireLogin, syncSocket)
   .get("/guilds/:guildId/trading-rooms/:roomId/socket", requireLogin, roomSocket)
+  .get("/guilds/:guildId/logs/socket", requireLogin, logsSocket)
   .use(noStore)
   .use(csrf())
   .get("/health", health)
@@ -380,6 +410,7 @@ export const webService = new Hono<WebEnv>()
   .get("/guilds", requireLogin, listGuilds)
   .get("/catalog/series", requireLogin, listCatalogSeries)
   .get("/guilds/:guildId/catalog", requireLogin, browseCatalog)
+  .get("/guilds/:guildId/logs", requireLogin, listLogs)
   .get("/guilds/:guildId/members", requireLogin, listMembers)
   .post("/guilds/:guildId/members", requireLogin, addMember)
   .get("/guilds/:guildId/addable-members", requireLogin, listAddableMembers)
