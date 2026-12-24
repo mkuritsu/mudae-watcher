@@ -38,7 +38,7 @@ HTTP. Anything both sides need (Mudae data types, validation schemas, API contra
 
 Current state: the bot records Mudae claims and syncs the guilds it is in to the worker, which stores
 them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, name, Mudae's unique
-name, series, image URL) live once, for every guild, in the `characters` table of the global `Catalog`
+name, series, gender, image URL) live once, for every guild, in the `characters` table of the global `Catalog`
 Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through its `catalog()`).
 Other Durable Objects read it through its RPC methods (`getCharacter`, `getCharacters`,
 `findByUniqueNames`); its schema changes are append-only `MIGRATIONS` like `Guild`'s.
@@ -49,18 +49,22 @@ rate limit, resuming and the output shape); it skips adult characters and series
 to such users).
 `@mudae-watcher/tools#seed-ndjson-generator` turns a mudae.net scrape (`--characters`, `--series`)
 into `characters.ndjson`, one character per line with the table's fields (`id`, `name`,
-`uniqueName`, `series`, `imageUrl`; the import maps `id` to the catalog's `characterId`). The tool
+`uniqueName`, `series`, `gender`, `imageUrl`; the import maps `id` to the catalog's `characterId`). The tool
 is a single file (`src/seed-ndjson-generator/index.ts`) that prints errors in red and warnings in
 yellow; `--strict` treats warnings as errors. Every character has an image (its first on mudae.net): the
-tool skips one without any, the import requires it and `image_url` is `NOT NULL`. Every character
+tool skips one without any, the import requires it and `image_url` is `NOT NULL`. The
+same goes for its `gender` (`female`, `male` or `other`; the tool lowercases mudae.net's), except that the column
+is null for characters not imported since it was added. Every character
 must also carry Mudae's unique name (`uniqueName`) in the scrape: the tool never infers one, and a
 character without it is an error, so nothing is written. The admin API's `POST /api/admin/catalog/characters` takes that
 file as an `application/x-ndjson` body and reads it as a stream (`src/catalog/import.ts`, pure and
-tested): it checks each line with `ImportedCharacter` and upserts 5000 at a time with the
-Catalog's `upsertCharacters` (rows that did not change are not rewritten), waiting for each batch
+tested): it checks each line with `ImportedCharacter` and upserts 500 at a time with the
+Catalog's `upsertCharacters` (rows that did not change are not rewritten, and one whose gender or image changed
+leaves the indexes alone, since writing too much at once hits the storage timeout), waiting for each batch
 before reading on, so memory stays at about one batch. It stops at the first invalid line or failed
 batch, keeping the batches before it, and the error names the line(s).
-`@mudae-watcher/tools#upload-catalog` uploads that file (`--file`) to the worker at `--url`,
+`@mudae-watcher/tools#upload-catalog` uploads that file (`--file`) to the worker at `--url`, 5000 lines per request (`--batch-size`)
+(a request that saved the whole file ran out of CPU time; `limits` in `cloudflare.config.ts` also allows the most, 5 minutes),
 with the admin's session cookie value from `--session` or `MUDAE_WATCHER_SESSION`. Upserts never remove a
 character, and a unique name another character already has fails its batch. The admin API is its
 own router in `src/routes/admin.ts`, mounted under `/api/admin` in `src/index.ts`, with the website's
@@ -79,7 +83,7 @@ typos pass; shorter searches use `LIKE`), then picks and ranks them with the fuz
 (`searchCharacters` in `packages/character-search`). `GET /api/catalog/series` finds the series to
 filter by, from counts the DO keeps in memory until the next upsert (`src/catalog/browse.ts`, pure and tested).
 Until then it also remembers the last searches' matches and each series filter's total (`src/catalog/recent.ts`),
-but nothing that depends on a guild's claims, and stores the count of every character in its KV storage,
+but nothing that depends on a guild's claims, and stores the count of every gender's characters in its KV storage,
 since counting reads (and bills) every row.
 A SQLite statement binds at most 100 parameters, so many IDs or names travel as one JSON array read
 with `json_each`. Each guild's own data lives in its `Guild` Durable Object
@@ -430,18 +434,20 @@ rather than code that fights them:
   `use-copy-names.ts` keeps the list across members). The names copied turn brass, a cursor tip
   says how, and a notice (`src/components/copy-notice.tsx`, a `role="status"` portalled into
   `<body>`) rises at the bottom centre with what was copied or removed, then sinks away.
-  Search (Fuse.js, fuzzy over name and series), sort and series and kakera filters are the collection's own state,
+  Search (Fuse.js, fuzzy over name and series), sort and series, gender and kakera filters are the collection's own state,
   never in the URL (which only holds `member`); `src/collection/browse.ts` is the tested logic behind them. The search
   box folds into its icon while empty; one sort menu holds the field and the direction (kakera
   sorts characters without a value last either way); every series
   is enabled by default, and the view stores whichever is shorter, the shown (`series`) or hidden
   (`hide`) list. Both filters share one "Filters" popover (`src/components/collection-filter.tsx`),
-  kakera above series, whose button counts the active filters. The kakera filter
+  kakera above gender above series, whose button counts the active filters. The kakera filter
   (`src/components/kakera-filter.tsx`) is a range, either end open: two fields over a two-thumb slider that steps through the collection's
   own values, applied when a thumb is let go or a field left, so dragging never re-sorts the grid.
   A bound reaching the collection's lowest or highest value is left open, and a range with any bound
-  hides the characters without a value. The sort and filters are saved in local storage for each collection (server and
-  member) on its own (`src/collection/saved-view.ts`, as `sort`, `order`, `series`, `hide`, `kmin`
+  hides the characters without a value. The gender filter (`src/components/gender-filter.tsx`, shared with the catalog)
+  has a checkbox for each gender, all ticked by default; hiding any (`hiddenGenders`, `hideGender` in the API) also hides
+  the characters whose gender is null. The sort and filters are saved in local storage for each collection (server and
+  member) on its own (`src/collection/saved-view.ts`, as `sort`, `order`, `series`, `hide`, `hideGenders`, `kmin`
   and `kmax`) and restored whenever the collection mounts. The search text is never saved. `/` anywhere on the page opens and focuses the search box. Cards play their entrance one after another, in grid order, whenever a collection opens (a
   member switch remounts it) and when a filter shows them again (`use-entrances.ts`: the ones on
   screen follow each other within 1.8s, those off screen enter together after them); the cards

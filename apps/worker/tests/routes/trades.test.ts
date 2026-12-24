@@ -112,6 +112,7 @@ beforeAll(async () => {
       name: `Trader ${characterId}`,
       uniqueName: `Trader ${characterId} {T}`,
       series: "Some Series",
+      gender: "female",
       imageUrl: "https://mudae.net/uploads/1/a.png",
     })),
   );

@@ -23,6 +23,7 @@ export const INITIAL_VIEW: CollectionView = {
   order: undefined,
   onlySeries: [],
   hiddenSeries: [],
+  hiddenGenders: [],
   kakeraMin: undefined,
   kakeraMax: undefined,
 };

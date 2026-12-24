@@ -17,6 +17,7 @@ function valued(kakera: number | null): CollectionCharacter {
     name: "Someone",
     uniqueName: "Someone",
     series: "Series",
+    gender: "female",
     claimedAt: "2026-12-01T12:00:00.000Z",
     imageUrl: null,
     kakera,

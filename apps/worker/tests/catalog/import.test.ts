@@ -20,6 +20,7 @@ function character(id: string): ImportedCharacter {
     name: "Rem",
     uniqueName: `Rem ${id}`,
     series: "Re:Zero",
+    gender: "female",
     imageUrl: `https://mudae.net/uploads/${id}/a.png`,
   };
 }

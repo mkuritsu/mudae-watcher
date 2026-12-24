@@ -6,6 +6,7 @@ import {
   browseCollection,
   countSeries,
   enabledSeries,
+  filterByGender,
   filterByKakera,
   filterBySeries,
   seriesFilterFor,
@@ -25,6 +26,7 @@ function character(
     name,
     uniqueName: name,
     series,
+    gender: "female",
     claimedAt,
     imageUrl: null,
     kakera,
@@ -49,9 +51,26 @@ const view: CollectionView = {
   order: undefined,
   onlySeries: [],
   hiddenSeries: [],
+  hiddenGenders: [],
   kakeraMin: undefined,
   kakeraMax: undefined,
 };
+
+describe("filterByGender", () => {
+  const kazuma = { ...character("6", "Kazuma", "KonoSuba", 6), gender: "male" as const };
+  const unknown = { ...character("7", "Chomusuke", "KonoSuba", 7), gender: null };
+  const mixed = [aqua, kazuma, unknown];
+
+  it("keeps everyone while no gender is hidden", () => {
+    expect(names(filterByGender(mixed, []))).toEqual(["Aqua", "Kazuma", "Chomusuke"]);
+  });
+
+  it("leaves out the hidden genders and the unknown ones", () => {
+    expect(names(filterByGender(mixed, ["female"]))).toEqual(["Kazuma"]);
+    expect(names(filterByGender(mixed, ["other"]))).toEqual(["Aqua", "Kazuma"]);
+    expect(names(browseCollection(mixed, { ...view, hiddenGenders: ["male"] }))).toEqual(["Aqua"]);
+  });
+});
 
 describe("sortCharacters", () => {
   it("sorts by name, A to Z or Z to A", () => {

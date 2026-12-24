@@ -279,6 +279,7 @@ async function browseCatalog(c: Context<WebEnv, "/guilds/:guildId/catalog">) {
     sort: c.req.query("sort"),
     order: c.req.query("order") ?? "asc",
     series: c.req.queries("series") ?? [],
+    hideGender: c.req.queries("hideGender") ?? [],
     claimed: c.req.query("claimed"),
     mine: c.req.query("mine"),
     page: c.req.query("page") ?? 1,

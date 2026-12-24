@@ -53,6 +53,7 @@ const characters: Array<CollectionCharacter> = [
     name: "Some Character",
     uniqueName: "Some Character {SS}",
     series: "Some Series",
+    gender: "female",
     claimedAt: "2026-12-05T12:00:00.000Z",
     imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
     kakera: 345,
@@ -63,6 +64,7 @@ const characters: Array<CollectionCharacter> = [
     name: "Another Character",
     uniqueName: "Another Character",
     series: "Another Series",
+    gender: "male",
     claimedAt: "2026-12-04T12:00:00.000Z",
     imageUrl: null,
     kakera: null,
@@ -83,6 +85,7 @@ const remsCharacters: Array<CollectionCharacter> = [
     name: "Rem's Pick",
     uniqueName: "Rem's Pick",
     series: "Re:Zero",
+    gender: "female",
     claimedAt: "2026-12-03T12:00:00.000Z",
     imageUrl: null,
     kakera: null,
@@ -216,6 +219,7 @@ function withPriceyCharacter() {
     name: "Pricey Character",
     uniqueName: "Pricey Character",
     series: "Another Series",
+    gender: "female",
     claimedAt: "2026-12-02T12:00:00.000Z",
     imageUrl: null,
     kakera: 900,
@@ -226,7 +230,7 @@ function withPriceyCharacter() {
   );
 }
 
-async function openFilters(section: "Series" | "Kakera") {
+async function openFilters(section: "Series" | "Kakera" | "Gender") {
   fireEvent.click(await screen.findByRole("button", { name: /^Filters/ }));
   const panel = screen.getByRole("dialog", { name: "Filters" });
   return within(panel).getByRole("region", { name: section });
@@ -1029,6 +1033,35 @@ describe("server page", () => {
     expect(screen.getByRole("button", { name: "Sort: Claim date, oldest first" })).toBeTruthy();
   });
 
+  it("lets several genders be hidden, and remembers them", async () => {
+    rememberViews();
+    renderApp(`/servers/${harem.id}/collection`);
+    const panel = await openFilters("Gender");
+    const box = (name: string) => within(panel).getByRole<HTMLInputElement>("checkbox", { name });
+    expect(["Female", "Male", "Other"].map((name) => box(name).checked)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+
+    fireEvent.click(box("Other"));
+    fireEvent.click(box("Male"));
+
+    await vi.waitFor(() => {
+      expect(cardNames()).toEqual(["Some Character"]);
+    });
+    expect(screen.getByRole("button", { name: "Filters, male and other hidden" })).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(viewKey()) ?? "null")).toEqual({
+      hideGenders: ["male", "other"],
+    });
+
+    fireEvent.click(box("Female"));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear search and filters" }));
+    await vi.waitFor(() => {
+      expect(cardNames()).toHaveLength(2);
+    });
+  });
+
   it("enables every series by default and lets each one be turned off", async () => {
     rememberViews();
     const router = renderApp(`/servers/${harem.id}/collection`);
@@ -1333,6 +1366,7 @@ describe("syncing with Mudae", () => {
           name: "Brand New",
           uniqueName: "Brand New",
           series: "Some Series",
+          gender: "female",
           claimedAt: "2026-12-06T12:01:00.000Z",
           imageUrl: null,
           kakera: 87,
@@ -1589,6 +1623,7 @@ describe("other members' collections", () => {
           name: "Rem's New One",
           uniqueName: "Rem's New One",
           series: "Re:Zero",
+          gender: "female",
           claimedAt: "2026-12-06T12:01:00.000Z",
           imageUrl: null,
           kakera: 87,
@@ -1850,6 +1885,20 @@ describe("catalog", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Clear search and filters" }));
     await screen.findByText("125 characters");
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "All" }).checked).toBe(true);
+  });
+
+  it("hides the genders unticked", async () => {
+    onCatalog("order=asc&page=1&pageSize=60&hideGender=male", [ram, emilia]);
+    onCatalog("order=asc&page=1&pageSize=60&hideGender=male&hideGender=other", [ram]);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    const section = await openFilters("Gender");
+    fireEvent.click(within(section).getByRole("checkbox", { name: "Male" }));
+    await screen.findByText("2 characters");
+    fireEvent.click(within(section).getByRole("checkbox", { name: "Other" }));
+
+    await screen.findByText("1 character");
+    expect(screen.getByRole("button", { name: "Filters, male and other hidden" })).toBeTruthy();
   });
 
   it("sorts by owner, from A to Z", async () => {

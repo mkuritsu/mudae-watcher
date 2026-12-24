@@ -4,6 +4,9 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 const sqliteObject = exports.durableObject({ storage: "sqlite" });
 
+// The most Workers Paid allows, for each request to the worker or to a Durable Object.
+const MAX_CPU_MS = 5 * 60 * 1000;
+
 function baseWorker(name: string) {
   return defineWorker({
     name,
@@ -12,6 +15,7 @@ function baseWorker(name: string) {
     previewUrls: false,
     workersDev: false,
     observability: { enabled: true },
+    limits: { cpuMs: MAX_CPU_MS },
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*"],

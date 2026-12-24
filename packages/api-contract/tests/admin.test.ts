@@ -7,6 +7,7 @@ const rem = {
   name: "Rem",
   uniqueName: "Rem {Re:Zero kara Hajimeru Isekai Seikatsu}",
   series: "Re:Zero kara Hajimeru Isekai Seikatsu",
+  gender: "female",
   imageUrl: "https://mudae.net/uploads/4190198/bZZfHPc~bFtvJih.png",
 };
 
@@ -17,6 +18,10 @@ describe("ImportedCharacter", () => {
 
   it.each([null, undefined, "not a url"])("rejects the image %s", (imageUrl) => {
     expect(ImportedCharacter.safeParse({ ...rem, imageUrl }).success).toBe(false);
+  });
+
+  it.each([null, undefined, "", "Female"])("rejects the gender %s", (gender) => {
+    expect(ImportedCharacter.safeParse({ ...rem, gender }).success).toBe(false);
   });
 
   it("rejects an empty unique name", () => {

@@ -4,6 +4,7 @@ export * from "./admin.ts";
 export * from "./auth.ts";
 export * from "./catalog.ts";
 export * from "./collection.ts";
+export * from "./gender.ts";
 export * from "./guilds.ts";
 export * from "./logs.ts";
 export * from "./members.ts";

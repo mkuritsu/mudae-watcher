@@ -18,6 +18,7 @@ import { CollectionSearch } from "../../../components/collection-search.tsx";
 import { CopyNotice } from "../../../components/copy-notice.tsx";
 import { CursorTip } from "../../../components/cursor-tip.tsx";
 import { FilterPopover } from "../../../components/filter-popover.tsx";
+import { GenderFilter } from "../../../components/gender-filter.tsx";
 import { PageLoading } from "../../../components/page-loading.tsx";
 import { Pagination } from "../../../components/pagination.tsx";
 import { ServerNotFound, ServerPage } from "../../../components/server-page.tsx";
@@ -101,7 +102,7 @@ function Catalog({ guildId }: { guildId: string }) {
   function clearAll() {
     setSearchText("");
     setSearchKey((key) => key + 1);
-    update({ search: "", series: [], claimed: undefined, showMine: true });
+    update({ search: "", series: [], hiddenGenders: [], claimed: undefined, showMine: true });
   }
 
   return (
@@ -144,6 +145,12 @@ function Catalog({ guildId }: { guildId: string }) {
                 showMine={view.showMine}
                 onShowMineChange={(showMine) => {
                   update({ showMine });
+                }}
+              />
+              <GenderFilter
+                hidden={view.hiddenGenders}
+                onChange={(hiddenGenders) => {
+                  update({ hiddenGenders });
                 }}
               />
               <CatalogSeriesFilter

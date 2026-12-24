@@ -200,7 +200,8 @@ once, for every guild, in the `characters` table of the global `Catalog` Durable
 storage, which the other Durable Objects read through its RPC methods (`getCharacter`,
 `getCharacters`, `findByUniqueNames`): `character_id`, `name` (the character's name, e.g. `Rem`),
 `unique_name` (Mudae's unique name, with the series tag in braces when characters share a name, e.g.
-`Rem {DN}`; it is unique and what every name from Mudae is matched by), `series` and `image_url`. The data comes from a mudae.net scrape, which
+`Rem {DN}`; it is unique and what every name from Mudae is matched by), `series`, `gender` (`female`, `male` or `other`; null until
+the character is imported again) and `image_url`. The data comes from a mudae.net scrape, which
 `vp run @mudae-watcher/tools#seed-ndjson-generator -- --characters <characters.json> --series <series.json> --out <characters.ndjson>`
 turns into NDJSON, one character per line, which the admin's `POST /api/admin/catalog/characters` loads
 into the `Catalog` (see below). Each guild
@@ -260,7 +261,7 @@ under `/api`:
 
 The admin API answers only the hardcoded admin's Discord account (`ADMIN_USER_ID` in
 `apps/worker/src/routes/admin.ts`) and is a 404 for everyone else. `POST /api/admin/catalog/characters`
-streams an `application/x-ndjson` body of catalog characters into the `Catalog` (upserted 5000 at a
+streams an `application/x-ndjson` body of catalog characters into the `Catalog` (upserted 500 at a
 time) and answers `{ imported, total }`. It authenticates with the website's session cookie, so copy
 it from the browser after logging in (`__Host-session` when deployed, `session` on localhost):
 
@@ -271,7 +272,8 @@ curl -X POST https://<worker domain>/api/admin/catalog/characters \
   --data-binary @characters.ndjson
 ```
 
-or, with the session in `MUDAE_WATCHER_SESSION` (or `--session`):
+or, for a whole seed, with the session in `MUDAE_WATCHER_SESSION` (or `--session`), 5000 lines per
+request (`--batch-size` changes it) so none runs out of CPU time:
 
 ```bash
 vp run @mudae-watcher/tools#upload-catalog -- --file characters.ndjson --url https://<worker domain>

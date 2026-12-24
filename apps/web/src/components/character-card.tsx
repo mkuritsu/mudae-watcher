@@ -11,7 +11,7 @@ import { characterHue } from "../guilds.ts";
 import { KakeraIcon } from "../landing/mudae-icons.tsx";
 
 type CharacterCardProps = {
-  character: Omit<CollectionCharacter, "claimedAt">;
+  character: Omit<CollectionCharacter, "claimedAt" | "gender">;
   owner?: CatalogCharacter["owner"];
   // Whether the character's unique name is among the names copied last.
   copied: boolean;

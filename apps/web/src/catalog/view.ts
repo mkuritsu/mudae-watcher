@@ -1,13 +1,20 @@
-import type { BrowseCatalogQuery, CatalogSort, ClaimedFilter } from "@mudae-watcher/api-contract";
+import type {
+  BrowseCatalogQuery,
+  CatalogSort,
+  ClaimedFilter,
+  Gender,
+} from "@mudae-watcher/api-contract";
 
 import type { SortOrder } from "../collection/browse.ts";
 import { defaultOrder } from "../collection/browse.ts";
+import { hiddenGendersLabel } from "../collection/genders.ts";
 
 export type CatalogView = {
   search: string;
   sort: CatalogSort | undefined;
   order: SortOrder | undefined;
   series: ReadonlyArray<string>;
+  hiddenGenders: ReadonlyArray<Gender>;
   claimed: ClaimedFilter | undefined;
   showMine: boolean;
   start: number;
@@ -18,6 +25,7 @@ export const INITIAL_VIEW: CatalogView = {
   sort: undefined,
   order: undefined,
   series: [],
+  hiddenGenders: [],
   claimed: undefined,
   showMine: true,
   start: 0,
@@ -32,7 +40,7 @@ export function hidesMine({ claimed, showMine }: Pick<CatalogView, "claimed" | "
 }
 
 export function toQuery(
-  { search, sort, order, series, claimed, showMine, start }: CatalogView,
+  { search, sort, order, series, hiddenGenders, claimed, showMine, start }: CatalogView,
   pageSize: number,
 ): BrowseCatalogQuery {
   return {
@@ -42,6 +50,7 @@ export function toQuery(
     sort,
     order: order ?? defaultOrder(sort ?? "name"),
     series: [...series],
+    hideGender: [...hiddenGenders],
     page: Math.floor(start / pageSize) + 1,
     pageSize,
   };
@@ -49,18 +58,24 @@ export function toQuery(
 
 export function activeFilters({
   series,
+  hiddenGenders,
   claimed,
   showMine,
-}: Pick<CatalogView, "series" | "claimed" | "showMine">) {
+}: Pick<CatalogView, "series" | "hiddenGenders" | "claimed" | "showMine">) {
   const withoutMine = hidesMine({ claimed, showMine });
   const parts = [
     claimed && `only ${claimed === "yes" ? "claimed" : "unclaimed"}`,
     withoutMine && "without yours",
+    hiddenGendersLabel(hiddenGenders),
     series.length > 0 && `only ${series.length} series`,
   ].filter((part) => typeof part === "string");
   return {
     label: ["Filters", ...parts].join(", "),
-    count: series.length + (claimed ? 1 : 0) + (withoutMine ? 1 : 0),
+    count:
+      series.length +
+      (hiddenGenders.length > 0 ? 1 : 0) +
+      (claimed ? 1 : 0) +
+      (withoutMine ? 1 : 0),
   };
 }
 

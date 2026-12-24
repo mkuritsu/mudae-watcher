@@ -16,6 +16,7 @@ const zeroTwo: ImportedCharacter = {
   name: "Zero Two",
   uniqueName: "Zero Two",
   series: "DARLING in the FRANXX",
+  gender: "female",
   imageUrl: "https://mudae.net/uploads/2706259/2eBVJqB~iyyYBDe.png",
 };
 const rem: ImportedCharacter = {
@@ -23,6 +24,7 @@ const rem: ImportedCharacter = {
   name: "Rem",
   uniqueName: "Rem {Re:Zero kara Hajimeru Isekai Seikatsu}",
   series: "Re:Zero kara Hajimeru Isekai Seikatsu",
+  gender: "female",
   imageUrl: "https://mudae.net/uploads/4190198/bZZfHPc~bFtvJih.png",
 };
 const ndjson = `${JSON.stringify(zeroTwo)}\n${JSON.stringify(rem)}\n`;

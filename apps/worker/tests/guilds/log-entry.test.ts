@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import type { CatalogCharacter } from "../../src/catalog/catalog.ts";
 import { toLogEntries } from "../../src/guilds/log-entry.ts";
 
 const alice = {
@@ -8,11 +9,12 @@ const alice = {
   displayName: "Alice",
   avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
 };
-const rem = {
+const rem: CatalogCharacter = {
   characterId: "7",
   name: "Rem",
   uniqueName: "Rem",
   series: "Re:Zero",
+  gender: "female",
   imageUrl: "https://mudae.net/uploads/7/a.png",
 };
 

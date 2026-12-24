@@ -1,24 +1,28 @@
-import { openAsBlob } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs, styleText } from "node:util";
 
 import { ApiError, ImportCatalogResponse } from "@mudae-watcher/api-contract";
 import { z } from "zod";
 
+const DEFAULT_BATCH_SIZE = 5000;
+
 const SESSION_ENV = "MUDAE_WATCHER_SESSION";
 
 const USAGE = `Uploads catalog characters (NDJSON, from seed-ndjson-generator) to the worker's
-POST /api/admin/catalog/characters, which upserts them into the catalog.
+POST /api/admin/catalog/characters, which upserts them into the catalog, a batch of lines per request.
 
-Usage: vp run @mudae-watcher/tools#upload-catalog --file <file> --url <url> [--session <id>]
+Usage: vp run @mudae-watcher/tools#upload-catalog --file <file> --url <url> [--session <id>] [--batch-size <n>]
 
   --file <file>    the characters NDJSON (e.g. characters.ndjson)
   --session <id>   the admin's website session: the value of the session cookie
                    (__Host-session when deployed, session on localhost); defaults to $${SESSION_ENV}
   --url <url>      the worker to upload to (e.g. http://localhost:8787)
+  --batch-size <n> how many lines to send per request (default ${DEFAULT_BATCH_SIZE})
   -h, --help       show this help
 
-The import stops at the first invalid line or failed batch, keeping the batches before it.
+The upload stops at the first request that fails, keeping the characters saved before it. Running it
+again is safe: characters that did not change are not rewritten.
 Relative paths are resolved from the directory the command is run in.`;
 
 const baseDirectory = process.env["PWD"] ?? process.cwd();
@@ -45,6 +49,7 @@ function parseFlags(args: ReadonlyArray<string>) {
         file: { type: "string" },
         session: { type: "string" },
         url: { type: "string" },
+        "batch-size": { type: "string", default: String(DEFAULT_BATCH_SIZE) },
         help: { type: "boolean", short: "h", default: false },
       },
     }).values;
@@ -59,6 +64,14 @@ function sessionFrom(flag: string | undefined): string {
     throw new Error(`Missing the session: pass --session <id> or set ${SESSION_ENV}.`);
   }
   return session;
+}
+
+function batchSizeFrom(flag: string): number {
+  const size = Number(flag);
+  if (!Number.isSafeInteger(size) || size < 1) {
+    throw new Error(`--batch-size: "${flag}" is not a whole number of at least 1`);
+  }
+  return size;
 }
 
 function endpointOf(url: string | undefined): URL {
@@ -89,6 +102,25 @@ async function readFailure(response: Response): Promise<string> {
   return `${response.status} ${detail}${hint}`;
 }
 
+async function uploadLines(endpoint: URL, session: string, lines: ReadonlyArray<string>) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-ndjson",
+      cookie: sessionCookie(endpoint, session),
+    },
+    body: lines.join("\n"),
+  }).catch((error: unknown) => {
+    const cause = withCause.safeParse(error);
+    const reason = cause.success ? `: ${messageOf(cause.data.cause)}` : "";
+    throw new Error(`Could not reach ${endpoint.origin}${reason}`, { cause: error });
+  });
+  if (!response.ok) {
+    throw new Error(await readFailure(response));
+  }
+  return ImportCatalogResponse.parse(await response.json());
+}
+
 async function run(args: ReadonlyArray<string>) {
   const flags = parseFlags(args);
   if (flags.help) {
@@ -101,25 +133,27 @@ async function run(args: ReadonlyArray<string>) {
   const path = resolve(baseDirectory, flags.file);
   const session = sessionFrom(flags.session);
   const endpoint = endpointOf(flags.url);
+  const batchSize = batchSizeFrom(flags["batch-size"]);
 
-  const body = await openAsBlob(path);
+  const lines = readFileSync(path, "utf8").trimEnd().split("\n");
   process.stderr.write(`Uploading ${path} to ${endpoint.origin}…\n`);
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-ndjson",
-      cookie: sessionCookie(endpoint, session),
-    },
-    body,
-  }).catch((error: unknown) => {
-    const cause = withCause.safeParse(error);
-    const reason = cause.success ? `: ${messageOf(cause.data.cause)}` : "";
-    throw new Error(`Could not reach ${endpoint.origin}${reason}`, { cause: error });
-  });
-  if (!response.ok) {
-    throw new Error(await readFailure(response));
+  let imported = 0;
+  let total = 0;
+  for (let start = 0; start < lines.length; start += batchSize) {
+    const part = lines.slice(start, start + batchSize);
+    const end = start + part.length;
+    try {
+      const result = await uploadLines(endpoint, session, part);
+      imported += result.imported;
+      total = result.total;
+    } catch (error) {
+      throw new Error(
+        `Lines ${start + 1}–${end} of the file failed (line numbers below count from line ${start + 1}): ${messageOf(error)}`,
+        { cause: error },
+      );
+    }
+    process.stderr.write(`Uploaded ${end} of ${lines.length} lines\n`);
   }
-  const { imported, total } = ImportCatalogResponse.parse(await response.json());
   process.stderr.write(`Imported ${imported} characters; the catalog now has ${total}\n`);
 }
 

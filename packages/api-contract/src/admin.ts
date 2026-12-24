@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { GENDERS } from "./gender.ts";
+
 // One line of the NDJSON that `POST /api/admin/catalog/characters` takes.
 export const ImportedCharacter = z.compile(
   z.object({
@@ -7,6 +9,7 @@ export const ImportedCharacter = z.compile(
     name: z.string().min(1),
     uniqueName: z.string().min(1),
     series: z.string().min(1),
+    gender: z.enum(GENDERS),
     imageUrl: z.url(),
   }),
 );

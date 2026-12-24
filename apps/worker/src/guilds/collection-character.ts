@@ -12,6 +12,7 @@ export function toCollectionCharacter(character: OwnedCharacter): CollectionChar
     name: character.name,
     uniqueName: character.uniqueName,
     series: character.series,
+    gender: character.gender,
     claimedAt: new Date(character.claimedAt).toISOString(),
     imageUrl: character.imageUrl,
     kakera: character.kakera,

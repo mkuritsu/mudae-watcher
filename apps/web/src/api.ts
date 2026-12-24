@@ -159,7 +159,7 @@ export async function getCollection(
 
 export async function browseCatalog(
   guildId: string,
-  { search, sort, order, series, claimed, mine, page, pageSize }: BrowseCatalogQuery,
+  { search, sort, order, series, hideGender, claimed, mine, page, pageSize }: BrowseCatalogQuery,
   signal: AbortSignal,
 ): Promise<CatalogPage> {
   const params = new URLSearchParams({
@@ -173,6 +173,9 @@ export async function browseCatalog(
   });
   for (const name of series) {
     params.append("series", name);
+  }
+  for (const gender of hideGender) {
+    params.append("hideGender", gender);
   }
   return getJson(BrowseCatalogResponse, guildPath(guildId, `catalog?${params}`), signal);
 }

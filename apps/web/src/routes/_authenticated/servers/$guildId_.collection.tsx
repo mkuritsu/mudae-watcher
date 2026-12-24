@@ -39,6 +39,7 @@ function toView(saved: SavedView): CollectionView {
     order: saved.order,
     onlySeries: saved.series ?? [],
     hiddenSeries: saved.hide ?? [],
+    hiddenGenders: saved.hideGenders ?? [],
     kakeraMin: saved.kmin,
     kakeraMax: saved.kmax,
   };
@@ -50,6 +51,7 @@ function toSaved(view: CollectionView): SavedView {
     order: view.order,
     series: view.onlySeries.length > 0 ? [...view.onlySeries] : undefined,
     hide: view.hiddenSeries.length > 0 ? [...view.hiddenSeries] : undefined,
+    hideGenders: view.hiddenGenders.length > 0 ? [...view.hiddenGenders] : undefined,
     kmin: view.kakeraMin,
     kmax: view.kakeraMax,
   };
@@ -196,6 +198,7 @@ function Collection({
       query: "",
       onlySeries: [],
       hiddenSeries: [],
+      hiddenGenders: [],
       kakeraMin: undefined,
       kakeraMax: undefined,
     });

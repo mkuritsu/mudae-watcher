@@ -46,7 +46,12 @@ function traded(id: string, name: string, kakera: number | null): TradeCharacter
 }
 
 function collected(character: TradeCharacter): CollectionCharacter {
-  return { ...character, claimedAt: "2026-12-05T12:00:00.000Z", kakeraUpdatedAt: null };
+  return {
+    ...character,
+    gender: "female",
+    claimedAt: "2026-12-05T12:00:00.000Z",
+    kakeraUpdatedAt: null,
+  };
 }
 
 const emilia = traded("1", "Emilia", 345);

@@ -22,6 +22,7 @@ import { sha256Hex } from "../../src/auth/crypto.ts";
 import type { SessionTokens, StoredSession } from "../../src/auth/session.ts";
 import { SESSION_TTL_MS } from "../../src/auth/session.ts";
 import type { CachedGuild } from "../../src/auth/sessions.ts";
+import type { CatalogCharacter } from "../../src/catalog/catalog.ts";
 import type {
   GuildCatalogQuery,
   GuildUserWithStats,
@@ -811,6 +812,7 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
         name: "Mine",
         uniqueName: "Mine {S}",
         series: "Series",
+        gender: "female",
         ownerId: userId,
         claimedAt,
         imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
@@ -822,6 +824,7 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
         name: "Theirs",
         uniqueName: "Theirs",
         series: "Series",
+        gender: "female",
         ownerId: "1",
         claimedAt,
         imageUrl: "https://mudae.net/uploads/1/a.png",
@@ -840,6 +843,7 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
           name: "Mine",
           uniqueName: "Mine {S}",
           series: "Series",
+          gender: "female",
           claimedAt: "2026-12-05T12:00:00.000Z",
           imageUrl: "https://mudae.net/uploads/7097270/93GDJxP~YBmdm3e.png",
           kakera: 345,
@@ -860,6 +864,7 @@ describe("GET /api/guilds/:guildId/members/:userId/collection", () => {
         name: "Theirs",
         uniqueName: "Theirs",
         series: "Series",
+        gender: "female",
         ownerId: otherId,
         claimedAt,
         imageUrl: "https://mudae.net/uploads/1/a.png",
@@ -929,11 +934,12 @@ const otherUser: GuildUserWithStats = {
 
 describe("GET /api/guilds/:guildId/catalog", () => {
   const path = `/api/guilds/${registered}/catalog`;
-  const rem = {
+  const rem: CatalogCharacter = {
     characterId: "4190198",
     name: "Rem",
     uniqueName: "Rem",
     series: "Re:Zero",
+    gender: "female",
     imageUrl: "https://mudae.net/uploads/4190198/a.png",
   };
 
@@ -950,7 +956,7 @@ describe("GET /api/guilds/:guildId/catalog", () => {
     ];
 
     const response = await request(
-      `${path}?search=+rem+&sort=series&order=desc&page=2&pageSize=84&claimed=yes&series=Re%3AZero&series=A%26B`,
+      `${path}?search=+rem+&sort=series&order=desc&page=2&pageSize=84&claimed=yes&series=Re%3AZero&series=A%26B&hideGender=male&hideGender=other`,
       withSession(),
     );
 
@@ -975,6 +981,7 @@ describe("GET /api/guilds/:guildId/catalog", () => {
         page: 2,
         pageSize: 84,
         series: ["Re:Zero", "A&B"],
+        hideGender: ["male", "other"],
         claimed: "yes",
       },
     ]);
@@ -996,7 +1003,7 @@ describe("GET /api/guilds/:guildId/catalog", () => {
     await request(path, withSession());
 
     expect(catalogQueries).toEqual([
-      { search: "", order: "asc", page: 1, pageSize: 60, series: [] },
+      { search: "", order: "asc", page: 1, pageSize: 60, series: [], hideGender: [] },
     ]);
   });
 
@@ -1006,6 +1013,7 @@ describe("GET /api/guilds/:guildId/catalog", () => {
     "pageSize=101",
     "sort=claimed",
     "claimed=maybe",
+    "hideGender=unknown",
     "mine=maybe",
     `search=${"a".repeat(101)}`,
   ])("refuses %s", async (search) => {

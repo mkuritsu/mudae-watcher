@@ -1,7 +1,8 @@
 import { ImportedCharacter } from "@mudae-watcher/api-contract";
 import { prettifyError, z } from "zod";
 
-export const IMPORT_BATCH_SIZE = 5000;
+// New characters touch pages all over the indexes: larger batches run into the storage timeout.
+export const IMPORT_BATCH_SIZE = 500;
 
 export type NdjsonLine = {
   number: number;

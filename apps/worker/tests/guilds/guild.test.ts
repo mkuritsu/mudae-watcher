@@ -49,6 +49,7 @@ beforeAll(async () => {
       name: `Character ${characterId}`,
       uniqueName: `Character ${characterId}`,
       series: "Some Series",
+      gender: "female",
       imageUrl: "https://mudae.net/uploads/1/a.png",
     })),
   );
@@ -109,6 +110,7 @@ const byOwner = async (query: Partial<GuildCatalogQuery>) => {
     sort: "owner",
     order: "asc",
     series: [],
+    hideGender: [],
     page: 1,
     pageSize: 5,
     ...query,
@@ -125,6 +127,7 @@ describe("browseCatalog", () => {
       sort: "name",
       order: "asc",
       series: [],
+      hideGender: [],
       page: 1,
       pageSize: 60,
     });
@@ -140,8 +143,18 @@ describe("browseCatalog", () => {
     await claimAll(bob, ["7"]);
     const query = { search: "", order: "asc", page: 1, pageSize: 60 } as const;
 
-    const claimed = await stub.browseCatalog({ ...query, series: [], claimed: "yes" });
-    const unclaimed = await stub.browseCatalog({ ...query, series: [], claimed: "no" });
+    const claimed = await stub.browseCatalog({
+      ...query,
+      series: [],
+      hideGender: [],
+      claimed: "yes",
+    });
+    const unclaimed = await stub.browseCatalog({
+      ...query,
+      series: [],
+      hideGender: [],
+      claimed: "no",
+    });
 
     expect(claimed.characters.map(({ characterId }) => characterId)).toEqual(["0", "7"]);
     expect(claimed.total).toBe(2);
@@ -156,6 +169,7 @@ describe("browseCatalog", () => {
       search: "",
       order: "asc",
       series: [],
+      hideGender: [],
       page: 1,
       pageSize: 60,
       hiddenOwnerId: alice.userId,
@@ -189,6 +203,7 @@ describe("browseCatalog", () => {
       sort: "kakera",
       order: "desc",
       series: [],
+      hideGender: [],
       page: 1,
       pageSize: 3,
     });

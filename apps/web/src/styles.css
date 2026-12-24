@@ -4635,7 +4635,7 @@ a.server-card:hover .server-card__light {
   background: var(--danger-soft);
 }
 
-/* One panel for every filter: the kakera range on top, then the series, each under its own header. */
+/* One panel for every filter: the kakera range on top, then the genders and the series, each under its own header. */
 .collection-filter {
   gap: 0;
   width: min(360px, calc(100vw - 32px));
@@ -4792,6 +4792,14 @@ a.server-card:hover .server-card__light {
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background-color 150ms var(--ease);
+}
+
+.gender-filter__options {
+  display: flex;
+}
+
+.gender-filter__options .series-option {
+  flex: 1;
 }
 
 .series-option:hover {

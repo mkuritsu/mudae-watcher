@@ -73,6 +73,7 @@ function character(id: string, name = `Character ${id}`): CollectionCharacter {
     name,
     uniqueName: name,
     series: "Series",
+    gender: "female",
     claimedAt: "2026-12-06T12:00:00.000Z",
     imageUrl: null,
     kakera: null,

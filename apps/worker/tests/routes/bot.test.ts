@@ -64,6 +64,7 @@ const character: CatalogCharacter = {
   name: "Some Character",
   uniqueName: "Some Character",
   series: "Some Series",
+  gender: "female",
   imageUrl,
 };
 const partnerCharacter: CatalogCharacter = {
@@ -71,6 +72,7 @@ const partnerCharacter: CatalogCharacter = {
   name: "Other Character",
   uniqueName: "Other Character {OS}",
   series: "Other Series",
+  gender: "male",
   imageUrl: "https://mudae.net/uploads/7097271/a.png",
 };
 const catalog = new Map(
@@ -348,13 +350,7 @@ describe("POST /guilds/:guildId/claims", () => {
     expect(response.status).toBe(200);
     expect(RecordClaimResponse.parse(await response.json())).toEqual({
       status: "claimed",
-      character: {
-        ...character,
-        ownerId: user.userId,
-        claimedAt: "2026-12-05T12:00:00.000Z",
-        kakera: 345,
-        kakeraUpdatedAt: "2026-12-05T11:00:00.000Z",
-      },
+      character: owned(character, user.userId, 345),
     });
     expect(guilds.get(guildId)?.users.get(user.userId)).toEqual(user);
   });
@@ -433,7 +429,11 @@ async function guildWithBothCollections() {
 }
 
 const owned = (stored: CatalogCharacter, ownerId: string, kakera: number) => ({
-  ...stored,
+  characterId: stored.characterId,
+  name: stored.name,
+  uniqueName: stored.uniqueName,
+  series: stored.series,
+  imageUrl: stored.imageUrl,
   ownerId,
   claimedAt: "2026-12-05T12:00:00.000Z",
   kakera,

@@ -1,15 +1,18 @@
+import type { Gender } from "@mudae-watcher/api-contract";
+import { GENDERS } from "@mudae-watcher/api-contract";
 import { z } from "zod";
 
 import { readSettings } from "../settings.ts";
 import type { SortKey, SortOrder } from "./browse.ts";
 import { SORT_KEYS, SORT_ORDERS } from "./browse.ts";
 
-// The sort, series and kakera filters, saved for each collection (a member of a server) on its own.
+// The sort, series, gender and kakera filters, saved for each collection (a member of a server) on its own.
 export type SavedView = {
   sort?: SortKey | undefined;
   order?: SortOrder | undefined;
   series?: Array<string> | undefined;
   hide?: Array<string> | undefined;
+  hideGenders?: Array<Gender> | undefined;
   kmin?: number | undefined;
   kmax?: number | undefined;
 };
@@ -21,6 +24,7 @@ const StoredView = z.object({
   order: z.enum(SORT_ORDERS).optional(),
   series: z.array(z.string()).optional(),
   hide: z.array(z.string()).optional(),
+  hideGenders: z.array(z.enum(GENDERS)).optional(),
   kmin: kakeraBound,
   kmax: kakeraBound,
 });
@@ -31,12 +35,13 @@ function storageKey(guildId: string, userId: string) {
   return `${STORAGE_PREFIX}${guildId}:${userId}`;
 }
 
-function definedOnly({ sort, order, series, hide, kmin, kmax }: SavedView): SavedView {
+function definedOnly({ sort, order, series, hide, hideGenders, kmin, kmax }: SavedView): SavedView {
   return {
     ...(sort && { sort }),
     ...(order && { order }),
     ...(series && { series }),
     ...(hide && { hide }),
+    ...(hideGenders && { hideGenders }),
     ...(kmin !== undefined && { kmin }),
     ...(kmax !== undefined && { kmax }),
   };

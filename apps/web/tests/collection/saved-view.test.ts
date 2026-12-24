@@ -41,6 +41,12 @@ describe("saved collection view", () => {
     expect(restoreView("1", "a")).toEqual({ kmin: 100, kmax: 1500 });
   });
 
+  it("restores the hidden genders", () => {
+    saveView("1", "a", { hideGenders: ["male", "other"] });
+
+    expect(restoreView("1", "a")).toEqual({ hideGenders: ["male", "other"] });
+  });
+
   it("keeps a kakera range of 0", () => {
     saveView("1", "a", { kmin: 0 });
 

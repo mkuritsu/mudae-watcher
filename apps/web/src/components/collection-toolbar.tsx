@@ -76,8 +76,12 @@ export function CollectionToolbar({
           otherCharacters={otherCharacters}
           series={series}
           enabled={enabled}
+          hiddenGenders={view.hiddenGenders}
           range={{ kakeraMin: view.kakeraMin, kakeraMax: view.kakeraMax }}
           onSeriesChange={changeSeries}
+          onGendersChange={(hiddenGenders) => {
+            onChange({ hiddenGenders });
+          }}
           onRangeChange={onChange}
         />
       </div>

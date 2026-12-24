@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { GENDERS } from "./gender.ts";
+
 export const CATALOG_SORTS = ["name", "series", "kakera", "owner"] as const;
 export type CatalogSort = (typeof CATALOG_SORTS)[number];
 
@@ -18,6 +20,7 @@ export const BrowseCatalogQuery = z.compile(
     sort: z.enum(CATALOG_SORTS).optional(),
     order: z.enum(["asc", "desc"]),
     series: z.array(z.string()).max(MAX_CATALOG_SERIES),
+    hideGender: z.array(z.enum(GENDERS)).max(GENDERS.length),
     claimed: z.enum(CLAIMED_FILTERS).optional(),
     mine: z.literal("hide").optional(),
     page: z.coerce.number().int().min(1),

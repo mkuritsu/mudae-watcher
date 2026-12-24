@@ -1,4 +1,4 @@
-import type { CatalogSort, CollectionCharacter } from "@mudae-watcher/api-contract";
+import type { CatalogSort, CollectionCharacter, Gender } from "@mudae-watcher/api-contract";
 import { searchCharacters } from "@mudae-watcher/character-search";
 
 export const SORT_KEYS = ["name", "series", "claimed", "kakera"] as const;
@@ -15,6 +15,7 @@ export type CollectionView = {
   order: SortOrder | undefined;
   onlySeries: ReadonlyArray<string>;
   hiddenSeries: ReadonlyArray<string>;
+  hiddenGenders: ReadonlyArray<Gender>;
 } & KakeraRange;
 
 // Either bound left out is open. A range with either bound shows only characters with a value.
@@ -85,6 +86,17 @@ export function filterBySeries(
   );
 }
 
+// Hiding any gender also hides the characters whose gender is unknown.
+export function filterByGender(
+  characters: ReadonlyArray<CollectionCharacter>,
+  hiddenGenders: ReadonlyArray<Gender>,
+): Array<CollectionCharacter> {
+  return characters.filter(
+    ({ gender }) =>
+      hiddenGenders.length === 0 || (gender !== null && !hiddenGenders.includes(gender)),
+  );
+}
+
 export function isKakeraFiltered({ kakeraMin, kakeraMax }: KakeraRange): boolean {
   return kakeraMin !== undefined || kakeraMax !== undefined;
 }
@@ -113,7 +125,10 @@ export function browseCollection(
   defaultSort: SortKey = DEFAULT_SORT,
 ): Array<CollectionCharacter> {
   const filtered = filterByKakera(
-    filterBySeries(characters, view.onlySeries, view.hiddenSeries),
+    filterByGender(
+      filterBySeries(characters, view.onlySeries, view.hiddenSeries),
+      view.hiddenGenders,
+    ),
     view,
   );
   const query = view.query.trim();

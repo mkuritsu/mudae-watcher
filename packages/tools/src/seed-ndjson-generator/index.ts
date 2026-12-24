@@ -2,10 +2,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { parseArgs, styleText } from "node:util";
 
+import type { Gender } from "@mudae-watcher/api-contract";
+import { GENDERS } from "@mudae-watcher/api-contract";
 import { z } from "zod";
 
 const USAGE = `Turns mudae.net's scraped characters and series into the catalog's characters as NDJSON:
-one JSON object per line, with id, name, uniqueName, series and imageUrl.
+one JSON object per line, with id, name, uniqueName, series, gender and imageUrl.
 
 Usage: vp run @mudae-watcher/tools#seed-ndjson-generator --characters <file> --series <file> --out <file>
 
@@ -29,6 +31,7 @@ const characterRecord = z.object({
   id: z.string(),
   name: z.string().min(1).nullable(),
   uniqueName: z.unknown().optional(),
+  gender: z.string().toLowerCase().pipe(z.enum(GENDERS)),
   seriesId: z.string(),
   images: z.array(z.object({ url: z.url() })),
 });
@@ -63,6 +66,7 @@ type ScrapedCharacter = {
   id: string;
   name: string;
   uniqueName: string;
+  gender: Gender;
   seriesId: string;
   imageUrl: string;
 };
@@ -78,6 +82,7 @@ type CatalogRow = {
   name: string;
   uniqueName: string;
   series: string;
+  gender: Gender;
   imageUrl: string;
 };
 
@@ -123,7 +128,7 @@ function parseCharacters(file: CharactersFile, report: Report): Array<ScrapedCha
       report.warn(`${where}: skipped, ${problemWith(record, parsed.error)}`);
       continue;
     }
-    const { id, name, uniqueName, seriesId, images } = parsed.data;
+    const { id, name, uniqueName, gender, seriesId, images } = parsed.data;
     const [image] = images;
     const unique = uniqueNameValue.safeParse(uniqueName);
     if (name === null) {
@@ -133,7 +138,7 @@ function parseCharacters(file: CharactersFile, report: Report): Array<ScrapedCha
     } else if (!unique.success) {
       report.error(`${where} ("${name}"): it has no unique name`);
     } else {
-      characters.push({ id, name, uniqueName: unique.data, seriesId, imageUrl: image.url });
+      characters.push({ id, name, uniqueName: unique.data, gender, seriesId, imageUrl: image.url });
     }
   }
   return characters;
@@ -174,7 +179,7 @@ function buildCatalog(
   const seen = new Set<string>();
   const uniqueNameOwners = new Map<string, string>();
   const rows: Array<CatalogRow> = [];
-  for (const { id, name, uniqueName, seriesId, imageUrl } of characters) {
+  for (const { id, name, uniqueName, gender, seriesId, imageUrl } of characters) {
     const label = `Character ${id} ("${uniqueName}")`;
     const seriesName = seriesNames.get(seriesId);
     const uniqueNameKey = uniqueName.replaceAll(/[A-Z]/g, (letter) => letter.toLowerCase());
@@ -188,7 +193,7 @@ function buildCatalog(
     } else {
       seen.add(id);
       uniqueNameOwners.set(uniqueNameKey, id);
-      rows.push({ id, name, uniqueName, series: seriesName, imageUrl });
+      rows.push({ id, name, uniqueName, series: seriesName, gender, imageUrl });
     }
   }
   return rows;
@@ -197,8 +202,8 @@ function buildCatalog(
 function catalogNdjson(rows: ReadonlyArray<CatalogRow>): string {
   return rows
     .map(
-      ({ id, name, uniqueName, series, imageUrl }) =>
-        `${JSON.stringify({ id, name, uniqueName, series, imageUrl })}\n`,
+      ({ id, name, uniqueName, series, gender, imageUrl }) =>
+        `${JSON.stringify({ id, name, uniqueName, series, gender, imageUrl })}\n`,
     )
     .join("");
 }

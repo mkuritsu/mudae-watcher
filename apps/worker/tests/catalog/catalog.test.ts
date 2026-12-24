@@ -14,13 +14,14 @@ function character(characterId: string, name: string, series: string): CatalogCh
     name,
     uniqueName: `${name} {${characterId}}`,
     series,
+    gender: "female",
     imageUrl: "https://mudae.net/uploads/1/a.png",
   };
 }
 
 async function browse(query: Partial<BrowseCatalogQuery> = {}, filter?: CharacterFilter) {
   const { characters, total } = await stub.browse(
-    { search: "", order: "asc", series: [], page: 1, pageSize: 60, ...query },
+    { search: "", order: "asc", series: [], hideGender: [], page: 1, pageSize: 60, ...query },
     filter,
   );
   return { names: characters.map(({ name }) => name), total };
@@ -81,6 +82,37 @@ describe("browse", () => {
     expect((await browse({}, { ids: [], keep: "others" })).total).toBe(5);
   });
 
+  it("leaves out the genders hidden, and the unknown ones with them", async () => {
+    await stub.upsertCharacters([
+      { ...character("2", "Emilia", "Re:Zero"), gender: "male" },
+      { ...character("3", "Hatsune Miku", "VOCALOID"), gender: "other" },
+      { ...character("4", "Pokémon Trainer", "Pokémon Stadium"), gender: null },
+    ]);
+
+    expect((await browse()).total).toBe(5);
+    expect(await browse({ hideGender: ["male"] })).toEqual({
+      names: ["ai", "Hatsune Miku", "Rem"],
+      total: 3,
+    });
+    expect(await browse({ hideGender: ["female", "other"] })).toEqual({
+      names: ["Emilia"],
+      total: 1,
+    });
+    expect(await browse({ hideGender: ["female", "male", "other"] })).toEqual({
+      names: [],
+      total: 0,
+    });
+    const reZero = { series: ["Re:Zero"] };
+    expect((await browse(reZero)).total).toBe(2);
+    expect(await browse({ ...reZero, hideGender: ["male"] })).toEqual({ names: ["Rem"], total: 1 });
+    expect((await browse({ search: "re:zero" })).total).toBe(2);
+    expect((await browse({ search: "re:zero", hideGender: ["female"] })).names).toEqual(["Emilia"]);
+    expect(await browse({ hideGender: ["other"] }, { ids: ["1", "4"], keep: "others" })).toEqual({
+      names: ["ai", "Emilia"],
+      total: 2,
+    });
+  });
+
   it("sorts by kakera either way, the characters without a value last by name", async () => {
     const kakera: SortValues = new Map([
       ["1", 900],
@@ -89,7 +121,16 @@ describe("browse", () => {
     ]);
     const sorted = async (query: Partial<BrowseCatalogQuery>) => {
       const page = await stub.browse(
-        { search: "", order: "desc", series: [], page: 1, pageSize: 60, sort: "kakera", ...query },
+        {
+          search: "",
+          order: "desc",
+          series: [],
+          hideGender: [],
+          page: 1,
+          pageSize: 60,
+          sort: "kakera",
+          ...query,
+        },
         undefined,
         kakera,
       );
@@ -180,6 +221,15 @@ describe("browse", () => {
     expect(await browse({ series: ["Many"], page: 3, pageSize: 2 })).toEqual(last);
     expect(await browse({ search: "many", sort: "name", page: 3, pageSize: 2 })).toEqual(last);
     expect((await browse({ series: ["Many"], page: 4, pageSize: 2 })).names).toEqual([]);
+  });
+});
+
+describe("gender", () => {
+  it("is updated by importing the character again", async () => {
+    await stub.upsertCharacters([{ ...character("1", "Rem", "Re:Zero"), gender: "other" }]);
+
+    expect((await stub.getCharacter("1"))?.gender).toBe("other");
+    expect((await stub.getCharacter("2"))?.gender).toBe("female");
   });
 });
 
