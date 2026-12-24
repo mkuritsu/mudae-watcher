@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useId, useRef } from "react";
 
 import { CursorTip } from "../../components/cursor-tip.tsx";
@@ -8,9 +8,16 @@ import { ServerCard } from "../../components/server-card.tsx";
 import { useFirstVisit } from "../../first-visit.ts";
 import { entranceWave, sortGuilds } from "../../guilds.ts";
 import { guildsQuery } from "../../queries.ts";
+import { takeDestination } from "../../return-to.ts";
 import { loadGuilds } from "../../session.ts";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
+  beforeLoad: ({ preload }) => {
+    const href = preload ? null : takeDestination();
+    if (href !== null) {
+      throw redirect({ href, replace: true });
+    }
+  },
   loader: async ({ context }) => {
     await loadGuilds(context.queryClient);
   },

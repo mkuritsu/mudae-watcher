@@ -613,6 +613,7 @@ describe("server page", () => {
     expect(tabs.getAllByRole("link").map((tab) => tab.textContent)).toEqual([
       "Collection",
       "Catalog",
+      "Trading",
     ]);
   });
 

@@ -22,6 +22,8 @@ function baseWorker(name: string) {
       Guild: sqliteObject,
       Syncs: sqliteObject,
       Catalog: sqliteObject,
+      Trade: sqliteObject,
+      TradingRoom: sqliteObject,
     },
   });
 }
@@ -33,6 +35,8 @@ function durableObjects(worker: ReturnType<typeof baseWorker>) {
     GUILDS: bindings.durableObject({ worker, exportName: "Guild" }),
     SYNCS: bindings.durableObject({ worker, exportName: "Syncs" }),
     CATALOG: bindings.durableObject({ worker, exportName: "Catalog" }),
+    TRADES: bindings.durableObject({ worker, exportName: "Trade" }),
+    TRADING_ROOMS: bindings.durableObject({ worker, exportName: "TradingRoom" }),
   };
 }
 

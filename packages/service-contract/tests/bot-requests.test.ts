@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { compile } from "zod";
 
-import { BotAnswer, BotReply, BotRequest, WorkerMessage } from "../src/bot-requests.ts";
+import {
+  BotAnswer,
+  BotReply,
+  BotRequest,
+  TextChannel,
+  WorkerMessage,
+} from "../src/bot-requests.ts";
 
 const user = {
   userId: "123456789012345678",
@@ -35,11 +41,48 @@ describe("WorkerMessage", () => {
   });
 });
 
+describe("BotRequest", () => {
+  const announcement = {
+    guildId: "1",
+    channelId: "55",
+    proposerId: "2",
+    partnerId: "3",
+    url: "https://mudae.example/servers/1/trading/abc",
+  };
+
+  it.each([
+    { kind: "list-channels", guildId: "1" },
+    { kind: "announce-room", ...announcement },
+    {
+      kind: "announce-trade",
+      ...announcement,
+      agreed: true,
+      commands: { proposer: "$trade <@3> Emilia", partner: "Ram" },
+    },
+  ])("accepts $kind", (request) => {
+    expect(BotRequest.parse(request)).toStrictEqual(request);
+  });
+
+  it("rejects a trade without its commands", () => {
+    const request = { kind: "announce-trade", ...announcement, agreed: true };
+
+    expect(BotRequest.safeParse(request).success).toBe(false);
+  });
+});
+
 describe("BotReply", () => {
   it.each([
     { kind: "members", members: [user] },
     { kind: "member", member: user },
     { kind: "member", member: null },
+    {
+      kind: "channels",
+      channels: [
+        { id: "55", name: "trades" },
+        { id: "56", name: "Big trades", parentName: "trades" },
+      ],
+    },
+    { kind: "announced" },
     { kind: "failed" },
   ])("accepts the answer %o", (answer) => {
     const reply = { type: "reply", id: "r1", answer };
@@ -49,7 +92,7 @@ describe("BotReply", () => {
 });
 
 describe("compiled schemas", () => {
-  it.each(Object.entries({ BotRequest, BotAnswer, WorkerMessage, BotReply }))(
+  it.each(Object.entries({ TextChannel, BotRequest, BotAnswer, WorkerMessage, BotReply }))(
     "%s uses only compilable features",
     (_, schema) => {
       expect(() => compile(schema, { strict: true })).not.toThrow();

@@ -1,6 +1,6 @@
+import { discordName, NAME_SEPARATOR } from "@mudae-watcher/mudae-commands";
 import { createPortal } from "react-dom";
 
-import { discordName, NAME_SEPARATOR } from "../collection/copy-names.ts";
 import type { CopyNotice as Notice } from "../collection/use-copy-names.ts";
 
 type CopyNoticeProps = {

@@ -333,6 +333,9 @@ importers:
       '@mudae-watcher/character-search':
         specifier: workspace:*
         version: link:../../packages/character-search
+      '@mudae-watcher/mudae-commands':
+        specifier: workspace:*
+        version: link:../../packages/mudae-commands
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.7(@types/react@19.3.3)(react@19.3.1)
@@ -400,6 +403,9 @@ importers:
       '@mudae-watcher/character-search':
         specifier: workspace:*
         version: link:../../packages/character-search
+      '@mudae-watcher/mudae-commands':
+        specifier: workspace:*
+        version: link:../../packages/mudae-commands
       '@mudae-watcher/service-contract':
         specifier: workspace:*
         version: link:../../packages/service-contract
@@ -447,6 +453,15 @@ importers:
       fuse.js:
         specifier: 'catalog:'
         version: 7.5.0
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.9.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)
+
+  packages/mudae-commands:
     devDependencies:
       typescript:
         specifier: 'catalog:'

@@ -10,14 +10,14 @@ than running Mudae commands in Discord.
 
 It has two deployables:
 
-| App         | Path               | Runtime                     | Role                                                                                                           |
-| ----------- | ------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Discord bot | `apps/bot`         | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker                     |
-| Worker      | `apps/worker`      | Cloudflare Workers (Vite)   | HTTP APIs (`/api`, `/api/bot`) + serves the website's build as static assets                                   |
-| Website     | `apps/web`         | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`                             |
-| Shared code | `packages/*`       | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas; `character-search`)       |
-| Tools       | `packages/tools`   | Node.js 26 (CLI)            | Maintenance scripts run with `vp run @mudae-watcher/tools#<script>`; never imported by the apps                |
-| Scraper     | `packages/scraper` | Node.js 26 (CLI, Puppeteer) | Scrapes mudae.net's characters and series (`vp run @mudae-watcher/scraper#scrape`); never imported by the apps |
+| App         | Path               | Runtime                     | Role                                                                                                                       |
+| ----------- | ------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Discord bot | `apps/bot`         | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker                                 |
+| Worker      | `apps/worker`      | Cloudflare Workers (Vite)   | HTTP APIs (`/api`, `/api/bot`) + serves the website's build as static assets                                               |
+| Website     | `apps/web`         | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`                                         |
+| Shared code | `packages/*`       | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas; `character-search`; `mudae-commands`) |
+| Tools       | `packages/tools`   | Node.js 26 (CLI)            | Maintenance scripts run with `vp run @mudae-watcher/tools#<script>`; never imported by the apps                            |
+| Scraper     | `packages/scraper` | Node.js 26 (CLI, Puppeteer) | Scrapes mudae.net's characters and series (`vp run @mudae-watcher/scraper#scrape`); never imported by the apps             |
 
 The bot runs its `.ts` sources directly in development (`dev`, `start*`); for production, `vp pack`
 (`apps/bot/vite.config.ts`) bundles it with the workspace packages into `dist/index.mjs`, which
@@ -189,6 +189,36 @@ and known users aside, and `POST /api/guilds/:guildId/members` (`{ userId }`) sa
 The bot lists members through Discord's REST API (`listGuildUsers` in its `src/members.ts`,
 bots left out), which needs the Server Members privileged intent turned on for its application.
 While the bot is not connected, both answer 503.
+Trades (`src/trades/`, routes in `src/routes/trades.ts`) are put together on the website and made with
+Mudae. An offline trade is written by its proposer alone; an online one in a trading room, where each
+member only changes their own offer. Each trade is its own `Trade` Durable Object (`tradeObject()`),
+which keeps the characters as they were and deletes itself 30 days after it was made. Each room is a
+`TradingRoom` Durable Object (`tradingRoom()`): hibernating WebSockets tagged with the user ID give each
+side's online status, commands run one at a time, and an `accept` names the offers' `revision`, so no
+one accepts an offer that changed meanwhile. Once both accept, a 3-second countdown (`TRADE_COUNTDOWN_MS`, on the
+object's alarm; the website shows it over the page) lets either take it back, or change their offer, before it creates the trade, under the room's
+own ID, and deletes itself; without a trade it does after an hour, or when its proposer cancels it (`cancel`). The chat lives only in the room and is
+deleted with it, never copied to the trade. The website sends an old room link to the trade with its ID. The
+`Guild` indexes both (`TradeIndex` in `src/trades/trade-index.ts`: who, when, completed), so an ID that never
+was one is refused without creating its object, and two members share one open room at a time. A
+trade's page is open to anyone in the server, a room only to its two members.
+When the bot records a Mudae trade, `Guild.recordTrade` completes, in the same transaction, the open trades
+that match it (`tradesMadeBy` in `src/trades/completion.ts`, pure and tested): exactly the same characters on both
+sides, whoever started it.
+Either member can cancel an open trade (`src/trades/cancel.ts`): the `Guild` marks it, so Mudae's trades no
+longer complete it, and it is deleted 7 days later.
+The worker asks the bot to announce rooms and trades (`announce-room`, `announce-trade` through `askBot`;
+wording in the bot's `src/trade-announcements.ts`) in the channel the guild's admins chose in the Server
+Config tab (kept in the `Guild`'s KV storage; only admins can read or set it, `/trade-channel`). Without a
+channel, or a connected bot, the trade is still made and its `announcement` says so. The commands come from
+`tradeCommands` in `packages/mudae-commands` and are only in the bot's message, never on the website.
+Their syntax is not checked against real Mudae replies yet.
+That channel can be a thread (`parentName` says in which channel): the bot lists the active threads it can
+post in (`src/trade-channels.ts`), and fetches the chosen one to post, since a quiet thread is archived and
+leaves discord.js's cache until a message reopens it.
+Every message the bot sends is an embed (`src/embeds.ts`, `src/replies.ts`, `src/trade-announcements.ts`),
+so it needs the Embed Links permission wherever it posts. Only an announcement's ping stays outside its
+embed, since a mention inside one notifies nobody.
 Every worker response carries `X-Content-Type-Options: nosniff` and a `Referrer-Policy`
 (`src/routes/security-headers.ts`), which `apps/web/public/_headers` sets for the static assets.
 Requests are validated manually with the contract schemas (`safeParse`), not with validator
@@ -198,10 +228,11 @@ app's `onError` turns every thrown error into a 500. See `README.md` for the roa
 The worker's `src/` is split by domain, each Durable Object next to the logic it owns:
 `routes/` (the Hono routers and the login middleware), `auth/` (Discord OAuth2, sessions and the
 `Sessions` DO), `catalog/` (the `Catalog` DO, its NDJSON import and name matching), `guilds/` (the
-`Guild` and `Registrations` DOs, ownership changes and claim order) and `syncs/` (the `Syncs` DO,
-its state, tables and bot questions). Each DO's module also exports the function that addresses it
+`Guild` and `Registrations` DOs, ownership changes and claim order), `syncs/` (the `Syncs` DO,
+its state, tables and bot questions) and `trades/` (the `Trade` and `TradingRoom` DOs, their index in
+the guild, completion and announcements). Each DO's module also exports the function that addresses it
 (`catalog(env)`, `guild(env, guildId)`, ...), so the instance names live in one place. Only
-`index.ts` and `migrations.ts`, which every domain uses, stay at the top. Put a new file in the
+`index.ts`, `migrations.ts` and `sockets.ts`, which the domains share, stay at the top. Put a new file in the
 domain it belongs to, and its tests in the matching `tests/` directory.
 
 The worker is configured in `apps/worker/cloudflare.config.ts` and run with the `cf` CLI, which hands
@@ -322,7 +353,7 @@ rather than code that fights them:
 - Every logged-in page sits beside a floating sidebar (`src/components/sidebar.tsx`, in the
   `_authenticated` layout): the logo, the server switcher (`server-switcher.tsx`, a dropdown of the
   watched servers, with the unwatched ones listed but not links), the server's tabs
-  (Collection and Catalog; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
+  (Collection, Catalog, Trading and, for its admins, Server Config; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
   `logout-dialog.tsx`). At 820px and narrower the sidebar is a drawer, opened from a bar at the top.
 - Opening a server morphs its card into the sidebar's switcher: links pass `viewTransition` (the browser's View
   Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
@@ -386,6 +417,24 @@ rather than code that fights them:
   often in this browser (`src/catalog/series-history.ts`, which counts each pick in local storage); above it, `claimed-filter.tsx` picks
   all, claimed or unclaimed. Its search,
   sort, filters and page are its own state, neither saved nor in the URL.
+- The Trading tab (`servers/$guildId_.trading*.tsx`) lists the viewer's open rooms, open trades and completed
+  ones, refetched every 20 seconds. `new-trade-dialog.tsx` asks for the kind first, on two big buttons
+  (`trade-kind-picker.tsx`), then for the partner, on a wheel of avatars that goes round for ever
+  (`partner-wheel.tsx`; whoever is in the middle is picked). `src/trading/drive-wheel.ts` turns it by the mouse
+  wheel, trackpad, drags, flicks and buttons on one spring, with its tested maths in `src/trading/wheel.ts`, and only
+  tells CSS how far each slot is from the middle. `src/trading/partners.ts` orders the people.
+  Offline goes to `trading/new?partner=…`, online opens a room. Both are a "desk": the two collections on the left
+  (`trade-picker.tsx`, one at a time, 24 to a page) and the two offers on the right
+  (`trade-offer.tsx`), above the picker on small screens. In a room the partner's collection is only
+  shown. `useTradingRoom` (`src/trading/use-trading-room.ts`) follows the room's socket and asks
+  for the room before reconnecting, since one that expired refuses every connection.
+  `src/trading/offers.ts` is the tested logic.
+- The Server Config tab (`servers/$guildId_.config.tsx`) holds what a server's admins set for everyone in it,
+  saved in the `Guild`: for now the channel or thread trades are announced in (`trade-channel-picker.tsx`, whose
+  threads hang from their channel in a tree: `channelTree` in `src/trading/channels.ts`, tested).
+  Anyone else is redirected to the collection.
+- A visitor who follows a link while logged out returns to it after logging in: `_authenticated`
+  remembers it in session storage and the dashboard, where every login lands, opens it (`src/return-to.ts`).
 - Settings (the account's "Settings", a modal `<dialog>` in `src/components/settings-dialog.tsx`,
   about a third of a desktop screen wide, closed by Escape or a click outside it) apply at once and live in local storage (`src/settings.ts`, read with `readSettings()` outside
   React and `useSettings()` inside it): the collection's card size (a stepped slider; `data-card-size` on the grid,

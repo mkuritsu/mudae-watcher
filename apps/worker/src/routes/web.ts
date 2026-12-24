@@ -20,7 +20,7 @@ import {
   BrowseCatalogQuery,
   ListCatalogSeriesQuery,
 } from "@mudae-watcher/api-contract";
-import type { BotAnswer, GuildUser } from "@mudae-watcher/service-contract";
+import type { GuildUser } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
@@ -28,7 +28,7 @@ import { csrf } from "hono/csrf";
 import { timingSafeEqual } from "hono/utils/buffer";
 
 import { randomToken } from "../auth/crypto.ts";
-import type { DiscordFailure, DiscordGuild, DiscordUser } from "../auth/discord.ts";
+import type { DiscordGuild, DiscordUser } from "../auth/discord.ts";
 import {
   authorizeUrl,
   canManageGuild,
@@ -37,14 +37,7 @@ import {
   guildIconUrl,
   userAvatarUrl,
 } from "../auth/discord.ts";
-import {
-  dropSession,
-  endSession,
-  guildAccess,
-  isGuildMember,
-  sessionGuilds,
-  startSession,
-} from "../auth/session.ts";
+import { endSession, sessionGuilds, startSession } from "../auth/session.ts";
 import { catalog } from "../catalog/catalog.ts";
 import { toCatalogCharacter, toCollectionCharacter } from "../guilds/collection-character.ts";
 import type { GuildUserWithStats } from "../guilds/guild.ts";
@@ -53,13 +46,22 @@ import { registrations } from "../guilds/registrations.ts";
 import { toSync } from "../syncs/state.ts";
 import { syncs } from "../syncs/syncs.ts";
 import type { StartResult } from "../syncs/syncs.ts";
+import type { Access } from "./guild-access.ts";
+import {
+  botFailed,
+  refuseSocket,
+  requireManager,
+  requireMember,
+  serverNotFound,
+  sessionDiscordFailed,
+} from "./guild-access.ts";
+import { roomSocket, tradeService } from "./trades.ts";
 import type { WebEnv } from "./web-login.ts";
 import {
   clearSessionCookie,
   cookieOptions,
   currentSession,
   discordApplication,
-  discordFailed,
   noStore,
   requireLogin,
   setSessionCookie,
@@ -121,19 +123,6 @@ function compareGuilds(a: Guild, b: Guild) {
 
 function loginFailed(c: Context, reason: LoginError) {
   return c.redirect(`/?loginError=${reason}`);
-}
-
-function botFailed(c: Context, answer: BotAnswer | null) {
-  return answer === null
-    ? c.json({ error: "Mudae Watcher’s bot isn’t connected right now" } satisfies ApiError, 503)
-    : c.json({ error: "Could not reach Discord" } satisfies ApiError, 502);
-}
-
-async function sessionDiscordFailed(c: Context<WebEnv>, failure: DiscordFailure) {
-  if (failure === "unauthorized") {
-    await dropSession(c.env, c.var.session.idHash);
-  }
-  return discordFailed(c, failure);
 }
 
 async function login(c: Context<WebEnv>) {
@@ -203,44 +192,6 @@ async function listGuilds(c: Context<WebEnv>) {
   return c.json({ guilds: result } satisfies ListGuildsResponse);
 }
 
-function serverNotFound(c: Context) {
-  return c.json({ error: "Server not found" } satisfies ApiError, 404);
-}
-
-type Access = { ok: true } | { ok: false; response: Response };
-
-// The guild must be registered and the session user one of its members.
-async function requireMember(c: Context<WebEnv>, guildId: string): Promise<Access> {
-  const [member, registered] = await Promise.all([
-    isGuildMember(c.env, c.var.session, guildId),
-    registrations(c.env).has(guildId),
-  ]);
-  if (!member.ok) {
-    return { ok: false, response: await sessionDiscordFailed(c, member.error) };
-  }
-  return member.data && registered ? { ok: true } : { ok: false, response: serverNotFound(c) };
-}
-
-// The guild must be registered and the session user able to manage it.
-async function requireManager(c: Context<WebEnv>, guildId: string): Promise<Access> {
-  const [access, registered] = await Promise.all([
-    guildAccess(c.env, c.var.session, guildId),
-    registrations(c.env).has(guildId),
-  ]);
-  if (!access.ok) {
-    return { ok: false, response: await sessionDiscordFailed(c, access.error) };
-  }
-  if (access.data === "none" || !registered) {
-    return { ok: false, response: serverNotFound(c) };
-  }
-  return access.data === "manager"
-    ? { ok: true }
-    : {
-        ok: false,
-        response: c.json({ error: "Only admins can add members" } satisfies ApiError, 403),
-      };
-}
-
 // Anyone in the guild can see a member's collection; seeing one's own needs no Discord check.
 async function canSeeCollection(
   c: Context<WebEnv>,
@@ -268,7 +219,7 @@ async function listMembers(c: Context<WebEnv, "/guilds/:guildId/members">) {
 // Everyone in the Discord server the bot has not seen play, as the bot lists them (bots aside).
 async function listAddableMembers(c: Context<WebEnv, "/guilds/:guildId/addable-members">) {
   const guildId = c.req.param("guildId");
-  const access = await requireManager(c, guildId);
+  const access = await requireManager(c, guildId, "Only admins can add members");
   if (!access.ok) {
     return access.response;
   }
@@ -293,7 +244,7 @@ function compareIds(a: string, b: string) {
 
 async function addMember(c: Context<WebEnv, "/guilds/:guildId/members">) {
   const guildId = c.req.param("guildId");
-  const access = await requireManager(c, guildId);
+  const access = await requireManager(c, guildId, "Only admins can add members");
   if (!access.ok) {
     return access.response;
   }
@@ -371,13 +322,11 @@ function started(c: Context, result: StartResult) {
 }
 
 // Streams the session user's syncs of a member's collection, and the characters any sync adds to it
-// (see `Syncs`). Cookies come with any site's WebSocket, so the origin must be this one.
+// (see `Syncs`).
 async function syncSocket(c: Context<WebEnv, "/guilds/:guildId/members/:userId/syncs/socket">) {
-  if (c.req.header("upgrade")?.toLowerCase() !== "websocket") {
-    return c.json({ error: "Expected a WebSocket upgrade" } satisfies ApiError, 426);
-  }
-  if (c.req.header("origin") !== new URL(c.req.url).origin) {
-    return c.json({ error: "Forbidden" } satisfies ApiError, 403);
+  const refused = refuseSocket(c);
+  if (refused) {
+    return refused;
   }
   const { guildId, userId } = c.req.param();
   const access = await canSeeCollection(c, guildId, userId);
@@ -420,6 +369,7 @@ function health(c: Context) {
 export const webService = new Hono<WebEnv>()
   // Before the middleware that changes response headers: a WebSocket upgrade must pass unchanged.
   .get("/guilds/:guildId/members/:userId/syncs/socket", requireLogin, syncSocket)
+  .get("/guilds/:guildId/trading-rooms/:roomId/socket", requireLogin, roomSocket)
   .use(noStore)
   .use(csrf())
   .get("/health", health)
@@ -435,4 +385,5 @@ export const webService = new Hono<WebEnv>()
   .get("/guilds/:guildId/addable-members", requireLogin, listAddableMembers)
   .get("/guilds/:guildId/members/:userId/collection", requireLogin, getCollection)
   .post("/guilds/:guildId/members/:userId/syncs", requireLogin, startSync)
-  .delete("/guilds/:guildId/members/:userId/syncs/current", requireLogin, cancelSync);
+  .delete("/guilds/:guildId/members/:userId/syncs/current", requireLogin, cancelSync)
+  .route("/", tradeService);

@@ -1,7 +1,8 @@
+import { joinNames } from "@mudae-watcher/mudae-commands";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { CopyMode } from "./copy-names.ts";
-import { joinNames, nextCopiedNames } from "./copy-names.ts";
+import { nextCopiedNames } from "./copy-names.ts";
 
 export type CopyNotice =
   | { id: number; status: "copied" | "removed"; name: string; count: number }

@@ -1,15 +1,21 @@
-import type { BrowseCatalogQuery } from "@mudae-watcher/api-contract";
+import type { BrowseCatalogQuery, Trade } from "@mudae-watcher/api-contract";
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import {
   browseCatalog,
   getCollection,
   getMe,
+  getTrade,
+  getTradeChannel,
+  getTradingRoom,
   listAddableMembers,
   listCatalogSeries,
   listGuilds,
   listMembers,
+  listTradeChannels,
+  listTrades,
 } from "./api.ts";
+import { isOpen } from "./trading/offers.ts";
 
 export const meQuery = queryOptions({
   queryKey: ["me"],
@@ -61,6 +67,60 @@ export function addableMembersQuery(guildId: string) {
   return queryOptions({
     queryKey: ["addable-members", guildId],
     queryFn: ({ signal }) => listAddableMembers(guildId, signal),
+    staleTime: 30_000,
+  });
+}
+
+const TRADES_REFRESH_MS = 20_000;
+const ANNOUNCING_REFRESH_MS = 2000;
+const ANNOUNCING_MS = 60_000;
+
+export function tradesQuery(guildId: string) {
+  return queryOptions({
+    queryKey: ["trades", guildId],
+    queryFn: ({ signal }) => listTrades(guildId, signal),
+    refetchInterval: TRADES_REFRESH_MS,
+  });
+}
+
+function tradeRefresh(trade: Trade | undefined): number | false {
+  if (!trade || !isOpen(trade)) {
+    return false;
+  }
+  const announcing =
+    trade.announcement === null && Date.now() - Date.parse(trade.createdAt) < ANNOUNCING_MS;
+  return announcing ? ANNOUNCING_REFRESH_MS : TRADES_REFRESH_MS;
+}
+
+export function tradeQuery(guildId: string, tradeId: string) {
+  return queryOptions({
+    queryKey: ["trade", guildId, tradeId],
+    queryFn: ({ signal }) => getTrade(guildId, tradeId, signal),
+    refetchInterval: ({ state }) => tradeRefresh(state.data),
+  });
+}
+
+export function tradingRoomQuery(guildId: string, roomId: string) {
+  return queryOptions({
+    queryKey: ["trading-room", guildId, roomId],
+    queryFn: ({ signal }) => getTradingRoom(guildId, roomId, signal),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+  });
+}
+
+export function tradeChannelQuery(guildId: string) {
+  return queryOptions({
+    queryKey: ["trade-channel", guildId],
+    queryFn: ({ signal }) => getTradeChannel(guildId, signal),
+    staleTime: 60_000,
+  });
+}
+
+export function tradeChannelsQuery(guildId: string) {
+  return queryOptions({
+    queryKey: ["trade-channels", guildId],
+    queryFn: ({ signal }) => listTradeChannels(guildId, signal),
     staleTime: 30_000,
   });
 }

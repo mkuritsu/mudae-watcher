@@ -91,7 +91,9 @@ export function formatKakeraRange({ kakeraMin, kakeraMax }: KakeraRange): string
 }
 
 // Characters without a value add nothing: the total is only of the values Mudae has shown.
-export function totalKakera(characters: ReadonlyArray<CollectionCharacter>): number {
+export function totalKakera(
+  characters: ReadonlyArray<Pick<CollectionCharacter, "kakera">>,
+): number {
   let total = 0;
   for (const { kakera } of characters) {
     total += kakera ?? 0;

@@ -3,11 +3,19 @@ import type {
   BrowseCatalogResponse as CatalogPage,
   CollectionCharacter,
   Guild,
+  CreateTradeRequest,
   ListCatalogSeriesResponse as CatalogSeriesPage,
+  ListTradesResponse as Trades,
   Member,
+  OpenTradingRoomRequest,
+  RoomEvent as RoomEventType,
   ServerMember,
+  SetTradeChannelRequest,
   Sync,
   SyncEvent as SyncEventType,
+  Trade,
+  TradeChannel,
+  TradingRoom,
   User,
 } from "@mudae-watcher/api-contract";
 import {
@@ -20,8 +28,14 @@ import {
   ListCatalogSeriesResponse,
   ListGuildsResponse,
   ListMembersResponse,
+  ListTradeChannelsResponse,
+  ListTradesResponse,
+  RoomEvent,
+  TradeChannelResponse,
   StartSyncResponse,
   SyncEvent,
+  TradeResponse,
+  TradingRoomResponse,
 } from "@mudae-watcher/api-contract";
 
 export const LOGIN_URL = "/api/auth/login";
@@ -45,6 +59,10 @@ export class HttpError extends Error {
   }
 }
 
+export function isNotFound(error: unknown) {
+  return HttpError.is(error) && error.status === 404;
+}
+
 export function isUnauthorized(error: unknown) {
   return HttpError.is(error) && error.status === 401;
 }
@@ -59,6 +77,20 @@ async function request(path: string, init: RequestInit = {}) {
     throw new HttpError(response.status, message);
   }
   return response;
+}
+
+async function sendJson<T>(
+  schema: Schema<T>,
+  method: "POST" | "PUT",
+  path: string,
+  body: unknown,
+): Promise<T> {
+  const response = await request(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return schema.parse(await response.json());
 }
 
 async function getJson<T>(schema: Schema<T>, path: string, signal: AbortSignal): Promise<T> {
@@ -106,12 +138,8 @@ export async function listAddableMembers(
 }
 
 export async function addMember(guildId: string, userId: string): Promise<Member> {
-  const response = await request(guildPath(guildId, "members"), {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ userId }),
-  });
-  return AddMemberResponse.parse(await response.json()).member;
+  const path = guildPath(guildId, "members");
+  return (await sendJson(AddMemberResponse, "POST", path, { userId })).member;
 }
 
 export async function getCollection(
@@ -160,18 +188,103 @@ export async function cancelSync(guildId: string, userId: string): Promise<void>
   await request(memberPath(guildId, userId, "syncs/current"), { method: "DELETE" });
 }
 
-export function syncSocketUrl(guildId: string, userId: string, base: string): string {
-  const url = new URL(memberPath(guildId, userId, "syncs/socket"), base);
+function socketUrl(path: string, base: string): string {
+  const url = new URL(path, base);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 }
 
-export function parseSyncEvent(data: unknown): SyncEventType | null {
+export function syncSocketUrl(guildId: string, userId: string, base: string): string {
+  return socketUrl(memberPath(guildId, userId, "syncs/socket"), base);
+}
+
+function parseEvent<T>(
+  schema: { safeParse(data: unknown): { data?: T | undefined } },
+  data: unknown,
+): T | null {
   try {
-    return typeof data === "string" ? (SyncEvent.safeParse(JSON.parse(data)).data ?? null) : null;
+    return typeof data === "string" ? (schema.safeParse(JSON.parse(data)).data ?? null) : null;
   } catch {
     return null;
   }
+}
+
+export function parseSyncEvent(data: unknown): SyncEventType | null {
+  return parseEvent(SyncEvent, data);
+}
+
+export async function listTrades(guildId: string, signal: AbortSignal): Promise<Trades> {
+  return getJson(ListTradesResponse, guildPath(guildId, "trades"), signal);
+}
+
+export async function getTrade(
+  guildId: string,
+  tradeId: string,
+  signal: AbortSignal,
+): Promise<Trade> {
+  const path = guildPath(guildId, `trades/${encodeURIComponent(tradeId)}`);
+  return (await getJson(TradeResponse, path, signal)).trade;
+}
+
+export async function createTrade(guildId: string, trade: CreateTradeRequest): Promise<Trade> {
+  return (await sendJson(TradeResponse, "POST", guildPath(guildId, "trades"), trade)).trade;
+}
+
+export async function cancelTrade(guildId: string, tradeId: string): Promise<Trade> {
+  const path = guildPath(guildId, `trades/${encodeURIComponent(tradeId)}/cancel`);
+  const response = await request(path, { method: "POST" });
+  return TradeResponse.parse(await response.json()).trade;
+}
+
+function roomPath(guildId: string, roomId: string) {
+  return guildPath(guildId, `trading-rooms/${encodeURIComponent(roomId)}`);
+}
+
+export async function getTradingRoom(
+  guildId: string,
+  roomId: string,
+  signal: AbortSignal,
+): Promise<TradingRoom> {
+  return (await getJson(TradingRoomResponse, roomPath(guildId, roomId), signal)).room;
+}
+
+export async function openTradingRoom(guildId: string, partnerId: string): Promise<TradingRoom> {
+  const body: OpenTradingRoomRequest = { partnerId };
+  const path = guildPath(guildId, "trading-rooms");
+  return (await sendJson(TradingRoomResponse, "POST", path, body)).room;
+}
+
+export function roomSocketUrl(guildId: string, roomId: string, base: string): string {
+  return socketUrl(`${roomPath(guildId, roomId)}/socket`, base);
+}
+
+export function parseRoomEvent(data: unknown): RoomEventType | null {
+  return parseEvent(RoomEvent, data);
+}
+
+export async function listTradeChannels(
+  guildId: string,
+  signal: AbortSignal,
+): Promise<Array<TradeChannel>> {
+  const path = guildPath(guildId, "trade-channels");
+  return (await getJson(ListTradeChannelsResponse, path, signal)).channels;
+}
+
+export async function getTradeChannel(
+  guildId: string,
+  signal: AbortSignal,
+): Promise<TradeChannel | null> {
+  const path = guildPath(guildId, "trade-channel");
+  return (await getJson(TradeChannelResponse, path, signal)).channel;
+}
+
+export async function setTradeChannel(
+  guildId: string,
+  channelId: string | null,
+): Promise<TradeChannel | null> {
+  const body: SetTradeChannelRequest = { channelId };
+  const path = guildPath(guildId, "trade-channel");
+  return (await sendJson(TradeChannelResponse, "PUT", path, body)).channel;
 }
 
 export async function logout(): Promise<void> {

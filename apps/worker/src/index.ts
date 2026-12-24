@@ -12,6 +12,8 @@ export { Registrations } from "./guilds/registrations.ts";
 export { Guild } from "./guilds/guild.ts";
 export { Sessions } from "./auth/sessions.ts";
 export { Syncs } from "./syncs/syncs.ts";
+export { Trade } from "./trades/trade.ts";
+export { TradingRoom } from "./trades/trading-room.ts";
 
 function notFound(c: Context) {
   return c.json({ error: "Not found" } satisfies ApiError, 404);

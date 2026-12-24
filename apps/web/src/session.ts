@@ -1,9 +1,19 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { notFound, redirect } from "@tanstack/react-router";
 
-import { isUnauthorized } from "./api.ts";
+import { isNotFound, isUnauthorized } from "./api.ts";
 import { INITIAL_VIEW, pageSizeFor, toQuery } from "./catalog/view.ts";
-import { catalogQuery, collectionQuery, guildsQuery, meQuery, membersQuery } from "./queries.ts";
+import {
+  catalogQuery,
+  collectionQuery,
+  guildsQuery,
+  meQuery,
+  membersQuery,
+  tradeChannelQuery,
+  tradeQuery,
+  tradesQuery,
+  tradingRoomQuery,
+} from "./queries.ts";
 import { readSettings } from "./settings.ts";
 
 export function loadUser(queryClient: QueryClient) {
@@ -41,6 +51,43 @@ export function loadCatalog(queryClient: QueryClient, guildId: string) {
   return whileLoggedIn(queryClient, () =>
     queryClient.query({ ...catalogQuery(guildId, firstPage), staleTime: "static" }),
   );
+}
+
+export function loadTrades(queryClient: QueryClient, guildId: string) {
+  return whileLoggedIn(queryClient, () =>
+    queryClient.query({ ...tradesQuery(guildId), staleTime: "static" }),
+  );
+}
+
+export function loadTradeChannel(queryClient: QueryClient, guildId: string) {
+  return whileLoggedIn(queryClient, () =>
+    queryClient.query({ ...tradeChannelQuery(guildId), staleTime: "static" }),
+  );
+}
+
+export function loadTrade(queryClient: QueryClient, guildId: string, tradeId: string) {
+  return orNotFound(
+    whileLoggedIn(queryClient, () =>
+      queryClient.query({ ...tradeQuery(guildId, tradeId), staleTime: "static" }),
+    ),
+  );
+}
+
+export function loadTradingRoom(queryClient: QueryClient, guildId: string, roomId: string) {
+  return orNotFound(
+    whileLoggedIn(queryClient, () => queryClient.query(tradingRoomQuery(guildId, roomId))),
+  );
+}
+
+async function orNotFound<T>(loading: Promise<T>): Promise<T> {
+  try {
+    return await loading;
+  } catch (error) {
+    if (isNotFound(error)) {
+      throw notFound();
+    }
+    throw error;
+  }
 }
 
 // A request that finds the session gone logs the user out and returns them to the landing page.

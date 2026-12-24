@@ -1,5 +1,5 @@
 import type { BotAnswer, BotRequest } from "@mudae-watcher/service-contract";
-import type { Guild, GuildMember, Message } from "discord.js";
+import type { APIEmbed, Guild, GuildMember, Message } from "discord.js";
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 
 import { createApiService } from "./api-service.ts";
@@ -28,6 +28,8 @@ import {
 } from "./replies.ts";
 import { RollTracker } from "./roll-tracker.ts";
 import { SyncLink } from "./sync-link.ts";
+import { formatRoomInvite, formatTradeOffer } from "./trade-announcements.ts";
+import { postableChannels } from "./trade-channels.ts";
 
 const maxHandledMessages = 1000;
 // Tells the user Mudae Watcher picked up the `$mmkm` of their sync.
@@ -52,6 +54,25 @@ async function reactToHaremCommand(message: GuildMessage, commandId: string) {
   }
 }
 
+async function announce(
+  guild: Guild,
+  { channelId, partnerId }: { channelId: string; partnerId: string },
+  embeds: ReadonlyArray<APIEmbed>,
+): Promise<BotAnswer> {
+  const channel = await guild.channels.fetch(channelId);
+  if (!channel?.isSendable()) {
+    return { kind: "failed" };
+  }
+  for (const [index, embed] of embeds.entries()) {
+    await channel.send({
+      ...(index === 0 && { content: `<@${partnerId}>` }),
+      embeds: [embed],
+      allowedMentions: { users: [partnerId] },
+    });
+  }
+  return { kind: "announced" };
+}
+
 // Listing a guild's members needs the Server Members privileged intent turned on for the bot's
 // application; without it Discord refuses and the worker is told the bot failed.
 async function answerWorker(client: Client, request: BotRequest): Promise<BotAnswer> {
@@ -72,6 +93,12 @@ async function answerWorker(client: Client, request: BotRequest): Promise<BotAns
       const member = await guild.members.fetch(request.userId).catch(() => null);
       return { kind: "member", member: member && !member.user.bot ? toGuildUser(member) : null };
     }
+    case "list-channels":
+      return { kind: "channels", channels: await postableChannels(guild) };
+    case "announce-room":
+      return announce(guild, request, [formatRoomInvite(request)]);
+    case "announce-trade":
+      return announce(guild, request, formatTradeOffer(request));
   }
 }
 
@@ -81,8 +108,8 @@ function exitForRestart(reason: string, error?: unknown): never {
   process.exit(1);
 }
 
-function reply(message: Message, content: string) {
-  return message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+function reply(message: Message, embed: APIEmbed) {
+  return message.reply({ embeds: [embed], allowedMentions: { parse: [], repliedUser: false } });
 }
 
 export async function startBot(config: Config) {

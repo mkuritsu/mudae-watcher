@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { unwatchedEmbed, watchedEmbed } from "../src/embeds.ts";
 import {
   formatClaimReply,
   formatDivorceReply,
@@ -21,7 +22,7 @@ const layton = {
   kakera: 54,
   kakeraUpdatedAt: "2026-12-05T12:00:00.000Z",
 };
-const laytonLink = "[Professor Layton](<https://mudae.net/character/7097270>)";
+const laytonLink = "[Professor Layton](https://mudae.net/character/7097270)";
 
 describe("formatClaimReply", () => {
   it("links the character and shows its kakera value", () => {
@@ -33,8 +34,10 @@ describe("formatClaimReply", () => {
         kakeraValue: 54,
         claimedBy: "someone",
       }),
-    ).toBe(
-      "Character [7097270](<https://mudae.net/character/7097270>) claim of 54<:kakera:1578462804535418880> by **someone** was been watched 🔍",
+    ).toStrictEqual(
+      watchedEmbed(
+        "Character [7097270](https://mudae.net/character/7097270) claim of 54<:kakera:1578462804535418880> by **someone** was been watched 🔍",
+      ),
     );
   });
 });
@@ -49,8 +52,10 @@ describe("formatUnknownClaimReply", () => {
         kakeraValue: 54,
         claimedBy: "someone",
       }),
-    ).toBe(
-      "Character [7097270](<https://mudae.net/character/7097270>) claim by **someone** was not watched: **Professor Layton** is not in Mudae Watcher’s database yet ⚠️",
+    ).toStrictEqual(
+      unwatchedEmbed(
+        "Character [7097270](https://mudae.net/character/7097270) claim by **someone** was not watched: **Professor Layton** is not in Mudae Watcher’s database yet ⚠️",
+      ),
     );
   });
 });
@@ -62,7 +67,7 @@ describe("formatDivorceReply", () => {
         { kind: "divorce", characterName: "Professor Layton", username: "someone" },
         { moved: [], removed: [layton], unknown: [] },
       ),
-    ).toBe(`Divorce of ${laytonLink} by **someone** was been watched 🔍`);
+    ).toStrictEqual(watchedEmbed(`Divorce of ${laytonLink} by **someone** was been watched 🔍`));
   });
 
   it("notes a character no watched collection held", () => {
@@ -71,8 +76,10 @@ describe("formatDivorceReply", () => {
         { kind: "divorce", characterName: "Nobody", username: "someone" },
         { moved: [], removed: [], unknown: ["Nobody"] },
       ),
-    ).toBe(
-      "Divorce of **Nobody** by **someone** was been watched 🔍\n-# Not in any watched collection: Nobody",
+    ).toStrictEqual(
+      watchedEmbed("Divorce of **Nobody** by **someone** was been watched 🔍", [
+        "Not in any watched collection: Nobody",
+      ]),
     );
   });
 });
@@ -93,8 +100,11 @@ describe("character links", () => {
         "friend",
         { moved: [rem], removed: [], unknown: ["Rem"] },
       ),
-    ).toBe(
-      "Gift of [Rem (DN)](<https://mudae.net/character/117263>), [rem {dn}](<https://mudae.net/character/117263>), **Rem** to **friend** was been watched 🔍\n-# Not in any watched collection: Rem",
+    ).toStrictEqual(
+      watchedEmbed(
+        "Gift of [Rem (DN)](https://mudae.net/character/117263), [rem {dn}](https://mudae.net/character/117263), **Rem** to **friend** was been watched 🔍",
+        ["Not in any watched collection: Rem"],
+      ),
     );
   });
 });
@@ -107,8 +117,10 @@ describe("formatGiftReply", () => {
         "friend",
         { moved: [layton], removed: [], unknown: ["Nobody"] },
       ),
-    ).toBe(
-      `Gift of ${laytonLink}, **Nobody** to **friend** was been watched 🔍\n-# Not in any watched collection: Nobody`,
+    ).toStrictEqual(
+      watchedEmbed(`Gift of ${laytonLink}, **Nobody** to **friend** was been watched 🔍`, [
+        "Not in any watched collection: Nobody",
+      ]),
     );
   });
 });
@@ -121,8 +133,10 @@ describe("formatPageGiftReply", () => {
         removed: [],
         unknown: [],
       }),
-    ).toBe(
-      "Gift of harem page **1** (1 character) from **giver** to **friend** was been watched 🔍",
+    ).toStrictEqual(
+      watchedEmbed(
+        "Gift of harem page **1** (1 character) from **giver** to **friend** was been watched 🔍",
+      ),
     );
   });
 
@@ -134,8 +148,11 @@ describe("formatPageGiftReply", () => {
         "friend",
         { moved: [layton, layton], removed: [], unknown: ["page 2", "page 3"] },
       ),
-    ).toBe(
-      "Gift of harem pages **1, 2, 3** (2 characters) from **giver** to **friend** was been watched 🔍\n-# Not in any watched collection: page 2, page 3",
+    ).toStrictEqual(
+      watchedEmbed(
+        "Gift of harem pages **1, 2, 3** (2 characters) from **giver** to **friend** was been watched 🔍",
+        ["Not in any watched collection: page 2, page 3"],
+      ),
     );
   });
 });
@@ -144,8 +161,10 @@ describe("formatUnknownPageGiftReply", () => {
   it("says the gift was not watched and what to do", () => {
     expect(
       formatUnknownPageGiftReply({ kind: "page-gift", pages: [1], recipientId: "1" }, "friend"),
-    ).toBe(
-      "Gift of harem page **1** to **friend** was not watched: Mudae Watcher could not tell who gave it. Sync both collections to update them ⚠️",
+    ).toStrictEqual(
+      unwatchedEmbed(
+        "Gift of harem page **1** to **friend** was not watched: Mudae Watcher could not tell who gave it. Sync both collections to update them ⚠️",
+      ),
     );
   });
 });
@@ -155,8 +174,21 @@ describe("formatTradeReply", () => {
     expect(
       formatTradeReply(
         { kind: "trade", sides: [["Professor Layton"], []] },
-        { moved: [], removed: [layton], unknown: [] },
+        { moved: [], removed: [layton], unknown: [], completedTrades: 0 },
       ),
-    ).toBe(`Trade of ${laytonLink} for nothing was been watched 🔍`);
+    ).toStrictEqual(watchedEmbed(`Trade of ${laytonLink} for nothing was been watched 🔍`));
+  });
+
+  it("says when it made a trade started on the website", () => {
+    expect(
+      formatTradeReply(
+        { kind: "trade", sides: [["Professor Layton"], []] },
+        { moved: [layton], removed: [], unknown: [], completedTrades: 1 },
+      ),
+    ).toStrictEqual(
+      watchedEmbed(`Trade of ${laytonLink} for nothing was been watched 🔍`, [
+        "Marked as completed on Mudae Watcher ✅",
+      ]),
+    );
   });
 });

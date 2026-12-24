@@ -8,6 +8,7 @@ import {
   RecordGiftRequest,
   RecordPageGiftRequest,
   RecordTradeRequest,
+  RecordTradeResponse,
 } from "../src/ownership.ts";
 
 const recipient = {
@@ -69,6 +70,7 @@ describe("compiled schemas", () => {
       RecordGiftRequest,
       RecordPageGiftRequest,
       RecordTradeRequest,
+      RecordTradeResponse,
       OwnershipChanges,
     }),
   )("%s uses only compilable features", (_, schema) => {

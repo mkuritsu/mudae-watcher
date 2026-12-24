@@ -6,12 +6,16 @@ import { Brand } from "../components/brand.tsx";
 import { ChangelogDialog } from "../components/changelog-dialog.tsx";
 import { Sidebar } from "../components/sidebar.tsx";
 import { UnreadMark } from "../components/unread-mark.tsx";
+import { rememberDestination } from "../return-to.ts";
 import { loadUser } from "../session.ts";
 
 export const Route = createFileRoute("/_authenticated")({
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, location, preload }) => {
     const user = await loadUser(context.queryClient);
     if (!user) {
+      if (!preload && location.pathname !== "/dashboard") {
+        rememberDestination(location.href);
+      }
       throw redirect({ to: "/" });
     }
     return { user };

@@ -5,6 +5,7 @@ import {
   OwnershipChanges,
   RecordClaimResponse,
   RecordHaremPageResponse,
+  RecordTradeResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 import type {
@@ -109,7 +110,7 @@ class MemoryGuild {
   }
 
   recordTrade(sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>]) {
-    return this.apply(planTrade(sides, this.findByName));
+    return { ...this.apply(planTrade(sides, this.findByName)), completedTrades: 0 };
   }
 
   recordClaim(user: GuildUser, characterId: string, kakera: number) {
@@ -529,10 +530,11 @@ describe("POST /guilds/:guildId/trades", () => {
       sides: [[character.uniqueName], ["Other Character (OS)"]],
     });
 
-    expect(OwnershipChanges.parse(await response.json())).toEqual({
+    expect(RecordTradeResponse.parse(await response.json())).toEqual({
       moved: [owned(character, partner.userId, 345), owned(partnerCharacter, user.userId, 87)],
       removed: [],
       unknown: [],
+      completedTrades: 0,
     });
     expect(memory.claims.get(character.characterId)?.ownerId).toBe(partner.userId);
   });

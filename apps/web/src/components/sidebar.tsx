@@ -54,6 +54,31 @@ export function Sidebar({ id, user, unread, onOpenChangelog }: SidebarProps) {
             </svg>
             Catalog
           </Link>
+          <Link
+            className="server-tabs__tab"
+            to="/servers/$guildId/trading"
+            params={{ guildId: guild.id }}
+            activeOptions={{ includeSearch: false }}
+          >
+            <svg className="server-tabs__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 8.500h15l-4-4M20 15.500H5l4 4" />
+            </svg>
+            Trading
+          </Link>
+          {guild.canManage ? (
+            <Link
+              className="server-tabs__tab"
+              to="/servers/$guildId/config"
+              params={{ guildId: guild.id }}
+            >
+              <svg className="server-tabs__icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h8M18 7h2M4 17h2M12 17h8" />
+                <circle cx="15" cy="7" r="2.500" />
+                <circle cx="9" cy="17" r="2.500" />
+              </svg>
+              Server Config
+            </Link>
+          ) : null}
         </nav>
       ) : null}
       <button

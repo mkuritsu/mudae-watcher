@@ -6,6 +6,7 @@ import type {
   OwnershipChanges,
   RecordClaimResponse,
   RecordHaremPageResponse,
+  RecordTradeResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
 import {
@@ -210,7 +211,10 @@ async function recordTrade(c: Context<{ Bindings: Env }, "/guilds/:guildId/trade
     return request.response;
   }
   const changes = await guild(c.env, request.guildId).recordTrade(request.body.sides);
-  return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
+  return c.json({
+    ...toOwnershipChanges(changes),
+    completedTrades: changes.completedTrades,
+  } satisfies RecordTradeResponse);
 }
 
 // The bot keeps this socket open to learn whose `$mmkm` to read (see `Syncs`).

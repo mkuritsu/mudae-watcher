@@ -171,9 +171,12 @@ describe("createApiService", () => {
 
     it("records a trade", async () => {
       const trade: RecordTradeRequest = { sides: [["Some Character"], ["Other Character"]] };
-      const { api, requests } = fakeFetch(200, changes);
+      const { api, requests } = fakeFetch(200, { ...changes, completedTrades: 1 });
 
-      await expect(api.recordTrade(guildId, trade)).resolves.toEqual(changes);
+      await expect(api.recordTrade(guildId, trade)).resolves.toEqual({
+        ...changes,
+        completedTrades: 1,
+      });
       expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/trades`);
       expect(requests[0]?.body).toBe(JSON.stringify(trade));
     });

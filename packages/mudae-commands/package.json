@@ -1,0 +1,17 @@
+{
+  "name": "@mudae-watcher/mudae-commands",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Mudae's Discord commands as users type them, shared by the website and the worker.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

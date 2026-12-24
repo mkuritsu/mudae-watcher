@@ -14,6 +14,11 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedServersGuildIdRouteImport } from './routes/_authenticated/servers/$guildId'
 import { Route as AuthenticatedServersGuildIdCatalogRouteImport } from './routes/_authenticated/servers/$guildId_.catalog'
+import { Route as AuthenticatedServersGuildIdConfigRouteImport } from './routes/_authenticated/servers/$guildId_.config'
+import { Route as AuthenticatedServersGuildIdTradingRouteImport } from './routes/_authenticated/servers/$guildId_.trading'
+import { Route as AuthenticatedServersGuildIdTradingTradeIdRouteImport } from './routes/_authenticated/servers/$guildId_.trading_.$tradeId'
+import { Route as AuthenticatedServersGuildIdTradingNewRouteImport } from './routes/_authenticated/servers/$guildId_.trading_.new'
+import { Route as AuthenticatedServersGuildIdTradingRoomsRoomIdRouteImport } from './routes/_authenticated/servers/$guildId_.trading_.rooms.$roomId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,18 +46,58 @@ const AuthenticatedServersGuildIdCatalogRoute =
     path: '/servers/$guildId/catalog',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedServersGuildIdConfigRoute =
+  AuthenticatedServersGuildIdConfigRouteImport.update({
+    id: '/servers/$guildId_/config',
+    path: '/servers/$guildId/config',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedServersGuildIdTradingRoute =
+  AuthenticatedServersGuildIdTradingRouteImport.update({
+    id: '/servers/$guildId_/trading',
+    path: '/servers/$guildId/trading',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedServersGuildIdTradingTradeIdRoute =
+  AuthenticatedServersGuildIdTradingTradeIdRouteImport.update({
+    id: '/servers/$guildId_/trading_/$tradeId',
+    path: '/servers/$guildId/trading/$tradeId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedServersGuildIdTradingNewRoute =
+  AuthenticatedServersGuildIdTradingNewRouteImport.update({
+    id: '/servers/$guildId_/trading_/new',
+    path: '/servers/$guildId/trading/new',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedServersGuildIdTradingRoomsRoomIdRoute =
+  AuthenticatedServersGuildIdTradingRoomsRoomIdRouteImport.update({
+    id: '/servers/$guildId_/trading_/rooms/$roomId',
+    path: '/servers/$guildId/trading/rooms/$roomId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
   '/servers/$guildId/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
+  '/servers/$guildId/config': typeof AuthenticatedServersGuildIdConfigRoute
+  '/servers/$guildId/trading': typeof AuthenticatedServersGuildIdTradingRoute
+  '/servers/$guildId/trading/$tradeId': typeof AuthenticatedServersGuildIdTradingTradeIdRoute
+  '/servers/$guildId/trading/new': typeof AuthenticatedServersGuildIdTradingNewRoute
+  '/servers/$guildId/trading/rooms/$roomId': typeof AuthenticatedServersGuildIdTradingRoomsRoomIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
   '/servers/$guildId/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
+  '/servers/$guildId/config': typeof AuthenticatedServersGuildIdConfigRoute
+  '/servers/$guildId/trading': typeof AuthenticatedServersGuildIdTradingRoute
+  '/servers/$guildId/trading/$tradeId': typeof AuthenticatedServersGuildIdTradingTradeIdRoute
+  '/servers/$guildId/trading/new': typeof AuthenticatedServersGuildIdTradingNewRoute
+  '/servers/$guildId/trading/rooms/$roomId': typeof AuthenticatedServersGuildIdTradingRoomsRoomIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -61,13 +106,35 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
   '/_authenticated/servers/$guildId_/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
+  '/_authenticated/servers/$guildId_/config': typeof AuthenticatedServersGuildIdConfigRoute
+  '/_authenticated/servers/$guildId_/trading': typeof AuthenticatedServersGuildIdTradingRoute
+  '/_authenticated/servers/$guildId_/trading_/$tradeId': typeof AuthenticatedServersGuildIdTradingTradeIdRoute
+  '/_authenticated/servers/$guildId_/trading_/new': typeof AuthenticatedServersGuildIdTradingNewRoute
+  '/_authenticated/servers/$guildId_/trading_/rooms/$roomId': typeof AuthenticatedServersGuildIdTradingRoomsRoomIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/dashboard' | '/servers/$guildId' | '/servers/$guildId/catalog'
+    | '/'
+    | '/dashboard'
+    | '/servers/$guildId'
+    | '/servers/$guildId/catalog'
+    | '/servers/$guildId/config'
+    | '/servers/$guildId/trading'
+    | '/servers/$guildId/trading/$tradeId'
+    | '/servers/$guildId/trading/new'
+    | '/servers/$guildId/trading/rooms/$roomId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dashboard' | '/servers/$guildId' | '/servers/$guildId/catalog'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/servers/$guildId'
+    | '/servers/$guildId/catalog'
+    | '/servers/$guildId/config'
+    | '/servers/$guildId/trading'
+    | '/servers/$guildId/trading/$tradeId'
+    | '/servers/$guildId/trading/new'
+    | '/servers/$guildId/trading/rooms/$roomId'
   id:
     | '__root__'
     | '/'
@@ -75,6 +142,11 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/servers/$guildId'
     | '/_authenticated/servers/$guildId_/catalog'
+    | '/_authenticated/servers/$guildId_/config'
+    | '/_authenticated/servers/$guildId_/trading'
+    | '/_authenticated/servers/$guildId_/trading_/$tradeId'
+    | '/_authenticated/servers/$guildId_/trading_/new'
+    | '/_authenticated/servers/$guildId_/trading_/rooms/$roomId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -119,6 +191,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServersGuildIdCatalogRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/servers/$guildId_/config': {
+      id: '/_authenticated/servers/$guildId_/config'
+      path: '/servers/$guildId/config'
+      fullPath: '/servers/$guildId/config'
+      preLoaderRoute: typeof AuthenticatedServersGuildIdConfigRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/servers/$guildId_/trading': {
+      id: '/_authenticated/servers/$guildId_/trading'
+      path: '/servers/$guildId/trading'
+      fullPath: '/servers/$guildId/trading'
+      preLoaderRoute: typeof AuthenticatedServersGuildIdTradingRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/servers/$guildId_/trading_/$tradeId': {
+      id: '/_authenticated/servers/$guildId_/trading_/$tradeId'
+      path: '/servers/$guildId/trading/$tradeId'
+      fullPath: '/servers/$guildId/trading/$tradeId'
+      preLoaderRoute: typeof AuthenticatedServersGuildIdTradingTradeIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/servers/$guildId_/trading_/new': {
+      id: '/_authenticated/servers/$guildId_/trading_/new'
+      path: '/servers/$guildId/trading/new'
+      fullPath: '/servers/$guildId/trading/new'
+      preLoaderRoute: typeof AuthenticatedServersGuildIdTradingNewRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/servers/$guildId_/trading_/rooms/$roomId': {
+      id: '/_authenticated/servers/$guildId_/trading_/rooms/$roomId'
+      path: '/servers/$guildId/trading/rooms/$roomId'
+      fullPath: '/servers/$guildId/trading/rooms/$roomId'
+      preLoaderRoute: typeof AuthenticatedServersGuildIdTradingRoomsRoomIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -126,6 +233,11 @@ interface AuthenticatedRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedServersGuildIdRoute: typeof AuthenticatedServersGuildIdRoute
   AuthenticatedServersGuildIdCatalogRoute: typeof AuthenticatedServersGuildIdCatalogRoute
+  AuthenticatedServersGuildIdConfigRoute: typeof AuthenticatedServersGuildIdConfigRoute
+  AuthenticatedServersGuildIdTradingRoute: typeof AuthenticatedServersGuildIdTradingRoute
+  AuthenticatedServersGuildIdTradingTradeIdRoute: typeof AuthenticatedServersGuildIdTradingTradeIdRoute
+  AuthenticatedServersGuildIdTradingNewRoute: typeof AuthenticatedServersGuildIdTradingNewRoute
+  AuthenticatedServersGuildIdTradingRoomsRoomIdRoute: typeof AuthenticatedServersGuildIdTradingRoomsRoomIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -133,6 +245,16 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedServersGuildIdRoute: AuthenticatedServersGuildIdRoute,
   AuthenticatedServersGuildIdCatalogRoute:
     AuthenticatedServersGuildIdCatalogRoute,
+  AuthenticatedServersGuildIdConfigRoute:
+    AuthenticatedServersGuildIdConfigRoute,
+  AuthenticatedServersGuildIdTradingRoute:
+    AuthenticatedServersGuildIdTradingRoute,
+  AuthenticatedServersGuildIdTradingTradeIdRoute:
+    AuthenticatedServersGuildIdTradingTradeIdRoute,
+  AuthenticatedServersGuildIdTradingNewRoute:
+    AuthenticatedServersGuildIdTradingNewRoute,
+  AuthenticatedServersGuildIdTradingRoomsRoomIdRoute:
+    AuthenticatedServersGuildIdTradingRoomsRoomIdRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

@@ -15,6 +15,7 @@
   "dependencies": {
     "@mudae-watcher/api-contract": "workspace:*",
     "@mudae-watcher/character-search": "workspace:*",
+    "@mudae-watcher/mudae-commands": "workspace:*",
     "@mudae-watcher/service-contract": "workspace:*",
     "hono": "catalog:",
     "zod": "catalog:"

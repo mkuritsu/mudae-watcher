@@ -14,6 +14,7 @@ import { z } from "zod";
 import { uniqueByName } from "../catalog/character-names.ts";
 import { toCollectionCharacter } from "../guilds/collection-character.ts";
 import type { OwnedCharacter } from "../guilds/guild.ts";
+import { closeSocket, sendTo } from "../sockets.ts";
 import { BotQuestions } from "./bot-questions.ts";
 import type { SyncPhase, SyncRecord } from "./state.ts";
 import {
@@ -117,7 +118,7 @@ export class Syncs extends DurableObject<Env> {
       return Promise.resolve(null);
     }
     return this.questions.ask(
-      (id) => send(bot, JSON.stringify({ type: "request", id, request } satisfies WorkerMessage)),
+      (id) => sendTo(bot, JSON.stringify({ type: "request", id, request } satisfies WorkerMessage)),
       BOT_ANSWER_TIMEOUT_MS,
     );
   }
@@ -338,12 +339,12 @@ export class Syncs extends DurableObject<Env> {
     if (bot) {
       const message = JSON.stringify(this.botMessage());
       for (const socket of this.ctx.getWebSockets(BOT_TAG)) {
-        send(socket, message);
+        sendTo(socket, message);
       }
     }
     for (const guildId of new Set(guildIds)) {
       for (const { socket, viewer } of this.viewers(guildId)) {
-        send(socket, JSON.stringify(this.viewerMessage(viewer)));
+        sendTo(socket, JSON.stringify(this.viewerMessage(viewer)));
       }
     }
   }
@@ -359,19 +360,9 @@ export class Syncs extends DurableObject<Env> {
     } satisfies SyncEvent);
     for (const { socket, viewer } of this.viewers(record.guildId)) {
       if (viewer.userId === record.userId) {
-        send(socket, message);
+        sendTo(socket, message);
       }
     }
-  }
-}
-
-function send(socket: WebSocket, message: string): boolean {
-  try {
-    socket.send(message);
-    return true;
-  } catch (error: unknown) {
-    console.error("Could not send to a sync socket:", error);
-    return false;
   }
 }
 
@@ -380,15 +371,6 @@ function parseReply(text: string): BotReply | null {
     return BotReply.safeParse(JSON.parse(text)).data ?? null;
   } catch {
     return null;
-  }
-}
-
-// 1005 and 1006 only describe how a connection ended; they cannot be sent.
-function closeSocket(ws: WebSocket, code: number, reason: string) {
-  try {
-    ws.close(code === 1005 || code === 1006 ? 1000 : code, reason);
-  } catch {
-    // The runtime already finished the closing handshake.
   }
 }
 

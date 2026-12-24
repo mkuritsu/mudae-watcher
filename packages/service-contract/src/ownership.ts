@@ -29,11 +29,15 @@ export type RecordTradeRequest = z.infer<typeof RecordTradeRequest>;
 
 // `unknown` lists the names that matched no stored character, or more than one, and the given pages
 // ("page 3") past the end of the giver's stored collection.
-export const OwnershipChanges = z.compile(
-  z.object({
-    moved: z.array(OwnedCharacter),
-    removed: z.array(OwnedCharacter),
-    unknown: z.array(z.string()),
-  }),
-);
+const ownershipChanges = z.object({
+  moved: z.array(OwnedCharacter),
+  removed: z.array(OwnedCharacter),
+  unknown: z.array(z.string()),
+});
+export const OwnershipChanges = z.compile(ownershipChanges);
 export type OwnershipChanges = z.infer<typeof OwnershipChanges>;
+
+export const RecordTradeResponse = z.compile(
+  ownershipChanges.extend({ completedTrades: z.int().min(0) }),
+);
+export type RecordTradeResponse = z.infer<typeof RecordTradeResponse>;

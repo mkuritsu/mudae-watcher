@@ -26,6 +26,8 @@ import {
   switchDelay,
 } from "../sync/progress.ts";
 import type { SyncFeed } from "../sync/use-syncs.ts";
+import { useCopy } from "../use-copy.ts";
+import { useNow } from "../use-now.ts";
 
 // A member as the dialog shows them, in Discord's mock of the `$mmkm`.
 export type Person = { id: string; username: string; displayName: string; avatarUrl: string };
@@ -109,22 +111,6 @@ function useShownPage(sync: Sync | undefined, session: number): SyncPage {
   }, [next, page, session]);
 
   return page;
-}
-
-function useNow(ticking: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!ticking) {
-      return;
-    }
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [ticking]);
-  return now;
 }
 
 // Syncing a collection with its owner's harem: the button starts a sync (or shows the viewer's
@@ -830,38 +816,6 @@ function ResultPage({
       </div>
     </>
   );
-}
-
-const COPIED_MS = 1600;
-
-// Copies `text` to the clipboard; `copied` stays true for a moment after it lands.
-function useCopy(text: string, what: string) {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      setCopied(false);
-    }, COPIED_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [copied]);
-
-  function copy() {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(true);
-      },
-      (error: unknown) => {
-        console.error(`Could not copy the ${what}:`, error);
-      },
-    );
-  }
-
-  return { copied, copy };
 }
 
 // Every name of the `$mmkm` that matched no character, or several, and was left out.

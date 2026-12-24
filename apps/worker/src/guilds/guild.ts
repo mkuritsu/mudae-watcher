@@ -1,4 +1,4 @@
-import type { BrowseCatalogQuery } from "@mudae-watcher/api-contract";
+import type { BrowseCatalogQuery, TradeChannel } from "@mudae-watcher/api-contract";
 import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
@@ -12,6 +12,9 @@ import {
   matchNames,
 } from "../catalog/character-names.ts";
 import { migrate } from "../migrations.ts";
+import { tradesMadeBy } from "../trades/completion.ts";
+import type { RoomEntry, TradeEntry } from "../trades/trade-index.ts";
+import { TradeIndex } from "../trades/trade-index.ts";
 import { orderClaimDates } from "./claim-order.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planPageGift, planTrade } from "./ownership.ts";
@@ -50,6 +53,8 @@ export type CharacterChanges = {
   unknown: Array<string>;
 };
 
+export type TradeChanges = CharacterChanges & { completedTrades: number };
+
 type UserRow = {
   user_id: string;
   username: string;
@@ -73,6 +78,8 @@ type HaremMatch = NameMatch<HaremCharacter, CatalogCharacter>;
 
 const USER_COLUMNS = "user_id, username, display_name, avatar_url";
 
+const TRADE_CHANNEL_KEY = "trade-channel";
+
 const CLAIM_COLUMNS = "character_id, user_id, claimed_at, kakera, last_updated_at";
 
 // Append only (see `migrate`).
@@ -92,6 +99,34 @@ const MIGRATIONS: ReadonlyArray<string> = [
     last_updated_at INTEGER
   ) STRICT;
   CREATE INDEX claims_user_id ON claims (user_id);
+  `,
+  `
+  CREATE TABLE trades (
+    trade_id TEXT PRIMARY KEY,
+    proposer_id TEXT NOT NULL,
+    partner_id TEXT NOT NULL,
+    proposer_characters TEXT NOT NULL,
+    partner_characters TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    completed_at INTEGER
+  ) STRICT;
+  CREATE TABLE trading_rooms (
+    room_id TEXT PRIMARY KEY,
+    proposer_id TEXT NOT NULL,
+    partner_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    finished INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  `,
+  `
+  DELETE FROM trading_rooms WHERE finished = 1;
+  ALTER TABLE trading_rooms DROP COLUMN finished;
+  `,
+  `
+  ALTER TABLE trades ADD COLUMN cancelled_at INTEGER;
+  ALTER TABLE trades ADD COLUMN cancelled_by TEXT;
   `,
 ];
 
@@ -129,8 +164,11 @@ function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
 
 // One instance per Discord guild, addressed by the guild ID.
 export class Guild extends DurableObject<Env> {
+  private readonly trades: TradeIndex;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.trades = new TradeIndex(ctx.storage);
     void ctx.blockConcurrencyWhile(() => Promise.try(() => migrate(ctx.storage, MIGRATIONS)));
   }
 
@@ -204,6 +242,19 @@ export class Guild extends DurableObject<Env> {
     return (await this.withCharacters(this.userClaims(userId))).toSorted(compareByName);
   }
 
+  async ownedCharacters(
+    userId: string,
+    characterIds: ReadonlyArray<string>,
+  ): Promise<Array<OwnedCharacter>> {
+    const claims = this.claimsOf(characterIds);
+    return this.withCharacters(
+      [...new Set(characterIds)].flatMap((id) => {
+        const claim = claims.get(id);
+        return claim?.user_id === userId ? [claim] : [];
+      }),
+    );
+  }
+
   async browseCatalog({
     claimed,
     ...query
@@ -213,7 +264,7 @@ export class Guild extends DurableObject<Env> {
       claimed && { ids: this.claimedIds(), keep: claimed === "yes" ? "only" : "others" },
       query.sort === "kakera" ? this.kakeraValues() : undefined,
     );
-    const claims = this.claimsOf(characters);
+    const claims = this.claimsOf(characters.map(({ characterId }) => characterId));
     const owners = this.usersById([...claims.values()].map((claim) => claim.user_id));
     return {
       characters: characters.map((character) => {
@@ -324,12 +375,81 @@ export class Guild extends DurableObject<Env> {
 
   async recordTrade(
     sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>],
-  ): Promise<CharacterChanges> {
+  ): Promise<TradeChanges> {
     const candidates = await this.findCandidates([...sides[0], ...sides[1]]);
     return this.ctx.storage.transactionSync(() => {
       const index = indexByName(this.claimedAmong(candidates));
-      return this.applyPlan(planTrade(sides, (name) => charactersNamed(name, index)));
+      const plan = planTrade(sides, (name) => charactersNamed(name, index));
+      const now = Date.now();
+      const completed = tradesMadeBy(plan, this.trades.open(now));
+      this.trades.complete(completed, now);
+      return { ...this.applyPlan(plan), completedTrades: completed.length };
     });
+  }
+
+  addTrade(trade: TradeEntry): void {
+    this.trades.add(trade);
+  }
+
+  getTrade(tradeId: string): TradeEntry | undefined {
+    return this.trades.get(tradeId);
+  }
+
+  tradesOf(userId: string): Array<TradeEntry> {
+    return this.trades.ofUser(userId, Date.now());
+  }
+
+  cancelTrade(tradeId: string, userId: string, ttl: number): TradeEntry | null {
+    return this.ctx.storage.transactionSync(() => {
+      const trade = this.trades.get(tradeId);
+      if (!trade || ![trade.proposerId, trade.partnerId].includes(userId)) {
+        return null;
+      }
+      if (trade.completedAt !== null || trade.cancelled) {
+        return trade;
+      }
+      const now = Date.now();
+      this.trades.cancel(tradeId, userId, now, now + ttl);
+      return this.trades.get(tradeId) ?? null;
+    });
+  }
+
+  removeTrade(tradeId: string): void {
+    this.trades.remove(tradeId);
+  }
+
+  openRoom(room: RoomEntry): RoomEntry {
+    return this.ctx.storage.transactionSync(() => {
+      const open = this.trades.openRoomBetween(room.proposerId, room.partnerId, Date.now());
+      if (!open) {
+        this.trades.addRoom(room);
+      }
+      return open ?? room;
+    });
+  }
+
+  getRoom(roomId: string): RoomEntry | undefined {
+    return this.trades.getRoom(roomId);
+  }
+
+  openRoomsOf(userId: string): Array<RoomEntry> {
+    return this.trades.openRoomsOf(userId, Date.now());
+  }
+
+  removeRoom(roomId: string): void {
+    this.trades.removeRoom(roomId);
+  }
+
+  tradeChannel(): TradeChannel | null {
+    return this.ctx.storage.kv.get<TradeChannel>(TRADE_CHANNEL_KEY) ?? null;
+  }
+
+  setTradeChannel(channel: TradeChannel | null): void {
+    if (channel) {
+      this.ctx.storage.kv.put(TRADE_CHANNEL_KEY, channel);
+    } else {
+      this.ctx.storage.kv.delete(TRADE_CHANNEL_KEY);
+    }
   }
 
   private usersWithStats(where: string, ...bindings: Array<string>): Array<GuildUserWithStats> {
@@ -402,13 +522,13 @@ export class Guild extends DurableObject<Env> {
       .map((claim) => claim.character_id);
   }
 
-  private claimsOf(characters: ReadonlyArray<CatalogCharacter>): Map<string, ClaimRow> {
+  private claimsOf(characterIds: ReadonlyArray<string>): Map<string, ClaimRow> {
     return new Map(
       this.sql
         .exec<ClaimRow>(
           `SELECT ${CLAIM_COLUMNS} FROM claims
            WHERE character_id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify(characters.map(({ characterId }) => characterId)),
+          JSON.stringify(characterIds),
         )
         .toArray()
         .map((claim) => [claim.character_id, claim]),
@@ -416,7 +536,7 @@ export class Guild extends DurableObject<Env> {
   }
 
   private claimedAmong(characters: ReadonlyArray<CatalogCharacter>): Array<OwnedCharacter> {
-    const claims = this.claimsOf(characters);
+    const claims = this.claimsOf(characters.map(({ characterId }) => characterId));
     return characters.flatMap((character) => {
       const claim = claims.get(character.characterId);
       return claim ? [toOwned(character, claim)] : [];

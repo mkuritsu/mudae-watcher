@@ -68,6 +68,7 @@ mudae-watcher/
 │       └── cloudflare.config.ts        # worker config: bindings, Durable Objects, environments
 ├── packages/
 │   ├── api-contract/         # @mudae-watcher/api-contract     — zod schemas for the website ↔ worker API
+│   ├── mudae-commands/       # @mudae-watcher/mudae-commands   — writes the Mudae commands people copy or get sent
 │   ├── service-contract/     # @mudae-watcher/service-contract — zod schemas for the bot ↔ worker API
 │   └── tools/                # @mudae-watcher/tools            — Node.js maintenance scripts (seed-ndjson-generator, upload-catalog)
 ├── assets/                   # logo.png (bot avatar / site icon)
@@ -120,7 +121,8 @@ In the Discord developer portal, enable the **Message Content** privileged inten
 application. The bot watches Mudae's roll messages and, when one is claimed, finds the guild member
 whose username Mudae shows in "Belongs to …", stores the claim in the worker and replies with the character (linked
 to its mudae.net page), its kakera value and who claimed it. A character missing from the worker's
-catalog is not recorded, and the reply says so.
+catalog is not recorded, and the reply says so. Its messages are all embeds, so it needs the **Embed Links**
+permission in the channels it posts in.
 
 It also follows characters that change hands, and replies to each: a `$divorce` removes the
 character from its owner's collection, a `$give` moves the characters to the recipient and a `$trade`
@@ -226,23 +228,35 @@ Logging in needs a Discord application (the bot's one works):
    `apps/worker/.dev.vars.production`, which the deploy scripts upload.
 3. Adding members the bot hasn't seen play asks the running bot for the server's members: turn on
    **Bot > Privileged Gateway Intents > Server Members Intent** for its application.
+4. Announcing trades needs the bot to have View Channel, Send Messages and Embed Links in the channel a
+   server's admin chooses in the Server Config tab. For a thread, it needs Send Messages in Threads in
+   place of Send Messages.
 
 After login the worker keeps the Discord tokens in a server-side session (the `Sessions` Durable
 Object) and gives the browser only an `HttpOnly` session cookie; it refreshes the access token before
 it expires and uses it to read the user's profile and server list from Discord. The website API lives
 under `/api`:
 
-| Route                                      | Description                                                       |
-| ------------------------------------------ | ----------------------------------------------------------------- |
-| `GET /api/auth/login`                      | Redirects to Discord, or to the dashboard while logged in         |
-| `GET /api/auth/callback`                   | Discord redirects back here; starts a session, opens `/dashboard` |
-| `POST /api/auth/logout`                    | Ends the session and clears its cookie                            |
-| `GET /api/me`                              | The logged-in user (`401` when logged out)                        |
-| `GET /api/guilds`                          | The user's servers, registered (watched) ones first, then by name |
-| `GET /api/guilds/:guildId/collection`      | The user's claimed characters in a registered server              |
-| `GET /api/guilds/:guildId/addable-members` | The server's members the bot hasn't seen play (admins only)       |
-| `POST /api/guilds/:guildId/members`        | Adds one of them (`{ userId }`, admins only)                      |
-| `GET /api/health`                          | Liveness check                                                    |
+| Route                                              | Description                                                       |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| `GET /api/auth/login`                              | Redirects to Discord, or to the dashboard while logged in         |
+| `GET /api/auth/callback`                           | Discord redirects back here; starts a session, opens `/dashboard` |
+| `POST /api/auth/logout`                            | Ends the session and clears its cookie                            |
+| `GET /api/me`                                      | The logged-in user (`401` when logged out)                        |
+| `GET /api/guilds`                                  | The user's servers, registered (watched) ones first, then by name |
+| `GET /api/guilds/:guildId/collection`              | The user's claimed characters in a registered server              |
+| `GET /api/guilds/:guildId/addable-members`         | The server's members the bot hasn't seen play (admins only)       |
+| `POST /api/guilds/:guildId/members`                | Adds one of them (`{ userId }`, admins only)                      |
+| `GET /api/guilds/:guildId/trades`                  | The user's trades and open trading rooms, and the trade channel   |
+| `POST /api/guilds/:guildId/trades`                 | Creates an offline trade (`{ partnerId, gives, wants }`)          |
+| `GET /api/guilds/:guildId/trades/:tradeId`         | A trade, for anyone in the server                                 |
+| `POST /api/guilds/:guildId/trades/:tradeId/cancel` | Cancels an open trade, for either of its two members              |
+| `POST /api/guilds/:guildId/trading-rooms`          | Opens a trading room (`{ partnerId }`)                            |
+| `GET /api/guilds/:guildId/trading-rooms/:roomId`   | A room, for its two members; `/socket` follows it live            |
+| `GET /api/guilds/:guildId/trade-channels`          | The channels and threads the bot can post in (admins only)        |
+| `GET /api/guilds/:guildId/trade-channel`           | The channel trades are announced in (admins only)                 |
+| `PUT /api/guilds/:guildId/trade-channel`           | Chooses where trades are announced (`{ channelId }`, admins only) |
+| `GET /api/health`                                  | Liveness check                                                    |
 
 The admin API answers only the hardcoded admin's Discord account (`ADMIN_USER_ID` in
 `apps/worker/src/routes/admin.ts`) and is a 404 for everyone else. `POST /api/admin/catalog/characters`
@@ -298,5 +312,8 @@ vp run dev        # runs every app's dev script in parallel
 - [x] Website: Discord login and server list
 - [x] Website: your own collection on each server's page (placeholder card art)
 - [x] Website: browse the whole catalog, with what each server has claimed
+- [x] Website + bot: offline trades and live trading rooms, announced on Discord and completed once
+      Mudae makes them
+- [ ] Bot: check the `$trade` commands it writes against real Mudae replies
 - [ ] Website: other members' collections, search, filters, server stats
 - [ ] Deploy the bot (small VPS / container) and the worker (Cloudflare)
