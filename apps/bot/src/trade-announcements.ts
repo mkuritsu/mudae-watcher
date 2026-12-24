@@ -12,7 +12,7 @@ export function formatRoomInvite({ proposerId, url }: RoomInvite): APIEmbed {
       `<@${proposerId}> opened a trading room with you and is waiting there!\n\n**[Join the room](${url})**`,
       ["The room closes after an hour without a trade."],
     ),
-    title: "Trading room 🤝",
+    title: "Live trading 🤝",
     url,
   };
 }

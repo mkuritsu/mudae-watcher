@@ -138,7 +138,7 @@ afterEach(() => {
 
 const offer = { partnerId: bob.userId, gives: ["1"], wants: ["2"] };
 
-describe("offline trades", () => {
+describe("trade offers", () => {
   it("announces a new trade in the server's trade channel", async () => {
     await guild(env, guildId).setTradeChannel(channel);
     await connectBot(answerAsBot);

@@ -11,7 +11,7 @@ const offer = { kind: "announce-trade", ...people, url, agreed: false, commands 
 describe("formatRoomInvite", () => {
   it("says who is waiting and links the room", () => {
     expect(formatRoomInvite({ kind: "announce-room", ...people, url })).toMatchObject({
-      title: "Trading room 🤝",
+      title: "Live trading 🤝",
       url,
       description: `<@10> opened a trading room with you and is waiting there!\n\n**[Join the room](${url})**`,
       footer: { text: "The room closes after an hour without a trade." },

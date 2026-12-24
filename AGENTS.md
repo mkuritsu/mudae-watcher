@@ -190,7 +190,7 @@ The bot lists members through Discord's REST API (`listGuildUsers` in its `src/m
 bots left out), which needs the Server Members privileged intent turned on for its application.
 While the bot is not connected, both answer 503.
 Trades (`src/trades/`, routes in `src/routes/trades.ts`) are put together on the website and made with
-Mudae. An offline trade is written by its proposer alone; an online one in a trading room, where each
+Mudae. A trade offer (kind `offline`) is written by its proposer alone; live trading (`online`) happens in a trading room, where each
 member only changes their own offer. Each trade is its own `Trade` Durable Object (`tradeObject()`),
 which keeps the characters as they were and deletes itself 30 days after it was made. Each room is a
 `TradingRoom` Durable Object (`tradingRoom()`): hibernating WebSockets tagged with the user ID give each
@@ -423,7 +423,7 @@ rather than code that fights them:
   (`partner-wheel.tsx`; whoever is in the middle is picked). `src/trading/drive-wheel.ts` turns it by the mouse
   wheel, trackpad, drags, flicks and buttons on one spring, with its tested maths in `src/trading/wheel.ts`, and only
   tells CSS how far each slot is from the middle. `src/trading/partners.ts` orders the people.
-  Offline goes to `trading/new?partner=…`, online opens a room. Both are a "desk": the two collections on the left
+  A trade offer (`offline`) goes to `trading/new?partner=…`, live trading (`online`) opens a room. Both are a "desk": the two collections on the left
   (`trade-picker.tsx`, one at a time, 24 to a page) and the two offers on the right
   (`trade-offer.tsx`), above the picker on small screens. In a room the partner's collection is only
   shown. `useTradingRoom` (`src/trading/use-trading-room.ts`) follows the room's socket and asks

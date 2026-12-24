@@ -269,19 +269,19 @@ describe("new trade dialog", () => {
     await open();
     expect(screen.queryByRole("radiogroup", { name: "Trade with" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Offline/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Trade offer/ }));
     expect(button("Trade with Subaru")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Rem/ }));
     expect(button("Trade with Rem")).toBeTruthy();
 
     fireEvent.click(button("Back"));
-    fireEvent.click(screen.getByRole("button", { name: /^Online/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Live trading/ }));
     expect(button("Open a room with Subaru")).toBeTruthy();
   });
 
   it("goes round and round", async () => {
     await open();
-    fireEvent.click(screen.getByRole("button", { name: /^Offline/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Trade offer/ }));
 
     fireEvent.click(button("Next"));
     expect(button("Trade with Rem")).toBeTruthy();
@@ -293,7 +293,7 @@ describe("new trade dialog", () => {
 
   it("picks whoever a scroll brings to the middle", async () => {
     await open();
-    fireEvent.click(screen.getByRole("button", { name: /^Offline/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Trade offer/ }));
 
     fireEvent.wheel(screen.getByRole("radiogroup", { name: "Trade with" }), { deltaY: 90 });
 
@@ -302,20 +302,20 @@ describe("new trade dialog", () => {
 
   it("starts over when opened again", async () => {
     await open();
-    fireEvent.click(screen.getByRole("button", { name: /^Offline/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Trade offer/ }));
     fireEvent.click(button("Close"));
     fireEvent.click(button("New trade"));
 
-    expect(screen.getByRole("button", { name: /^Online/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Live trading/ })).toBeTruthy();
   });
 });
 
-describe("offline trades", () => {
+describe("trade offers", () => {
   it("are put together from both collections and created", async () => {
     routes.set(`POST ${base}/trades`, () => Response.json({ trade }, { status: 201 }));
     const router = renderApp(page);
     fireEvent.click(await screen.findByRole("button", { name: "New trade" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Offline/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Trade offer/ }));
     fireEvent.click(button("Trade with Rem"));
 
     fireEvent.click(await screen.findByRole("button", { name: "Add Emilia" }));
@@ -457,7 +457,7 @@ describe("a trade's page", () => {
   });
 });
 
-describe("trading rooms", () => {
+describe("live trading", () => {
   const ready: TradingRoom = {
     ...room,
     proposer: { ...room.proposer, characters: [emilia] },
@@ -480,7 +480,7 @@ describe("trading rooms", () => {
     routes.set(`POST ${base}/trading-rooms`, () => Response.json({ room }, { status: 201 }));
     const router = renderApp(page);
     fireEvent.click(await screen.findByRole("button", { name: "New trade" }));
-    fireEvent.click(screen.getByRole("button", { name: /^Online/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Live trading/ }));
     fireEvent.click(button("Open a room with Rem"));
 
     await screen.findByRole("heading", { name: "Trading with Rem" });

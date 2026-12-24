@@ -26,7 +26,7 @@ export function TradeKindPicker({ onPick }: { onPick: (kind: TradeKind) => void 
             <path className="envelope__fold" d="M11 75 47 53M109 75 73 53" />
           </svg>
         </span>
-        <span className="trade-kind__label">Offline</span>
+        <span className="trade-kind__label">Trade offer</span>
         <span className="trade-kind__detail">
           Put the whole offer together. They look at it whenever they can.
         </span>
@@ -51,10 +51,8 @@ export function TradeKindPicker({ onPick }: { onPick: (kind: TradeKind) => void 
             </svg>
           </span>
         </span>
-        <span className="trade-kind__label">Online</span>
-        <span className="trade-kind__detail">
-          Meet in a trading room, chat and trade together, live.
-        </span>
+        <span className="trade-kind__label">Live trading</span>
+        <span className="trade-kind__detail">Meet in a trading room, chat and trade together.</span>
       </button>
     </div>
   );

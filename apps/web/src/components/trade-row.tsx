@@ -30,7 +30,10 @@ export function TradeRow({
       >
         <Partner
           side={second}
-          details={[lastChange(trade, now), trade.kind === "online" ? "Online" : "Offline"]}
+          details={[
+            lastChange(trade, now),
+            trade.kind === "online" ? "Live trading" : "Trade offer",
+          ]}
         />
         <Offers first={first} second={second} />
       </Link>

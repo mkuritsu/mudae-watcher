@@ -248,7 +248,7 @@ under `/api`:
 | `GET /api/guilds/:guildId/addable-members`         | The server's members the bot hasn't seen play (admins only)       |
 | `POST /api/guilds/:guildId/members`                | Adds one of them (`{ userId }`, admins only)                      |
 | `GET /api/guilds/:guildId/trades`                  | The user's trades and open trading rooms, and the trade channel   |
-| `POST /api/guilds/:guildId/trades`                 | Creates an offline trade (`{ partnerId, gives, wants }`)          |
+| `POST /api/guilds/:guildId/trades`                 | Creates a trade offer (`{ partnerId, gives, wants }`)             |
 | `GET /api/guilds/:guildId/trades/:tradeId`         | A trade, for anyone in the server                                 |
 | `POST /api/guilds/:guildId/trades/:tradeId/cancel` | Cancels an open trade, for either of its two members              |
 | `POST /api/guilds/:guildId/trading-rooms`          | Opens a trading room (`{ partnerId }`)                            |
@@ -312,7 +312,7 @@ vp run dev        # runs every app's dev script in parallel
 - [x] Website: Discord login and server list
 - [x] Website: your own collection on each server's page (placeholder card art)
 - [x] Website: browse the whole catalog, with what each server has claimed
-- [x] Website + bot: offline trades and live trading rooms, announced on Discord and completed once
+- [x] Website + bot: trade offers and live trading, announced on Discord and completed once
       Mudae makes them
 - [ ] Bot: check the `$trade` commands it writes against real Mudae replies
 - [ ] Website: other members' collections, search, filters, server stats
