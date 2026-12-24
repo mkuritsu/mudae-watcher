@@ -1,5 +1,5 @@
 import type { CollectionCharacter } from "@mudae-watcher/api-contract";
-import Fuse from "fuse.js";
+import { searchCharacters } from "@mudae-watcher/character-search";
 
 export const SORT_KEYS = ["name", "series", "claimed", "kakera"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
@@ -26,16 +26,6 @@ export type KakeraRange = {
 export type SeriesCount = { series: string; count: number };
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-
-const fuseOptions = {
-  keys: [
-    { name: "name", weight: 2 },
-    { name: "series", weight: 1 },
-  ],
-  threshold: 0.35,
-  ignoreLocation: true,
-  ignoreDiacritics: true,
-};
 
 export function defaultOrder(sort: SortKey): SortOrder {
   return sort === "claimed" || sort === "kakera" ? "desc" : "asc";
@@ -115,14 +105,6 @@ export function filterByKakera(
   range: KakeraRange,
 ): Array<CollectionCharacter> {
   return characters.filter(({ kakera }) => inKakeraRange(kakera, range));
-}
-
-// Fuzzy, typo-tolerant search over names and series, best matches first; names weigh more.
-export function searchCharacters(
-  characters: ReadonlyArray<CollectionCharacter>,
-  query: string,
-): Array<CollectionCharacter> {
-  return new Fuse(characters, fuseOptions).search(query).map(({ item }) => item);
 }
 
 export function browseCollection(

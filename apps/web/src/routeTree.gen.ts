@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedServersGuildIdRouteImport } from './routes/_authenticated/servers/$guildId'
+import { Route as AuthenticatedServersGuildIdCatalogRouteImport } from './routes/_authenticated/servers/$guildId_.catalog'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,16 +35,24 @@ const AuthenticatedServersGuildIdRoute =
     path: '/servers/$guildId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedServersGuildIdCatalogRoute =
+  AuthenticatedServersGuildIdCatalogRouteImport.update({
+    id: '/servers/$guildId_/catalog',
+    path: '/servers/$guildId/catalog',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
+  '/servers/$guildId/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
+  '/servers/$guildId/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -51,18 +60,21 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
+  '/_authenticated/servers/$guildId_/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dashboard' | '/servers/$guildId'
+  fullPaths:
+    '/' | '/dashboard' | '/servers/$guildId' | '/servers/$guildId/catalog'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dashboard' | '/servers/$guildId'
+  to: '/' | '/dashboard' | '/servers/$guildId' | '/servers/$guildId/catalog'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/_authenticated/dashboard'
     | '/_authenticated/servers/$guildId'
+    | '/_authenticated/servers/$guildId_/catalog'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -100,17 +112,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServersGuildIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/servers/$guildId_/catalog': {
+      id: '/_authenticated/servers/$guildId_/catalog'
+      path: '/servers/$guildId/catalog'
+      fullPath: '/servers/$guildId/catalog'
+      preLoaderRoute: typeof AuthenticatedServersGuildIdCatalogRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
 interface AuthenticatedRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedServersGuildIdRoute: typeof AuthenticatedServersGuildIdRoute
+  AuthenticatedServersGuildIdCatalogRoute: typeof AuthenticatedServersGuildIdCatalogRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedServersGuildIdRoute: AuthenticatedServersGuildIdRoute,
+  AuthenticatedServersGuildIdCatalogRoute:
+    AuthenticatedServersGuildIdCatalogRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

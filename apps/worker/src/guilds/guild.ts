@@ -1,3 +1,4 @@
+import type { BrowseCatalogQuery } from "@mudae-watcher/api-contract";
 import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
@@ -25,6 +26,10 @@ export type OwnedCharacter = CatalogCharacter & {
   claimedAt: number;
   kakera: number | null;
   kakeraUpdatedAt: number | null;
+};
+
+export type ListedCharacter = CatalogCharacter & {
+  claim: (Pick<OwnedCharacter, "kakera" | "kakeraUpdatedAt"> & { owner: GuildUser }) | null;
 };
 
 export type ClaimResult =
@@ -199,6 +204,32 @@ export class Guild extends DurableObject<Env> {
     return (await this.withCharacters(this.userClaims(userId))).toSorted(compareByName);
   }
 
+  async browseCatalog({
+    claimed,
+    ...query
+  }: BrowseCatalogQuery): Promise<{ characters: Array<ListedCharacter>; total: number }> {
+    const { characters, total } = await catalog(this.env).browse(
+      query,
+      claimed && { ids: this.claimedIds(), keep: claimed === "yes" ? "only" : "others" },
+      query.sort === "kakera" ? this.kakeraValues() : undefined,
+    );
+    const claims = this.claimsOf(characters);
+    const owners = this.usersById([...claims.values()].map((claim) => claim.user_id));
+    return {
+      characters: characters.map((character) => {
+        const claim = claims.get(character.characterId);
+        const owner = claim && owners.get(claim.user_id);
+        return {
+          ...character,
+          claim: owner
+            ? { owner, kakera: claim.kakera, kakeraUpdatedAt: claim.last_updated_at }
+            : null,
+        };
+      }),
+      total,
+    };
+  }
+
   // Gives the user these characters, part of their `$mmkm` (see `finishHarem`, which dates the new
   // ones), and saves their kakera.
   async saveHaremBatch(
@@ -340,8 +371,39 @@ export class Guild extends DurableObject<Env> {
     });
   }
 
-  private claimedAmong(characters: ReadonlyArray<CatalogCharacter>): Array<OwnedCharacter> {
-    const claims = new Map(
+  private usersById(userIds: ReadonlyArray<string>): Map<string, GuildUser> {
+    return new Map(
+      this.sql
+        .exec<UserRow>(
+          `SELECT ${USER_COLUMNS} FROM users
+           WHERE user_id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(userIds),
+        )
+        .toArray()
+        .map((row) => [row.user_id, toUser(row)]),
+    );
+  }
+
+  private kakeraValues(): Map<string, number> {
+    return new Map(
+      this.sql
+        .exec<{ character_id: string; kakera: number }>(
+          "SELECT character_id, kakera FROM claims WHERE kakera IS NOT NULL",
+        )
+        .toArray()
+        .map((claim) => [claim.character_id, claim.kakera]),
+    );
+  }
+
+  private claimedIds(): Array<string> {
+    return this.sql
+      .exec<Pick<ClaimRow, "character_id">>("SELECT character_id FROM claims")
+      .toArray()
+      .map((claim) => claim.character_id);
+  }
+
+  private claimsOf(characters: ReadonlyArray<CatalogCharacter>): Map<string, ClaimRow> {
+    return new Map(
       this.sql
         .exec<ClaimRow>(
           `SELECT ${CLAIM_COLUMNS} FROM claims
@@ -351,6 +413,10 @@ export class Guild extends DurableObject<Env> {
         .toArray()
         .map((claim) => [claim.character_id, claim]),
     );
+  }
+
+  private claimedAmong(characters: ReadonlyArray<CatalogCharacter>): Array<OwnedCharacter> {
+    const claims = this.claimsOf(characters);
     return characters.flatMap((character) => {
       const claim = claims.get(character.characterId);
       return claim ? [toOwned(character, claim)] : [];

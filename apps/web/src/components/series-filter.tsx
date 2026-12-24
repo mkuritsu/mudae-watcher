@@ -1,3 +1,4 @@
+import { foldText } from "@mudae-watcher/character-search";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { SeriesCount } from "../collection/browse.ts";
@@ -8,13 +9,6 @@ type SeriesFilterProps = {
   onChange: (enabled: ReadonlySet<string>) => void;
 };
 
-function normalize(text: string) {
-  return text
-    .normalize("NFD")
-    .replaceAll(/\p{Mark}/gu, "")
-    .toLowerCase();
-}
-
 export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
   const [find, setFind] = useState("");
   const findRef = useRef<HTMLInputElement>(null);
@@ -22,8 +16,8 @@ export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
   const disabled = series.length - enabled.size;
 
   const shown = useMemo(() => {
-    const needle = normalize(find.trim());
-    return needle ? series.filter((entry) => normalize(entry.series).includes(needle)) : series;
+    const needle = foldText(find.trim());
+    return needle ? series.filter((entry) => foldText(entry.series).includes(needle)) : series;
   }, [series, find]);
 
   useEffect(() => {

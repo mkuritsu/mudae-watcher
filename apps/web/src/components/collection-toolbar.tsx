@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { CollectionView, SeriesCount } from "../collection/browse.ts";
 import {
   DEFAULT_SORT,
+  SORT_KEYS,
   defaultOrder,
   enabledSeries,
   seriesFilterFor,
@@ -40,7 +41,13 @@ export function CollectionToolbar({ view, series, characters, onChange }: Collec
         }}
       />
       <div className="collection-toolbar__controls">
-        <SortMenu sort={sort} order={order} searching={searching} onChange={onChange} />
+        <SortMenu
+          keys={SORT_KEYS}
+          sort={sort}
+          order={order}
+          searching={searching}
+          onChange={onChange}
+        />
         <CollectionFilter
           characters={characters}
           series={series}

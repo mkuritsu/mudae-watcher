@@ -1,8 +1,8 @@
 import type { Guild, Member, User } from "@mudae-watcher/api-contract";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
-import type { ReactNode, RefObject } from "react";
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import type { RefObject } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { z } from "zod";
 
@@ -23,11 +23,11 @@ import { CopyNotice } from "../../../components/copy-notice.tsx";
 import { CursorTip } from "../../../components/cursor-tip.tsx";
 import { EmptyState } from "../../../components/empty-state.tsx";
 import { MemberPicker } from "../../../components/member-picker.tsx";
+import { ServerNotFound, ServerPage } from "../../../components/server-page.tsx";
 import { SyncWithMudae } from "../../../components/sync-dialog.tsx";
 import { KakeraIcon } from "../../../landing/mudae-icons.tsx";
-import { rememberServer } from "../../../last-server.ts";
-import { collectionQuery, guildsQuery, membersQuery } from "../../../queries.ts";
-import { loadCollection, loadGuilds, loadMembers } from "../../../session.ts";
+import { collectionQuery, membersQuery } from "../../../queries.ts";
+import { loadCollection, loadGuild, loadMembers } from "../../../session.ts";
 import { useSettings } from "../../../settings.ts";
 import { possessive } from "../../../sync/progress.ts";
 import { useSyncs } from "../../../sync/use-syncs.ts";
@@ -65,11 +65,7 @@ export const Route = createFileRoute("/_authenticated/servers/$guildId")({
   validateSearch: CollectionSearch,
   loaderDeps: ({ search }) => ({ member: search.member }),
   loader: async ({ context: { queryClient, user }, deps: { member }, params: { guildId } }) => {
-    const guilds = await loadGuilds(queryClient);
-    const guild = guilds.find(({ id }) => id === guildId);
-    if (!guild) {
-      throw notFound();
-    }
+    const guild = await loadGuild(queryClient, guildId);
     if (!guild.registered) {
       return;
     }
@@ -86,31 +82,16 @@ export const Route = createFileRoute("/_authenticated/servers/$guildId")({
       });
     }
   },
-  component: ServerPage,
+  component: CollectionPage,
   notFoundComponent: ServerNotFound,
 });
 
-function ServerPage() {
+function CollectionPage() {
   const { guildId } = Route.useParams();
-  const { data: guild } = useSuspenseQuery({
-    ...guildsQuery,
-    select: (guilds) => guilds.find(({ id }) => id === guildId),
-  });
-
-  if (!guild) {
-    throw notFound();
-  }
   return (
-    <ServerSection>
-      <title>{`${guild.name} · Mudae Watcher`}</title>
-      {guild.registered ? (
-        <WatchedServer key={guildId} guild={guild} />
-      ) : (
-        <EmptyState title="Mudae Watcher isn’t in this server yet">
-          <p>Once the bot joins this server, its collections will show up here.</p>
-        </EmptyState>
-      )}
-    </ServerSection>
+    <ServerPage guildId={guildId}>
+      {(guild) => <WatchedServer key={guildId} guild={guild} />}
+    </ServerPage>
   );
 }
 
@@ -133,10 +114,6 @@ function WatchedServer({ guild }: { guild: Guild }) {
   const feed = useSyncs(guildId, owner.id);
   // Kept across members, so names from several collections can be put together.
   const copy = useCopyNames();
-
-  useEffect(() => {
-    rememberServer(guildId);
-  }, [guildId]);
 
   return (
     <>
@@ -297,19 +274,4 @@ function Collection({
       <BackToTop focusRef={titleRef} />
     </section>
   );
-}
-
-function ServerNotFound() {
-  return (
-    <ServerSection>
-      <EmptyState title="Server not found">
-        <title>Server not found · Mudae Watcher</title>
-        <p>You’re not in this server, or it doesn’t exist.</p>
-      </EmptyState>
-    </ServerSection>
-  );
-}
-
-function ServerSection({ children }: { children: ReactNode }) {
-  return <section className="server">{children}</section>;
 }

@@ -8,7 +8,6 @@ import {
   enabledSeries,
   filterByKakera,
   filterBySeries,
-  searchCharacters,
   seriesFilterFor,
   sortCharacters,
 } from "../../src/collection/browse.ts";
@@ -204,28 +203,6 @@ describe("filterBySeries", () => {
 
   it("hides a series even when it is also chosen", () => {
     expect(names(filterBySeries(all, ["KonoSuba"], ["KonoSuba"]))).toEqual([]);
-  });
-});
-
-describe("searchCharacters", () => {
-  it("finds characters by name, despite typos", () => {
-    expect(names(searchCharacters(all, "frieren"))[0]).toBe("Frieren");
-    expect(names(searchCharacters(all, "megmin"))).toEqual(["Megumin"]);
-  });
-
-  it("finds characters by series in the same search", () => {
-    expect(names(searchCharacters(all, "konosuba")).toSorted()).toEqual(["Aqua", "Megumin"]);
-  });
-
-  it("matches anywhere in a name, ignoring case and accents", () => {
-    expect(names(searchCharacters(all, "kawakami"))).toEqual(["Sadayo Kawakami"]);
-    expect(names(searchCharacters([character("6", "Émilia", "Re:Zero", 1)], "emilia"))).toEqual([
-      "Émilia",
-    ]);
-  });
-
-  it("finds nothing for an unrelated query", () => {
-    expect(searchCharacters(all, "zzzzzz")).toEqual([]);
   });
 });
 

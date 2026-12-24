@@ -15,7 +15,7 @@ It has two deployables:
 | Discord bot | `apps/bot`         | Node.js 26 (long-running)   | Connects to the Discord gateway, observes Mudae messages/embeds, pushes data to the worker                     |
 | Worker      | `apps/worker`      | Cloudflare Workers (Vite)   | HTTP APIs (`/api`, `/api/bot`) + serves the website's build as static assets                                   |
 | Website     | `apps/web`         | Browser (React SPA, Vite)   | Discord login, the user's servers, (later) collections; built into `apps/web/dist`                             |
-| Shared code | `packages/*`       | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas)                           |
+| Shared code | `packages/*`       | Runtime-agnostic TypeScript | Types, schemas and parsers shared by the apps (`*-contract`: worker API zod schemas; `character-search`)       |
 | Tools       | `packages/tools`   | Node.js 26 (CLI)            | Maintenance scripts run with `vp run @mudae-watcher/tools#<script>`; never imported by the apps                |
 | Scraper     | `packages/scraper` | Node.js 26 (CLI, Puppeteer) | Scrapes mudae.net's characters and series (`vp run @mudae-watcher/scraper#scrape`); never imported by the apps |
 
@@ -69,6 +69,18 @@ user ID); anyone else gets a 404. `name` is the character's name, shown on the w
 Mudae's unique name, where characters that share a name carry their series tag in braces ("Rem {DN}").
 Every name from Mudae (claims aside, which carry the ID) is matched by `unique_name`, which is unique
 and whose `NOCASE` collation makes lookups ignore ASCII case.
+The website's Catalog tab reads the whole catalog a page at a time
+(`GET /api/guilds/:guildId/catalog`): `Guild.browseCatalog` asks `Catalog.browse` for the page and adds
+what the guild claimed of it. Only the guild knows its claims, so to filter by them (`claimed`) it sends
+their IDs along (`CharacterFilter`), and to sort by kakera the values it knows (`KakeraValues`); the
+characters without one come last, by name. A search first takes at most 10,000 candidates from `character_search`, an
+FTS5 trigram index that triggers keep in step with `characters` (any three letters in common, so
+typos pass; shorter searches use `LIKE`), then picks and ranks them with the fuzzy search collections use
+(`searchCharacters` in `packages/character-search`). `GET /api/catalog/series` finds the series to
+filter by, from counts the DO keeps in memory until the next upsert (`src/catalog/browse.ts`, pure and tested).
+Until then it also remembers the last searches' matches and each series filter's total (`src/catalog/recent.ts`),
+but nothing that depends on a guild's claims, and stores the count of every character in its KV storage,
+since counting reads (and bills) every row.
 A SQLite statement binds at most 100 parameters, so many IDs or names travel as one JSON array read
 with `json_each`. Each guild's own data lives in its `Guild` Durable Object
 (`src/guilds/guild.ts`, addressed by guild ID through its `guild()`): a `users` table of the
@@ -310,7 +322,7 @@ rather than code that fights them:
 - Every logged-in page sits beside a floating sidebar (`src/components/sidebar.tsx`, in the
   `_authenticated` layout): the logo, the server switcher (`server-switcher.tsx`, a dropdown of the
   watched servers, with the unwatched ones listed but not links), the server's tabs
-  (only the collection so far; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
+  (Collection and Catalog; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
   `logout-dialog.tsx`). At 820px and narrower the sidebar is a drawer, opened from a bar at the top.
 - Opening a server morphs its card into the sidebar's switcher: links pass `viewTransition` (the browser's View
   Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
@@ -363,6 +375,17 @@ rather than code that fights them:
   which forgets the cards a filter hides). As soon as the page is scrolled, a back-to-top button rises into the
   bottom-right corner (`src/components/back-to-top.tsx`). It is portalled into `<body>`, since a
   transformed or contained ancestor would pin a `position: fixed` element to itself.
+- The Catalog tab (`servers/$guildId_.catalog.tsx`, sharing `src/components/server-page.tsx` with the
+  collection's page) shows every character of the catalog on the collection's cards, in gray
+  unless someone in the server has them, whose avatar is then in the corner (the card's `owner`; hovering it tells
+  their name, and an avatar that no longer loads leaves their initial). The worker searches, sorts and pages it, so
+  unlike the collection only one page is ever loaded (`src/catalog/view.ts`; `pageSizeFor` the card
+  size, so a full-width page ends in a full row); the previous one stays,
+  faded, until the next arrives. Its series filter (`catalog-series-filter.tsx`) starts empty, meaning
+  every series, and picks up to `MAX_CATALOG_SERIES`, listed as chips under the toolbar. Until something is searched for, it lists the ten series picked most
+  often in this browser (`src/catalog/series-history.ts`, which counts each pick in local storage); above it, `claimed-filter.tsx` picks
+  all, claimed or unclaimed. Its search,
+  sort, filters and page are its own state, neither saved nor in the URL.
 - Settings (the account's "Settings", a modal `<dialog>` in `src/components/settings-dialog.tsx`,
   about a third of a desktop screen wide, closed by Escape or a click outside it) apply at once and live in local storage (`src/settings.ts`, read with `readSettings()` outside
   React and `useSettings()` inside it): the collection's card size (a stepped slider; `data-card-size` on the grid,

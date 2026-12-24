@@ -2,15 +2,19 @@ import type { KeyboardEvent } from "react";
 import { useEffect, useRef } from "react";
 
 import type { SortKey, SortOrder } from "../collection/browse.ts";
-import { SORT_KEYS, SORT_ORDERS, defaultOrder } from "../collection/browse.ts";
+import { SORT_ORDERS, defaultOrder } from "../collection/browse.ts";
 import { usePopover } from "./use-popover.ts";
 
 // No sort while searching means the best matches come first.
-export type SortChoice = { sort: SortKey | undefined; order: SortOrder | undefined };
+export type SortChoice<Key extends SortKey> = {
+  sort: Key | undefined;
+  order: SortOrder | undefined;
+};
 
-type SortMenuProps = SortChoice & {
+type SortMenuProps<Key extends SortKey> = SortChoice<Key> & {
+  keys: ReadonlyArray<Key>;
   searching: boolean;
-  onChange: (choice: SortChoice) => void;
+  onChange: (choice: SortChoice<Key>) => void;
 };
 
 const SORT_LABELS: Record<SortKey, string> = {
@@ -32,7 +36,13 @@ function ordersFor(sort: SortKey): Array<SortOrder> {
   return [first, ...SORT_ORDERS.filter((order) => order !== first)];
 }
 
-export function SortMenu({ sort, order, searching, onChange }: SortMenuProps) {
+export function SortMenu<Key extends SortKey>({
+  keys,
+  sort,
+  order,
+  searching,
+  onChange,
+}: SortMenuProps<Key>) {
   const { open, rootRef, triggerRef, panelId, toggle } = usePopover();
   const menuRef = useRef<HTMLDivElement>(null);
   const label = sort ? SORT_LABELS[sort] : "Best match";
@@ -98,7 +108,7 @@ export function SortMenu({ sort, order, searching, onChange }: SortMenuProps) {
                 }}
               />
             ) : null}
-            {SORT_KEYS.map((key) => (
+            {keys.map((key) => (
               <MenuOption
                 key={key}
                 label={SORT_LABELS[key]}

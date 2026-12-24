@@ -37,12 +37,22 @@ export function Sidebar({ id, user, unread, onOpenChangelog }: SidebarProps) {
             className="server-tabs__tab"
             to="/servers/$guildId"
             params={{ guildId: guild.id }}
-            aria-current="page"
+            activeOptions={{ exact: true, includeSearch: false }}
           >
             <svg className="server-tabs__icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M8.5 4.5h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3 7.5v9" />
             </svg>
             Collection
+          </Link>
+          <Link
+            className="server-tabs__tab"
+            to="/servers/$guildId/catalog"
+            params={{ guildId: guild.id }}
+          >
+            <svg className="server-tabs__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 6.500C10 5 7 4.500 3.500 4.500v13.500c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4.500C17 4.500 14 5 12 6.500zM12 6.500V20" />
+            </svg>
+            Catalog
           </Link>
         </nav>
       ) : null}

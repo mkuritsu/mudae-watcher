@@ -1,6 +1,7 @@
 import {
   AddMemberResponse,
   ApiError,
+  BrowseCatalogResponse,
   GetCollectionResponse,
   GetMeResponse,
   ListAddableMembersResponse,
@@ -8,6 +9,7 @@ import {
   ListMembersResponse,
   StartSyncResponse,
 } from "@mudae-watcher/api-contract";
+import type { BrowseCatalogQuery } from "@mudae-watcher/api-contract";
 import type {
   BotAnswer,
   BotRequest,
@@ -21,7 +23,11 @@ import { sha256Hex } from "../../src/auth/crypto.ts";
 import type { SessionTokens, StoredSession } from "../../src/auth/session.ts";
 import { SESSION_TTL_MS } from "../../src/auth/session.ts";
 import type { CachedGuild } from "../../src/auth/sessions.ts";
-import type { GuildUserWithStats, OwnedCharacter } from "../../src/guilds/guild.ts";
+import type {
+  GuildUserWithStats,
+  ListedCharacter,
+  OwnedCharacter,
+} from "../../src/guilds/guild.ts";
 import { webService } from "../../src/routes/web.ts";
 import type { SyncRecord } from "../../src/syncs/state.ts";
 import { isRequesterSync, newSync } from "../../src/syncs/state.ts";
@@ -124,6 +130,8 @@ const app = new Hono<{ Bindings: Env }>().route("/api", webService);
 let registrations: Array<Registration>;
 let characters: Array<OwnedCharacter>;
 let users: Array<GuildUserWithStats>;
+let listed: Array<ListedCharacter>;
+let catalogQueries: Array<BrowseCatalogQuery>;
 let syncs: MemorySyncs;
 let guildNames: Array<string>;
 let sessions: MemorySessions;
@@ -134,6 +142,8 @@ beforeEach(() => {
   sessions = new MemorySessions();
   characters = [];
   users = [];
+  listed = [];
+  catalogQueries = [];
   syncs = new MemorySyncs();
   guildNames = [];
   discord = vi.fn<(request: Request) => Response | Promise<Response>>(() =>
@@ -167,6 +177,10 @@ function env(overrides: Partial<Env> = {}) {
         return {
           listCollection: (ownerId: string) =>
             characters.filter((character) => character.ownerId === ownerId),
+          browseCatalog: (query: BrowseCatalogQuery) => {
+            catalogQueries.push(query);
+            return { characters: listed, total: listed.length };
+          },
           listUsers: () => users,
           getUser: (id: string): GuildUser | undefined => users.find((user) => user.userId === id),
           addUser: (user: GuildUser): GuildUserWithStats => {
@@ -912,6 +926,103 @@ const otherUser: GuildUserWithStats = {
   avatarUrl: "https://cdn.discordapp.com/embed/avatars/1.png",
   characterCount: 3,
 };
+
+describe("GET /api/guilds/:guildId/catalog", () => {
+  const path = `/api/guilds/${registered}/catalog`;
+  const rem = {
+    characterId: "4190198",
+    name: "Rem",
+    uniqueName: "Rem",
+    series: "Re:Zero",
+    imageUrl: "https://mudae.net/uploads/4190198/a.png",
+  };
+
+  it("lists a page of characters, claimed in the guild or not", async () => {
+    await storeSession();
+    memberOf();
+    const kakeraUpdatedAt = "2026-12-05T12:00:00.000Z";
+    listed = [
+      {
+        ...rem,
+        claim: { owner: otherUser, kakera: 900, kakeraUpdatedAt: Date.parse(kakeraUpdatedAt) },
+      },
+      { ...rem, characterId: "2", claim: null },
+    ];
+
+    const response = await request(
+      `${path}?search=+rem+&sort=series&order=desc&page=2&pageSize=84&claimed=yes&series=Re%3AZero&series=A%26B`,
+      withSession(),
+    );
+
+    expect(response.status).toBe(200);
+    expect(BrowseCatalogResponse.parse(await response.json())).toMatchObject({
+      characters: [
+        {
+          id: "4190198",
+          owner: { id: otherId, displayName: "Rem", avatarUrl: otherUser.avatarUrl },
+          kakera: 900,
+          kakeraUpdatedAt,
+        },
+        { id: "2", owner: null, kakera: null, kakeraUpdatedAt: null },
+      ],
+      total: 2,
+    });
+    expect(catalogQueries).toEqual([
+      {
+        search: "rem",
+        sort: "series",
+        order: "desc",
+        page: 2,
+        pageSize: 84,
+        series: ["Re:Zero", "A&B"],
+        claimed: "yes",
+      },
+    ]);
+  });
+
+  it("lists the first page of everything by default", async () => {
+    await storeSession();
+    memberOf();
+
+    await request(path, withSession());
+
+    expect(catalogQueries).toEqual([
+      { search: "", order: "asc", page: 1, pageSize: 60, series: [] },
+    ]);
+  });
+
+  it.each([
+    "page=0",
+    "page=x",
+    "pageSize=101",
+    "sort=claimed",
+    "claimed=maybe",
+    `search=${"a".repeat(101)}`,
+  ])("refuses %s", async (search) => {
+    await storeSession();
+    memberOf();
+
+    const response = await request(`${path}?${search}`, withSession());
+
+    expect(response.status).toBe(400);
+    expect(catalogQueries).toEqual([]);
+  });
+
+  it("is hidden from someone outside the guild", async () => {
+    await storeSession();
+    onDiscord({ "/users/@me/guilds": () => Response.json([]) });
+
+    const response = await request(path, withSession());
+
+    expect(response.status).toBe(404);
+    expect(catalogQueries).toEqual([]);
+  });
+
+  it("requires a login, and so does its list of series", async () => {
+    expect((await request(path)).status).toBe(401);
+    expect((await request("/api/catalog/series")).status).toBe(401);
+  });
+});
 
 describe("GET /api/guilds/:guildId/members", () => {
   it("lists the members the bot has seen play", async () => {

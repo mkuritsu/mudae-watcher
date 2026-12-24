@@ -1,10 +1,12 @@
 import type {
   AddMemberResponse,
   ApiError,
+  BrowseCatalogResponse,
   GetCollectionResponse,
   GetMeResponse,
   Guild,
   ListAddableMembersResponse,
+  ListCatalogSeriesResponse,
   ListGuildsResponse,
   ListMembersResponse,
   LoginError,
@@ -13,7 +15,11 @@ import type {
   StartSyncResponse,
   User,
 } from "@mudae-watcher/api-contract";
-import { AddMemberRequest } from "@mudae-watcher/api-contract";
+import {
+  AddMemberRequest,
+  BrowseCatalogQuery,
+  ListCatalogSeriesQuery,
+} from "@mudae-watcher/api-contract";
 import type { BotAnswer, GuildUser } from "@mudae-watcher/service-contract";
 import type { Context } from "hono";
 import { Hono } from "hono";
@@ -39,7 +45,8 @@ import {
   sessionGuilds,
   startSession,
 } from "../auth/session.ts";
-import { toCollectionCharacter } from "../guilds/collection-character.ts";
+import { catalog } from "../catalog/catalog.ts";
+import { toCatalogCharacter, toCollectionCharacter } from "../guilds/collection-character.ts";
 import type { GuildUserWithStats } from "../guilds/guild.ts";
 import { guild } from "../guilds/guild.ts";
 import { registrations } from "../guilds/registrations.ts";
@@ -62,6 +69,7 @@ const CALLBACK_PATH = "/api/auth/callback";
 const STATE_COOKIE = "oauth_state";
 const STATE_COOKIE_PATH = "/api/auth";
 const STATE_MAX_AGE_SECONDS = 10 * 60;
+const DEFAULT_CATALOG_PAGE_SIZE = 60;
 
 const guildNames = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
@@ -321,6 +329,40 @@ async function getCollection(c: Context<WebEnv, "/guilds/:guildId/members/:userI
   } satisfies GetCollectionResponse);
 }
 
+async function browseCatalog(c: Context<WebEnv, "/guilds/:guildId/catalog">) {
+  const guildId = c.req.param("guildId");
+  const query = BrowseCatalogQuery.safeParse({
+    search: c.req.query("search") ?? "",
+    sort: c.req.query("sort"),
+    order: c.req.query("order") ?? "asc",
+    series: c.req.queries("series") ?? [],
+    claimed: c.req.query("claimed"),
+    page: c.req.query("page") ?? 1,
+    pageSize: c.req.query("pageSize") ?? DEFAULT_CATALOG_PAGE_SIZE,
+  });
+  if (!query.success) {
+    return c.json({ error: "Invalid search or filters" } satisfies ApiError, 400);
+  }
+  const access = await requireMember(c, guildId);
+  if (!access.ok) {
+    return access.response;
+  }
+  const { characters, total } = await guild(c.env, guildId).browseCatalog(query.data);
+  return c.json({
+    characters: characters.map(toCatalogCharacter),
+    total,
+  } satisfies BrowseCatalogResponse);
+}
+
+async function listCatalogSeries(c: Context<WebEnv>) {
+  const query = ListCatalogSeriesQuery.safeParse({ search: c.req.query("search") ?? "" });
+  if (!query.success) {
+    return c.json({ error: "Invalid search" } satisfies ApiError, 400);
+  }
+  const { series, total } = await catalog(c.env).findSeries(query.data.search);
+  return c.json({ series, total } satisfies ListCatalogSeriesResponse);
+}
+
 function started(c: Context, result: StartResult) {
   if (!result.ok) {
     return c.json({ error: "You are already syncing this collection" } satisfies ApiError, 409);
@@ -386,6 +428,8 @@ export const webService = new Hono<WebEnv>()
   .post("/auth/logout", logout)
   .get("/me", requireLogin, getMe)
   .get("/guilds", requireLogin, listGuilds)
+  .get("/catalog/series", requireLogin, listCatalogSeries)
+  .get("/guilds/:guildId/catalog", requireLogin, browseCatalog)
   .get("/guilds/:guildId/members", requireLogin, listMembers)
   .post("/guilds/:guildId/members", requireLogin, addMember)
   .get("/guilds/:guildId/addable-members", requireLogin, listAddableMembers)

@@ -1,6 +1,10 @@
+import type { BrowseCatalogQuery, CatalogSeries } from "@mudae-watcher/api-contract";
+import { searchCharacters } from "@mudae-watcher/character-search";
 import { DurableObject } from "cloudflare:workers";
 
 import { migrate } from "../migrations.ts";
+import { containsPattern, searchSeries, trigramQuery } from "./browse.ts";
+import { Recent } from "./recent.ts";
 
 export type CatalogCharacter = {
   characterId: string;
@@ -10,6 +14,22 @@ export type CatalogCharacter = {
   imageUrl: string;
 };
 
+export type CatalogPage = { characters: Array<CatalogCharacter>; total: number };
+
+export type SeriesPage = { series: Array<CatalogSeries>; total: number };
+
+export type CatalogBrowse = Omit<BrowseCatalogQuery, "claimed">;
+
+export type CharacterFilter = { ids: ReadonlyArray<string>; keep: "only" | "others" };
+
+export type KakeraValues = ReadonlyMap<string, number>;
+
+const NO_VALUES: KakeraValues = new Map();
+
+type Conditions = { sql: Array<string>; bindings: Array<string> };
+
+type Candidate = { character_id: string; name: string; series: string };
+
 type CharacterRow = {
   character_id: string;
   name: string;
@@ -17,6 +37,13 @@ type CharacterRow = {
   series: string;
   image_url: string;
 };
+
+const MAX_CANDIDATES = 10_000;
+const MAX_SERIES_LISTED = 50;
+const MAX_RECENT_SEARCHES = 10;
+const MAX_RECENT_TOTALS = 200;
+
+const COUNT_KEY = "characterCount";
 
 const COLUMNS = "character_id, name, unique_name, series, image_url";
 
@@ -32,6 +59,28 @@ const MIGRATIONS: ReadonlyArray<string> = [
   ) STRICT;
   CREATE UNIQUE INDEX characters_unique_name ON characters (unique_name);
   `,
+  `
+  CREATE INDEX characters_name ON characters (name COLLATE NOCASE, character_id);
+  CREATE INDEX characters_series
+    ON characters (series COLLATE NOCASE, name COLLATE NOCASE, character_id);
+  CREATE VIRTUAL TABLE character_search USING fts5 (
+    name, series, content = 'characters', tokenize = 'trigram remove_diacritics 1'
+  );
+  INSERT INTO character_search (character_search) VALUES ('rebuild');
+  CREATE TRIGGER characters_search_insert AFTER INSERT ON characters BEGIN
+    INSERT INTO character_search (rowid, name, series) VALUES (new.rowid, new.name, new.series);
+  END;
+  CREATE TRIGGER characters_search_update AFTER UPDATE OF name, series ON characters
+  WHEN old.name IS NOT new.name OR old.series IS NOT new.series BEGIN
+    INSERT INTO character_search (character_search, rowid, name, series)
+      VALUES ('delete', old.rowid, old.name, old.series);
+    INSERT INTO character_search (rowid, name, series) VALUES (new.rowid, new.name, new.series);
+  END;
+  CREATE TRIGGER characters_search_delete AFTER DELETE ON characters BEGIN
+    INSERT INTO character_search (character_search, rowid, name, series)
+      VALUES ('delete', old.rowid, old.name, old.series);
+  END;
+  `,
 ];
 
 function toCharacter(row: CharacterRow): CatalogCharacter {
@@ -44,7 +93,62 @@ function toCharacter(row: CharacterRow): CatalogCharacter {
   };
 }
 
+const names = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
+function sortCandidates(
+  candidates: ReadonlyArray<Candidate>,
+  sort: NonNullable<BrowseCatalogQuery["sort"]>,
+  order: BrowseCatalogQuery["order"],
+  kakera: KakeraValues,
+): Array<Candidate> {
+  const direction = order === "asc" ? 1 : -1;
+  if (sort === "kakera") {
+    return candidates.toSorted((a, b) => {
+      const valueA = kakera.get(a.character_id);
+      const valueB = kakera.get(b.character_id);
+      return (
+        Number(valueA === undefined) - Number(valueB === undefined) ||
+        direction * ((valueA ?? 0) - (valueB ?? 0)) ||
+        names.compare(a.name, b.name)
+      );
+    });
+  }
+  const then = sort === "name" ? "series" : "name";
+  return candidates.toSorted(
+    (a, b) => direction * (names.compare(a[sort], b[sort]) || names.compare(a[then], b[then])),
+  );
+}
+
+function conditionsFor(
+  series: ReadonlyArray<string>,
+  filter: CharacterFilter | undefined,
+): Conditions {
+  const conditions: Conditions = { sql: [], bindings: [] };
+  if (series.length > 0) {
+    conditions.sql.push("characters.series COLLATE NOCASE IN (SELECT value FROM json_each(?))");
+    conditions.bindings.push(JSON.stringify(series));
+  }
+  if (filter) {
+    const operator = filter.keep === "only" ? "IN" : "NOT IN";
+    conditions.sql.push(`characters.character_id ${operator} (SELECT value FROM json_each(?))`);
+    conditions.bindings.push(JSON.stringify(filter.ids));
+  }
+  return conditions;
+}
+
+function both(a: Conditions, b: Conditions): Conditions {
+  return { sql: [...a.sql, ...b.sql], bindings: [...a.bindings, ...b.bindings] };
+}
+
+function whereAll(sql: ReadonlyArray<string>): string {
+  return sql.length > 0 ? `WHERE ${sql.join(" AND ")}` : "";
+}
+
 export class Catalog extends DurableObject<Env> {
+  private seriesCounts: ReadonlyArray<CatalogSeries> | null = null;
+  private readonly searches = new Recent<ReadonlyArray<Candidate>>(MAX_RECENT_SEARCHES);
+  private readonly seriesTotals = new Recent<number>(MAX_RECENT_TOTALS);
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     void ctx.blockConcurrencyWhile(() => Promise.try(() => migrate(ctx.storage, MIGRATIONS)));
@@ -69,13 +173,43 @@ export class Catalog extends DurableObject<Env> {
   }
 
   countCharacters(): number {
-    return this.ctx.storage.sql
-      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM characters")
-      .one().count;
+    const stored = this.ctx.storage.kv.get<number>(COUNT_KEY);
+    if (stored !== undefined) {
+      return stored;
+    }
+    const count = this.countRows(conditionsFor([], undefined));
+    this.ctx.storage.kv.put(COUNT_KEY, count);
+    return count;
+  }
+
+  browse(
+    query: CatalogBrowse,
+    filter?: CharacterFilter,
+    kakera: KakeraValues = NO_VALUES,
+  ): CatalogPage {
+    return query.search === ""
+      ? this.listPage(query, filter, kakera)
+      : this.searchPage(query, filter, kakera);
+  }
+
+  findSeries(search: string): SeriesPage {
+    this.seriesCounts ??= this.ctx.storage.sql
+      .exec<CatalogSeries>(
+        `SELECT series, COUNT(*) AS count FROM characters
+         GROUP BY series COLLATE NOCASE
+         ORDER BY count DESC, series COLLATE NOCASE`,
+      )
+      .toArray();
+    const found = searchSeries(this.seriesCounts, search);
+    return { series: found.slice(0, MAX_SERIES_LISTED), total: found.length };
   }
 
   upsertCharacters(characters: ReadonlyArray<CatalogCharacter>): void {
+    this.seriesCounts = null;
+    this.searches.clear();
+    this.seriesTotals.clear();
     this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.kv.delete(COUNT_KEY);
       for (const character of characters) {
         this.ctx.storage.sql.exec(
           `INSERT INTO characters (${COLUMNS}) VALUES (?, ?, ?, ?, ?)
@@ -107,6 +241,156 @@ export class Catalog extends DurableObject<Env> {
       )
       .toArray()
       .map(toCharacter);
+  }
+
+  private listPage(
+    { sort, order, series, page, pageSize }: CatalogBrowse,
+    filter: CharacterFilter | undefined,
+    kakera: KakeraValues,
+  ): CatalogPage {
+    const total = this.countMatching(series, filter);
+    const conditions = conditionsFor(series, filter);
+    const start = (page - 1) * pageSize;
+    if (sort === "kakera") {
+      return { characters: this.listByKakera(conditions, kakera, order, start, pageSize), total };
+    }
+    const direction = order === "asc" ? "ASC" : "DESC";
+    const columns =
+      sort === "series"
+        ? ["series COLLATE NOCASE", "name COLLATE NOCASE", "character_id"]
+        : ["name COLLATE NOCASE", "character_id"];
+    const orderBy = columns.map((column) => `${column} ${direction}`).join(", ");
+    return { characters: this.listRows(conditions, orderBy, start, pageSize), total };
+  }
+
+  private listByKakera(
+    conditions: Conditions,
+    kakera: KakeraValues,
+    order: CatalogBrowse["order"],
+    start: number,
+    count: number,
+  ): Array<CatalogCharacter> {
+    const ids = [...kakera.keys()];
+    const { sql, bindings } = both(conditions, conditionsFor([], { ids, keep: "only" }));
+    const valued = this.ctx.storage.sql
+      .exec<Candidate>(
+        `SELECT character_id, name, series FROM characters ${whereAll(sql)}`,
+        ...bindings,
+      )
+      .toArray();
+    const first = this.inOrder(
+      sortCandidates(valued, "kakera", order, kakera).slice(start, start + count),
+    );
+    const rest = this.listRows(
+      both(conditions, conditionsFor([], { ids, keep: "others" })),
+      "name COLLATE NOCASE, character_id",
+      Math.max(0, start - valued.length),
+      count - first.length,
+    );
+    return [...first, ...rest];
+  }
+
+  private countMatching(
+    series: ReadonlyArray<string>,
+    filter: CharacterFilter | undefined,
+  ): number {
+    if (filter?.keep === "others") {
+      return (
+        this.countMatching(series, undefined) -
+        this.countMatching(series, { ...filter, keep: "only" })
+      );
+    }
+    if (filter) {
+      return this.countRows(conditionsFor(series, filter));
+    }
+    return series.length === 0
+      ? this.countCharacters()
+      : this.seriesTotals.getOrCompute(JSON.stringify(series), () =>
+          this.countRows(conditionsFor(series, undefined)),
+        );
+  }
+
+  private countRows({ sql, bindings }: Conditions): number {
+    return this.ctx.storage.sql
+      .exec<{ total: number }>(
+        `SELECT COUNT(*) AS total FROM characters ${whereAll(sql)}`,
+        ...bindings,
+      )
+      .one().total;
+  }
+
+  private listRows(
+    { sql, bindings }: Conditions,
+    orderBy: string,
+    start: number,
+    count: number,
+  ): Array<CatalogCharacter> {
+    return this.ctx.storage.sql
+      .exec<CharacterRow>(
+        `SELECT ${COLUMNS} FROM characters ${whereAll(sql)}
+         ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+        ...bindings,
+        count,
+        start,
+      )
+      .toArray()
+      .map(toCharacter);
+  }
+
+  private inOrder(candidates: ReadonlyArray<Candidate>): Array<CatalogCharacter> {
+    const ids = candidates.map((candidate) => candidate.character_id);
+    const byId = new Map(
+      this.getCharacters(ids).map((character) => [character.characterId, character]),
+    );
+    return ids.flatMap((id) => byId.get(id) ?? []);
+  }
+
+  private searchPage(
+    { search, sort, order, series, page, pageSize }: CatalogBrowse,
+    filter: CharacterFilter | undefined,
+    kakera: KakeraValues,
+  ): CatalogPage {
+    const find = () =>
+      searchCharacters(this.findCandidates(search, conditionsFor(series, filter)), search);
+    const matches = filter
+      ? find()
+      : this.searches.getOrCompute(JSON.stringify([search, series]), find);
+    const sorted = sort ? sortCandidates(matches, sort, order, kakera) : matches;
+    const start = (page - 1) * pageSize;
+    return {
+      characters: this.inOrder(sorted.slice(start, start + pageSize)),
+      total: matches.length,
+    };
+  }
+
+  private findCandidates(search: string, { sql, bindings }: Conditions): Array<Candidate> {
+    const and = sql.map((condition) => `AND ${condition}`).join(" ");
+    const trigrams = trigramQuery(search);
+    if (trigrams === null) {
+      const pattern = containsPattern(search);
+      return this.ctx.storage.sql
+        .exec<Candidate>(
+          `SELECT character_id, name, series FROM characters
+           WHERE (name LIKE ? ESCAPE '\\' OR series LIKE ? ESCAPE '\\') ${and}
+           ORDER BY LENGTH(name) LIMIT ?`,
+          pattern,
+          pattern,
+          ...bindings,
+          MAX_CANDIDATES,
+        )
+        .toArray();
+    }
+    return this.ctx.storage.sql
+      .exec<Candidate>(
+        `SELECT characters.character_id, characters.name, characters.series
+         FROM character_search JOIN characters ON characters.rowid = character_search.rowid
+         WHERE character_search MATCH ? ${and}
+         ORDER BY character_search.rank LIMIT ?`,
+        trigrams,
+        ...bindings,
+        MAX_CANDIDATES,
+      )
+      .toArray();
   }
 }
 

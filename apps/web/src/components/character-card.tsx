@@ -1,4 +1,5 @@
-import type { CollectionCharacter } from "@mudae-watcher/api-contract";
+import type { CatalogCharacter, CollectionCharacter } from "@mudae-watcher/api-contract";
+import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 
 import type { CopyMode } from "../collection/copy-names.ts";
@@ -9,7 +10,8 @@ import { characterHue } from "../guilds.ts";
 import { KakeraIcon } from "../landing/mudae-icons.tsx";
 
 type CharacterCardProps = {
-  character: CollectionCharacter;
+  character: Omit<CollectionCharacter, "claimedAt">;
+  owner?: CatalogCharacter["owner"];
   // Whether the character's unique name is among the names copied last.
   copied: boolean;
   onCopyName: (uniqueName: string, mode: CopyMode) => void;
@@ -18,7 +20,9 @@ type CharacterCardProps = {
 
 const updatedDate = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
-// Keeps the flat tip under the badge as the card tilts it, in the overlay's unscaled pixels.
+const SCREEN_MARGIN = 8;
+
+// Keeps a flat tip under its badge as the card tilts it, in the overlay's unscaled pixels.
 function followBadge(badge: HTMLElement, overlay: HTMLElement, tip: HTMLElement) {
   let frame = 0;
   function place() {
@@ -26,6 +30,9 @@ function followBadge(badge: HTMLElement, overlay: HTMLElement, tip: HTMLElement)
     const box = overlay.getBoundingClientRect();
     const scale = overlay.offsetWidth > 0 ? box.width / overlay.offsetWidth : 1;
     tip.style.setProperty("--tip-top", `${(anchor.bottom - box.top) / scale}px`);
+    const widest = document.documentElement.clientWidth - SCREEN_MARGIN - tip.offsetWidth * scale;
+    const left = Math.min(anchor.left, widest);
+    tip.style.setProperty("--tip-left", `${(left - box.left) / scale}px`);
     tip.style.setProperty("--tip-right", `${(box.right - anchor.right) / scale}px`);
     frame = requestAnimationFrame(place);
   }
@@ -46,14 +53,23 @@ function press(name: HTMLElement) {
   });
 }
 
-export function CharacterCard({ character, copied, onCopyName, copyHintId }: CharacterCardProps) {
+export function CharacterCard({
+  character,
+  owner,
+  copied,
+  onCopyName,
+  copyHintId,
+}: CharacterCardProps) {
   const tilt = useCardTilt();
   const overlayRef = useRef<HTMLDivElement>(null);
-  const tipRef = useRef<HTMLSpanElement>(null);
+  const kakeraTipRef = useRef<HTMLSpanElement>(null);
+  const ownerTipRef = useRef<HTMLSpanElement>(null);
   const stopFollowing = useRef<(() => void) | null>(null);
   const [now, setNow] = useState<number | null>(null);
   const cover = character.imageUrl ?? placeholderCover(character);
   const { kakera, kakeraUpdatedAt } = character;
+  const unclaimed = owner === null;
+  const hasKakeraTip = kakera !== null && kakeraUpdatedAt !== null;
 
   useEffect(
     () => () => {
@@ -62,9 +78,23 @@ export function CharacterCard({ character, copied, onCopyName, copyHintId }: Cha
     [],
   );
 
+  function follow(badge: HTMLElement, tipRef: RefObject<HTMLElement | null>) {
+    const overlay = overlayRef.current;
+    const tip = tipRef.current;
+    stopFollowing.current?.();
+    stopFollowing.current = overlay && tip ? followBadge(badge, overlay, tip) : null;
+  }
+
+  function unfollow() {
+    stopFollowing.current?.();
+    stopFollowing.current = null;
+  }
+
   return (
     <li className="collection-slot" data-id={character.id} ref={tilt}>
-      <div className={`character-card hue-${characterHue(character.id)}`}>
+      <div
+        className={`character-card ${unclaimed ? "character-card--unclaimed" : `hue-${characterHue(character.id)}`}`}
+      >
         {cover ? (
           <img
             className="character-card__art"
@@ -77,22 +107,27 @@ export function CharacterCard({ character, copied, onCopyName, copyHintId }: Cha
             draggable={false}
           />
         ) : null}
+        {owner ? (
+          <span
+            className="character-card__owner"
+            onPointerEnter={(event) => {
+              follow(event.currentTarget, ownerTipRef);
+            }}
+            onPointerLeave={unfollow}
+          >
+            <OwnerAvatar key={owner.avatarUrl} owner={owner} />
+            <span className="visually-hidden">Owned by {owner.displayName}</span>
+          </span>
+        ) : null}
         {kakera === null ? null : (
           // The age is worked out as the pointer arrives, so it is never stale.
           <span
             className="character-card__kakera"
             onPointerEnter={(event) => {
               setNow(Date.now());
-              const overlay = overlayRef.current;
-              const tip = tipRef.current;
-              stopFollowing.current?.();
-              stopFollowing.current =
-                overlay && tip ? followBadge(event.currentTarget, overlay, tip) : null;
+              follow(event.currentTarget, kakeraTipRef);
             }}
-            onPointerLeave={() => {
-              stopFollowing.current?.();
-              stopFollowing.current = null;
-            }}
+            onPointerLeave={unfollow}
           >
             <KakeraIcon />
             {formatKakera(kakera)}
@@ -113,19 +148,46 @@ export function CharacterCard({ character, copied, onCopyName, copyHintId }: Cha
             <span className="character-card__name-text">{character.name}</span>
           </button>
           <span className="character-card__series">{character.series}</span>
+          {unclaimed ? <span className="visually-hidden">Unclaimed</span> : null}
         </span>
       </div>
-      {kakera === null || kakeraUpdatedAt === null ? null : (
-        // Over the card but outside it, so the tip faces the screen while the card tilts.
+      {hasKakeraTip || owner ? (
+        // Over the card but outside it, so the tips face the screen while the card tilts.
         <div className="character-card-overlay" ref={overlayRef}>
-          <span className="character-card__kakera-tip" ref={tipRef}>
-            <span>{now === null ? "Updated" : `Updated ${kakeraAge(kakeraUpdatedAt, now)}`}</span>
-            <time className="character-card__kakera-date" dateTime={kakeraUpdatedAt}>
-              {updatedDate.format(Date.parse(kakeraUpdatedAt))}
-            </time>
-          </span>
+          {owner ? (
+            <span className="character-card__owner-tip" ref={ownerTipRef} aria-hidden="true">
+              {owner.displayName}
+            </span>
+          ) : null}
+          {hasKakeraTip ? (
+            <span className="character-card__kakera-tip" ref={kakeraTipRef}>
+              <span>{now === null ? "Updated" : `Updated ${kakeraAge(kakeraUpdatedAt, now)}`}</span>
+              <time className="character-card__kakera-date" dateTime={kakeraUpdatedAt}>
+                {updatedDate.format(Date.parse(kakeraUpdatedAt))}
+              </time>
+            </span>
+          ) : null}
         </div>
-      )}
+      ) : null}
     </li>
+  );
+}
+
+function OwnerAvatar({ owner }: { owner: NonNullable<CatalogCharacter["owner"]> }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <span aria-hidden="true">{Array.from(owner.displayName)[0]}</span>;
+  }
+  return (
+    <img
+      src={owner.avatarUrl}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onError={() => {
+        setFailed(true);
+      }}
+    />
   );
 }

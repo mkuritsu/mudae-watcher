@@ -1,0 +1,195 @@
+import type { BrowseCatalogQuery } from "@mudae-watcher/api-contract";
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
+
+import type { CatalogCharacter, CharacterFilter, KakeraValues } from "../../src/catalog/catalog.ts";
+
+let catalogCount = 0;
+let stub: ReturnType<typeof env.CATALOG.getByName>;
+
+function character(characterId: string, name: string, series: string): CatalogCharacter {
+  return {
+    characterId,
+    name,
+    uniqueName: `${name} {${characterId}}`,
+    series,
+    imageUrl: "https://mudae.net/uploads/1/a.png",
+  };
+}
+
+async function browse(query: Partial<BrowseCatalogQuery> = {}, filter?: CharacterFilter) {
+  const { characters, total } = await stub.browse(
+    { search: "", order: "asc", series: [], page: 1, pageSize: 60, ...query },
+    filter,
+  );
+  return { names: characters.map(({ name }) => name), total };
+}
+
+beforeEach(async () => {
+  catalogCount += 1;
+  stub = env.CATALOG.getByName(`catalog-${catalogCount}`);
+  await stub.upsertCharacters([
+    character("1", "Rem", "Re:Zero"),
+    character("2", "Emilia", "Re:Zero"),
+    character("3", "Hatsune Miku", "VOCALOID"),
+    character("4", "Pokémon Trainer", "Pokémon Stadium"),
+    character("5", "ai", "Air"),
+  ]);
+});
+
+describe("browse", () => {
+  it("lists every character by name, ignoring case", async () => {
+    expect(await browse()).toEqual({
+      names: ["ai", "Emilia", "Hatsune Miku", "Pokémon Trainer", "Rem"],
+      total: 5,
+    });
+  });
+
+  it("sorts by series, either way", async () => {
+    expect((await browse({ sort: "series", order: "desc" })).names).toEqual([
+      "Hatsune Miku",
+      "Rem",
+      "Emilia",
+      "Pokémon Trainer",
+      "ai",
+    ]);
+  });
+
+  it("only lists the series wanted, also in a search", async () => {
+    expect(await browse({ series: ["Re:Zero", "Air"] })).toEqual({
+      names: ["ai", "Emilia", "Rem"],
+      total: 3,
+    });
+    expect(await browse({ series: ["VOCALOID"], search: "rem" })).toEqual({ names: [], total: 0 });
+  });
+
+  it("keeps only some characters, or only the others", async () => {
+    const only: CharacterFilter = { ids: ["1", "3"], keep: "only" };
+    const others: CharacterFilter = { ids: ["1", "3"], keep: "others" };
+
+    expect(await browse({}, only)).toEqual({ names: ["Hatsune Miku", "Rem"], total: 2 });
+    expect(await browse({}, others)).toEqual({
+      names: ["ai", "Emilia", "Pokémon Trainer"],
+      total: 3,
+    });
+    expect(await browse({ series: ["Re:Zero"] }, others)).toEqual({ names: ["Emilia"], total: 1 });
+    expect((await browse({ search: "re:zero" })).total).toBe(2);
+    expect((await browse({ search: "re:zero" }, only)).names).toEqual(["Rem"]);
+    expect((await browse({ search: "re" }, others)).names).toEqual(["Emilia"]);
+    expect((await browse({}, { ids: [], keep: "only" })).total).toBe(0);
+    expect((await browse({}, { ids: [], keep: "others" })).total).toBe(5);
+  });
+
+  it("sorts by kakera either way, the characters without a value last by name", async () => {
+    const kakera: KakeraValues = new Map([
+      ["1", 900],
+      ["2", 50],
+      ["4", 300],
+    ]);
+    const sorted = async (query: Partial<BrowseCatalogQuery>) => {
+      const page = await stub.browse(
+        { search: "", order: "desc", series: [], page: 1, pageSize: 60, sort: "kakera", ...query },
+        undefined,
+        kakera,
+      );
+      return page.characters.map(({ name }) => name);
+    };
+    const highest = ["Rem", "Pokémon Trainer", "Emilia", "ai", "Hatsune Miku"];
+
+    expect(await sorted({})).toEqual(highest);
+    expect(await sorted({ order: "asc" })).toEqual([
+      "Emilia",
+      "Pokémon Trainer",
+      "Rem",
+      "ai",
+      "Hatsune Miku",
+    ]);
+    expect(await sorted({ pageSize: 2 })).toEqual(highest.slice(0, 2));
+    expect(await sorted({ pageSize: 2, page: 2 })).toEqual(highest.slice(2, 4));
+    expect(await sorted({ pageSize: 2, page: 3 })).toEqual(highest.slice(4));
+    expect(await sorted({ series: ["Re:Zero", "Air"] })).toEqual(["Rem", "Emilia", "ai"]);
+    expect(await sorted({ search: "re:zero", order: "asc" })).toEqual(["Emilia", "Rem"]);
+  });
+
+  it("searches names and series, forgiving typos and accents", async () => {
+    expect((await browse({ search: "hatsune mikku" })).names).toEqual(["Hatsune Miku"]);
+    expect((await browse({ search: "re:zero" })).names.toSorted()).toEqual(["Emilia", "Rem"]);
+    expect((await browse({ search: "pokemon" })).names).toEqual(["Pokémon Trainer"]);
+  });
+
+  it("searches for fewer than three letters", async () => {
+    expect((await browse({ search: "ai" })).names).toContain("ai");
+    expect((await browse({ search: "%" })).names).toEqual([]);
+  });
+
+  it("sorts the matches of a search", async () => {
+    expect((await browse({ search: "re:zero", sort: "name", order: "desc" })).names).toEqual([
+      "Rem",
+      "Emilia",
+    ]);
+  });
+
+  it("finds a character by its new name once renamed", async () => {
+    await stub.upsertCharacters([character("1", "Ram", "Re:Zero")]);
+
+    expect((await browse({ search: "ram" })).names).toContain("Ram");
+    expect((await browse()).names).not.toContain("Rem");
+  });
+
+  it("lists and counts characters added after a page was already asked for", async () => {
+    const queries = [{}, { series: ["Re:Zero"] }, { search: "re:zero" }];
+    const totals = () => Promise.all(queries.map(async (query) => (await browse(query)).total));
+    expect(await totals()).toEqual([5, 2, 2]);
+    expect(await totals()).toEqual([5, 2, 2]);
+
+    await stub.upsertCharacters([character("6", "Ram", "Re:Zero")]);
+
+    expect(await totals()).toEqual([6, 3, 3]);
+  });
+
+  it("keeps the count when an import's batch fails", async () => {
+    await browse();
+    const taken = { ...character("7", "Other", "Air"), uniqueName: "Rem {1}" };
+
+    await runInDurableObject(stub, (catalog) => {
+      expect(() => {
+        catalog.upsertCharacters([character("6", "Ram", "Re:Zero"), taken]);
+      }).toThrow(/UNIQUE/);
+    });
+
+    expect((await browse()).total).toBe(5);
+  });
+
+  it("splits the list and a search's matches into pages", async () => {
+    const names = ["Many 0", "Many 1", "Many 2", "Many 3", "Many 4"];
+    await stub.upsertCharacters(names.map((name) => character(name, name, "Many")));
+    const last = { names: ["Many 4"], total: 5 };
+
+    expect((await browse({ series: ["Many"], pageSize: 2 })).names).toEqual(["Many 0", "Many 1"]);
+    expect(await browse({ series: ["Many"], page: 3, pageSize: 2 })).toEqual(last);
+    expect(await browse({ search: "many", sort: "name", page: 3, pageSize: 2 })).toEqual(last);
+    expect((await browse({ series: ["Many"], page: 4, pageSize: 2 })).names).toEqual([]);
+  });
+});
+
+describe("findSeries", () => {
+  it("counts each series' characters, most first", async () => {
+    expect(await stub.findSeries("")).toEqual({
+      series: [
+        { series: "Re:Zero", count: 2 },
+        { series: "Air", count: 1 },
+        { series: "Pokémon Stadium", count: 1 },
+        { series: "VOCALOID", count: 1 },
+      ],
+      total: 4,
+    });
+  });
+
+  it("counts again once characters are added", async () => {
+    await stub.findSeries("");
+    await stub.upsertCharacters([character("6", "Ram", "Re:Zero")]);
+
+    expect((await stub.findSeries("zero")).series).toEqual([{ series: "Re:Zero", count: 3 }]);
+  });
+});

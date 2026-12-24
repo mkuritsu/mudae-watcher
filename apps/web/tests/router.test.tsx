@@ -1,4 +1,5 @@
 import type {
+  CatalogCharacter,
   CollectionCharacter,
   Guild,
   Member,
@@ -609,7 +610,10 @@ describe("server page", () => {
     renderApp(`/servers/${harem.id}`);
 
     const tabs = within(await screen.findByRole("navigation", { name: "Server" }));
-    expect(tabs.getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Collection"]);
+    expect(tabs.getAllByRole("link").map((tab) => tab.textContent)).toEqual([
+      "Collection",
+      "Catalog",
+    ]);
   });
 
   it("shows the user's collection in a watched server", async () => {
@@ -1614,6 +1618,180 @@ describe("adding someone the bot hasn’t seen play", () => {
     const dialog = await openAddDialog();
 
     expect(await dialog.findByText("Everyone here is already watched.")).toBeTruthy();
+  });
+});
+
+function onCatalog(query: string, page: Array<CatalogCharacter>, total = page.length) {
+  routes.set(`GET /api/guilds/${harem.id}/catalog?${query}`, () =>
+    Response.json({ characters: page, total }),
+  );
+}
+
+describe("catalog", () => {
+  const ram: CatalogCharacter = {
+    id: "1",
+    name: "Ram",
+    uniqueName: "Ram",
+    series: "Re:Zero",
+    imageUrl: "https://mudae.net/uploads/1/a.png",
+    owner: { id: rem.id, displayName: rem.displayName, avatarUrl: rem.avatarUrl },
+    kakera: 900,
+    kakeraUpdatedAt: "2026-12-05T12:00:00.000Z",
+  };
+  const emilia: CatalogCharacter = {
+    ...ram,
+    id: "2",
+    name: "Emilia",
+    uniqueName: "Emilia",
+    owner: null,
+    kakera: null,
+    kakeraUpdatedAt: null,
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    onCatalog("order=asc&page=1&pageSize=60", [ram, emilia], 125);
+  });
+
+  it("opens from the sidebar, which marks its tab", async () => {
+    const router = renderApp(`/servers/${harem.id}`);
+
+    fireEvent.click(await screen.findByRole("link", { name: "Catalog" }));
+
+    await screen.findByRole("heading", { name: "Catalog", level: 1 });
+    expect(router.state.location.pathname).toBe(`/servers/${harem.id}/catalog`);
+    expect(screen.getByRole("link", { name: "Catalog" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Collection" }).hasAttribute("aria-current")).toBe(
+      false,
+    );
+  });
+
+  it("grays out only the characters no one in the server claimed", async () => {
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    const unclaimed = (await screen.findByText("Emilia")).closest(".character-card");
+    const claimed = screen.getByText("Ram").closest(".character-card");
+
+    expect(unclaimed?.classList.contains("character-card--unclaimed")).toBe(true);
+    expect(claimed?.classList.contains("character-card--unclaimed")).toBe(false);
+    expect(screen.getByText("125 characters")).toBeTruthy();
+  });
+
+  it("shows whose each claimed character is, by their initial if the avatar is gone", async () => {
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    const badge = (await screen.findByText("Owned by Rem")).parentElement;
+    const avatar = badge?.querySelector("img");
+    expect(avatar?.getAttribute("src")).toBe(rem.avatarUrl);
+    expect(screen.getAllByText(/^Owned by/)).toHaveLength(1);
+
+    if (avatar) {
+      fireEvent.error(avatar);
+    }
+    expect(badge?.querySelector("img")).toBeNull();
+    expect(badge?.textContent).toContain("R");
+  });
+
+  it("turns the page", async () => {
+    onCatalog("order=asc&page=2&pageSize=60", [{ ...emilia, id: "3", name: "Beatrice" }], 125);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+
+    await screen.findByText("Beatrice");
+    expect(cardNames("Catalog")).toEqual(["Beatrice"]);
+    expect(screen.getByRole("button", { name: "Page 2" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+  });
+
+  it("searches from the first page, and clears a search that matches nothing", async () => {
+    onCatalog("order=asc&page=2&pageSize=60", [ram], 125);
+    onCatalog("search=zzz&order=asc&page=1&pageSize=60", []);
+    renderApp(`/servers/${harem.id}/catalog`);
+    fireEvent.click(await screen.findByRole("button", { name: "Page 2" }));
+
+    fireEvent.change(screen.getByRole("searchbox", { name: /^Search/ }), {
+      target: { value: "zzz " },
+    });
+    await screen.findByText("No characters match.");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search and filters" }));
+
+    await screen.findByText("Emilia");
+  });
+
+  it("only shows the series picked, until they are taken off", async () => {
+    routes.set("GET /api/catalog/series?search=zero", () =>
+      Response.json({ series: [{ series: "Re:Zero", count: 2 }], total: 60 }),
+    );
+    onCatalog("order=asc&page=1&pageSize=60&series=Re%3AZero", [emilia]);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    const section = await openFilters("Series");
+    expect(within(section).getByText("The series you use most will show up here.")).toBeTruthy();
+    expect(within(section).queryByRole("checkbox")).toBeNull();
+    const find = within(section).getByRole("searchbox", { name: "Find a series" });
+    fireEvent.change(find, { target: { value: "zero" } });
+    fireEvent.click(await within(section).findByRole("checkbox", { name: /Re:Zero/ }));
+
+    await screen.findByText("1 character");
+    expect(within(section).getByText("59 more, search to find them")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop filtering by Re:Zero" }));
+    await screen.findByText("125 characters");
+
+    fireEvent.change(find, { target: { value: "" } });
+    const used = within(section).getByRole("list", { name: "Series you use most" });
+    expect(within(used).getByRole("checkbox", { name: "Re:Zero" })).toBeTruthy();
+  });
+
+  it("only shows the characters claimed, or not, until the filters are cleared", async () => {
+    onCatalog("order=asc&page=1&pageSize=60&claimed=yes", [ram]);
+    onCatalog("order=asc&page=1&pageSize=60&claimed=no", []);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Claimed" }));
+    await screen.findByText("1 character");
+    expect(screen.getByRole("button", { name: "Filters, only claimed" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Unclaimed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Clear search and filters" }));
+    await screen.findByText("125 characters");
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "All" }).checked).toBe(true);
+  });
+
+  it("loads more of the smallest cards at a time", async () => {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ cardSize: 0 }));
+    onCatalog("order=asc&page=1&pageSize=84", [ram], 125);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    await screen.findByText("Ram");
+    expect(screen.getByRole("button", { name: "Page 2" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Page 3" })).toBeNull();
+  });
+
+  it("sorts by kakera, the highest first until turned around", async () => {
+    onCatalog("sort=kakera&order=desc&page=1&pageSize=60", [ram, emilia]);
+    onCatalog("sort=kakera&order=asc&page=1&pageSize=60", [emilia]);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Sort/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Kakera" }));
+    await screen.findByText("2 characters");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Least first" }));
+
+    await screen.findByText("1 character");
+  });
+
+  it("offers to try again when a page could not be loaded", async () => {
+    renderApp(`/servers/${harem.id}/catalog`);
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    await screen.findByText("The characters couldn’t be loaded.");
+    onCatalog("order=asc&page=2&pageSize=60", [{ ...emilia, name: "Beatrice" }], 125);
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    await screen.findByText("Beatrice");
   });
 });
 

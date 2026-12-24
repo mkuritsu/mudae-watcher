@@ -1,6 +1,9 @@
 import type {
+  BrowseCatalogQuery,
+  BrowseCatalogResponse as CatalogPage,
   CollectionCharacter,
   Guild,
+  ListCatalogSeriesResponse as CatalogSeriesPage,
   Member,
   ServerMember,
   Sync,
@@ -10,9 +13,11 @@ import type {
 import {
   AddMemberResponse,
   ApiError,
+  BrowseCatalogResponse,
   GetCollectionResponse,
   GetMeResponse,
   ListAddableMembersResponse,
+  ListCatalogSeriesResponse,
   ListGuildsResponse,
   ListMembersResponse,
   StartSyncResponse,
@@ -117,6 +122,33 @@ export async function getCollection(
   const path = memberPath(guildId, userId, "collection");
   const { characters } = await getJson(GetCollectionResponse, path, signal);
   return characters;
+}
+
+export async function browseCatalog(
+  guildId: string,
+  { search, sort, order, series, claimed, page, pageSize }: BrowseCatalogQuery,
+  signal: AbortSignal,
+): Promise<CatalogPage> {
+  const params = new URLSearchParams({
+    ...(search !== "" && { search }),
+    ...(sort && { sort }),
+    order,
+    page: String(page),
+    pageSize: String(pageSize),
+    ...(claimed && { claimed }),
+  });
+  for (const name of series) {
+    params.append("series", name);
+  }
+  return getJson(BrowseCatalogResponse, guildPath(guildId, `catalog?${params}`), signal);
+}
+
+export async function listCatalogSeries(
+  search: string,
+  signal: AbortSignal,
+): Promise<CatalogSeriesPage> {
+  const params = new URLSearchParams({ search });
+  return getJson(ListCatalogSeriesResponse, `/api/catalog/series?${params}`, signal);
 }
 
 export async function startSync(guildId: string, userId: string): Promise<Sync> {

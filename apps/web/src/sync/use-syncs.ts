@@ -109,6 +109,7 @@ export function useSyncs(guildId: string, userId: string): SyncFeed {
     Promise.all([
       queryClient.invalidateQueries(collectionQuery(guildId, userId)),
       queryClient.invalidateQueries(membersQuery(guildId)),
+      queryClient.invalidateQueries({ queryKey: ["catalog", guildId] }),
     ]).catch((error: unknown) => {
       console.error("Could not refresh the collection:", error);
     });

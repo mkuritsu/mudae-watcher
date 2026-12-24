@@ -297,5 +297,6 @@ vp run dev        # runs every app's dev script in parallel
 - [ ] Worker: ingest API for Mudae data
 - [x] Website: Discord login and server list
 - [x] Website: your own collection on each server's page (placeholder card art)
+- [x] Website: browse the whole catalog, with what each server has claimed
 - [ ] Website: other members' collections, search, filters, server stats
 - [ ] Deploy the bot (small VPS / container) and the worker (Cloudflare)

@@ -97,3 +97,53 @@ describe("recordPageGift", () => {
     expect(await harem(alice)).toEqual(ids(0, 3));
   });
 });
+
+describe("browseCatalog", () => {
+  it("says which characters someone in this guild has, with their kakera", async () => {
+    await claimAll(alice, ["0"]);
+
+    const { characters, total } = await stub.browseCatalog({
+      search: "",
+      sort: "name",
+      order: "asc",
+      series: [],
+      page: 1,
+      pageSize: 60,
+    });
+
+    expect(total).toBe(60);
+    expect(characters.filter(({ claim }) => claim !== null)).toMatchObject([
+      { characterId: "0", claim: { kakera: 30, owner: alice } },
+    ]);
+  });
+
+  it("lists only the characters claimed in this guild, or only the rest", async () => {
+    await claimAll(alice, ["0"]);
+    await claimAll(bob, ["7"]);
+    const query = { search: "", order: "asc", page: 1, pageSize: 60 } as const;
+
+    const claimed = await stub.browseCatalog({ ...query, series: [], claimed: "yes" });
+    const unclaimed = await stub.browseCatalog({ ...query, series: [], claimed: "no" });
+
+    expect(claimed.characters.map(({ characterId }) => characterId)).toEqual(["0", "7"]);
+    expect(claimed.total).toBe(2);
+    expect(unclaimed.total).toBe(58);
+    expect(unclaimed.characters.every(({ claim }) => claim === null)).toBe(true);
+  });
+
+  it("sorts by this guild's kakera", async () => {
+    await stub.recordClaim(alice, "3", 40);
+    await stub.recordClaim(bob, "9", 700);
+
+    const { characters } = await stub.browseCatalog({
+      search: "",
+      sort: "kakera",
+      order: "desc",
+      series: [],
+      page: 1,
+      pageSize: 3,
+    });
+
+    expect(characters.map(({ characterId }) => characterId)).toEqual(["9", "3", "0"]);
+  });
+});
