@@ -461,7 +461,9 @@ rather than code that fights them:
   their name, and an avatar that no longer loads leaves their initial). The worker searches, sorts and pages it, so
   unlike the collection only one page is ever loaded (`src/catalog/view.ts`; `pageSizeFor` the card
   size, so a full-width page ends in a full row); the previous one stays,
-  faded, until the next arrives. Its series filter (`catalog-series-filter.tsx`) starts empty, meaning
+  faded, until the next arrives. Hovering the total (`catalog-total.tsx`; focusing or tapping it too) tells how many of
+  those characters, filters and search included, are claimed in the server, and their share, overall and for each gender (`claimed` and `genders` in the API; characters whose
+  gender is null only count overall). Its series filter (`catalog-series-filter.tsx`) starts empty, meaning
   every series, and picks up to `MAX_CATALOG_SERIES`, listed as chips under the toolbar. Until something is searched for, it lists the ten series picked most
   often in this browser (`src/catalog/series-history.ts`, which counts each pick in local storage); above it, `claimed-filter.tsx` picks
   all, claimed or unclaimed, and its "Claimed by me" checkbox, on by default, hides the viewer's own characters when unticked

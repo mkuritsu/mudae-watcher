@@ -3905,6 +3905,98 @@ a.server-card:hover .server-card__light {
   color: var(--text-muted);
 }
 
+.catalog-total {
+  position: relative;
+  z-index: 3;
+}
+
+.catalog-total__count {
+  padding: 0;
+  border: 0;
+  border-radius: 0.2em;
+  font: inherit;
+  text-shadow: inherit;
+  color: inherit;
+  background: none;
+  cursor: default;
+  transition: color 150ms var(--ease);
+}
+
+.catalog-total__count:hover {
+  color: var(--text);
+}
+
+.catalog-total__tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 0.55em 0.9em;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-shadow: none;
+  color: var(--text);
+  background: var(--popover);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 -4px;
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--ease),
+    translate 150ms var(--ease),
+    visibility 150ms;
+}
+
+.catalog-total:hover .catalog-total__tip,
+.catalog-total:has(:focus-visible) .catalog-total__tip {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+}
+
+.catalog-total__table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.catalog-total__table :is(th, td) {
+  padding: 0.15em 0 0.15em 1.2em;
+}
+
+.catalog-total__table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.catalog-total__table th {
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.gender-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gender-icon--female {
+  color: var(--claim);
+}
+
+.gender-icon--male {
+  color: var(--kakera);
+}
+
 /* Search on the left, folded into its icon until used; sort and series filters on the right. */
 .collection-toolbar {
   position: relative;

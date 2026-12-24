@@ -1,4 +1,10 @@
-import type { BrowseCatalogQuery, CatalogSeries, Gender } from "@mudae-watcher/api-contract";
+import type {
+  BrowseCatalogQuery,
+  BrowseCatalogResponse,
+  CatalogSeries,
+  Gender,
+} from "@mudae-watcher/api-contract";
+import { GENDERS } from "@mudae-watcher/api-contract";
 import { isPrefixOnly, searchCharacters } from "@mudae-watcher/character-search";
 import { DurableObject } from "cloudflare:workers";
 
@@ -21,7 +27,9 @@ export type CatalogCharacter = {
   imageUrl: string;
 };
 
-export type CatalogPage = { characters: Array<CatalogCharacter>; total: number };
+export type CatalogCounts = Omit<BrowseCatalogResponse, "characters">;
+
+export type CatalogPage = CatalogCounts & { characters: Array<CatalogCharacter> };
 
 export type SeriesPage = { series: Array<CatalogSeries>; total: number };
 
@@ -39,9 +47,11 @@ const EVERYTHING: Scope = { series: [], hideGender: [] };
 
 type GenderCount = { gender: Gender | null; count: number };
 
+type GenderCounts = ReadonlyMap<Gender | null, number>;
+
 type Conditions = { sql: Array<string>; bindings: Array<string> };
 
-type Candidate = { character_id: string; name: string; series: string };
+type Candidate = Pick<CharacterRow, "character_id" | "name" | "series" | "gender">;
 
 type CharacterRow = {
   character_id: string;
@@ -177,10 +187,34 @@ function whereAll(sql: ReadonlyArray<string>): string {
   return sql.length > 0 ? `WHERE ${sql.join(" AND ")}` : "";
 }
 
+function countByGender(candidates: ReadonlyArray<Candidate>): GenderCounts {
+  const counts = new Map<Gender | null, number>();
+  for (const { gender } of candidates) {
+    counts.set(gender, (counts.get(gender) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function sum(counts: GenderCounts): number {
+  return [...counts.values()].reduce((total, count) => total + count, 0);
+}
+
+function summarize(totals: GenderCounts, claimed: GenderCounts): CatalogCounts {
+  return {
+    total: sum(totals),
+    claimed: sum(claimed),
+    genders: GENDERS.map((gender) => ({
+      gender,
+      total: totals.get(gender) ?? 0,
+      claimed: claimed.get(gender) ?? 0,
+    })),
+  };
+}
+
 export class Catalog extends DurableObject<Env> {
   private seriesCounts: ReadonlyArray<CatalogSeries> | null = null;
   private readonly searches = new Recent<ReadonlyArray<Candidate>>(MAX_RECENT_SEARCHES);
-  private readonly seriesTotals = new Recent<number>(MAX_RECENT_TOTALS);
+  private readonly seriesTotals = new Recent<GenderCounts>(MAX_RECENT_TOTALS);
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -206,17 +240,18 @@ export class Catalog extends DurableObject<Env> {
   }
 
   countCharacters(): number {
-    return this.countGenders([]);
+    return sum(this.countGenders([]));
   }
 
   browse(
     query: CatalogBrowse,
     filter?: CharacterFilter,
     values: SortValues = NO_VALUES,
+    claimedIds: ReadonlyArray<string> = [],
   ): CatalogPage {
     return query.search === ""
-      ? this.listPage(query, filter, values)
-      : this.searchPage(query, filter, values);
+      ? this.listPage(query, filter, values, claimedIds)
+      : this.searchPage(query, filter, values, claimedIds);
   }
 
   findIdsByWords(words: ReadonlyArray<string>): Array<Array<string>> {
@@ -289,12 +324,21 @@ export class Catalog extends DurableObject<Env> {
     { sort, order, page, pageSize, ...scope }: CatalogBrowse,
     filter: CharacterFilter | undefined,
     values: SortValues,
+    claimedIds: ReadonlyArray<string>,
   ): CatalogPage {
-    const total = this.countMatching(scope, filter);
     const conditions = conditionsFor(scope, filter);
+    const counts = summarize(
+      this.countMatching(scope, filter),
+      this.countRows(
+        both(conditions, conditionsFor(EVERYTHING, { ids: claimedIds, keep: "only" })),
+      ),
+    );
     const start = (page - 1) * pageSize;
     if (sort === "kakera" || sort === "owner") {
-      return { characters: this.listByValue(conditions, values, order, start, pageSize), total };
+      return {
+        characters: this.listByValue(conditions, values, order, start, pageSize),
+        ...counts,
+      };
     }
     const direction = order === "asc" ? "ASC" : "DESC";
     const columns =
@@ -302,7 +346,7 @@ export class Catalog extends DurableObject<Env> {
         ? ["series COLLATE NOCASE", "name COLLATE NOCASE", "character_id"]
         : ["name COLLATE NOCASE", "character_id"];
     const orderBy = columns.map((column) => `${column} ${direction}`).join(", ");
-    return { characters: this.listRows(conditions, orderBy, start, pageSize), total };
+    return { characters: this.listRows(conditions, orderBy, start, pageSize), ...counts };
   }
 
   private listByValue(
@@ -316,7 +360,7 @@ export class Catalog extends DurableObject<Env> {
     const { sql, bindings } = both(conditions, conditionsFor(EVERYTHING, { ids, keep: "only" }));
     const valued = this.ctx.storage.sql
       .exec<Candidate>(
-        `SELECT character_id, name, series FROM characters ${whereAll(sql)}`,
+        `SELECT character_id, name, series, gender FROM characters ${whereAll(sql)}`,
         ...bindings,
       )
       .toArray();
@@ -330,7 +374,7 @@ export class Catalog extends DurableObject<Env> {
     return [...first, ...rest];
   }
 
-  private countGenders(hidden: ReadonlyArray<Gender>): number {
+  private countGenders(hidden: ReadonlyArray<Gender>): GenderCounts {
     let counts = this.ctx.storage.kv.get<Array<GenderCount>>(COUNTS_KEY);
     if (counts === undefined) {
       counts = this.ctx.storage.sql
@@ -338,16 +382,23 @@ export class Catalog extends DurableObject<Env> {
         .toArray();
       this.ctx.storage.kv.put(COUNTS_KEY, counts);
     }
-    return counts
-      .filter(({ gender }) => hidden.length === 0 || (gender !== null && !hidden.includes(gender)))
-      .reduce((total, { count }) => total + count, 0);
+    return new Map(
+      counts
+        .filter(
+          ({ gender }) => hidden.length === 0 || (gender !== null && !hidden.includes(gender)),
+        )
+        .map(({ gender, count }) => [gender, count]),
+    );
   }
 
-  private countMatching(scope: Scope, filter: CharacterFilter | undefined): number {
+  private countMatching(scope: Scope, filter: CharacterFilter | undefined): GenderCounts {
     if (filter?.keep === "others") {
-      return (
-        this.countMatching(scope, undefined) -
-        this.countMatching(scope, { ...filter, keep: "only" })
+      const left = this.countMatching(scope, { ...filter, keep: "only" });
+      return new Map(
+        [...this.countMatching(scope, undefined)].map(([gender, count]) => [
+          gender,
+          count - (left.get(gender) ?? 0),
+        ]),
       );
     }
     if (filter) {
@@ -361,13 +412,14 @@ export class Catalog extends DurableObject<Env> {
         );
   }
 
-  private countRows({ sql, bindings }: Conditions): number {
-    return this.ctx.storage.sql
-      .exec<{ total: number }>(
-        `SELECT COUNT(*) AS total FROM characters ${whereAll(sql)}`,
+  private countRows({ sql, bindings }: Conditions): GenderCounts {
+    const counts = this.ctx.storage.sql
+      .exec<GenderCount>(
+        `SELECT gender, COUNT(*) AS count FROM characters ${whereAll(sql)} GROUP BY gender`,
         ...bindings,
       )
-      .one().total;
+      .toArray();
+    return new Map(counts.map(({ gender, count }) => [gender, count]));
   }
 
   private listRows(
@@ -400,6 +452,7 @@ export class Catalog extends DurableObject<Env> {
     { search, sort, order, page, pageSize, ...scope }: CatalogBrowse,
     filter: CharacterFilter | undefined,
     values: SortValues,
+    claimedIds: ReadonlyArray<string>,
   ): CatalogPage {
     const find = () =>
       searchCharacters(this.findCandidates(search, conditionsFor(scope, filter)), search);
@@ -408,9 +461,13 @@ export class Catalog extends DurableObject<Env> {
       : this.searches.getOrCompute(JSON.stringify([search, scope.series, scope.hideGender]), find);
     const sorted = sort ? sortCandidates(matches, sort, order, values) : matches;
     const start = (page - 1) * pageSize;
+    const claimed = new Set(claimedIds);
     return {
       characters: this.inOrder(sorted.slice(start, start + pageSize)),
-      total: matches.length,
+      ...summarize(
+        countByGender(matches),
+        countByGender(matches.filter((match) => claimed.has(match.character_id))),
+      ),
     };
   }
 
@@ -439,7 +496,7 @@ export class Catalog extends DurableObject<Env> {
       const pattern = containsPattern(search);
       return this.ctx.storage.sql
         .exec<Candidate>(
-          `SELECT character_id, name, series FROM characters
+          `SELECT character_id, name, series, gender FROM characters
            WHERE (name LIKE ? ESCAPE '\\' OR series LIKE ? ESCAPE '\\') ${and}
            ORDER BY LENGTH(name) LIMIT ?`,
           pattern,
@@ -451,7 +508,7 @@ export class Catalog extends DurableObject<Env> {
     }
     return this.ctx.storage.sql
       .exec<Candidate>(
-        `SELECT characters.character_id, characters.name, characters.series
+        `SELECT characters.character_id, characters.name, characters.series, characters.gender
          FROM character_search JOIN characters ON characters.rowid = character_search.rowid
          WHERE character_search MATCH ? ${and}
          ORDER BY character_search.rank LIMIT ?`,

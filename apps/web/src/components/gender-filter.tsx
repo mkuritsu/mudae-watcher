@@ -2,14 +2,12 @@ import type { Gender } from "@mudae-watcher/api-contract";
 import { GENDERS } from "@mudae-watcher/api-contract";
 import { useId } from "react";
 
-import { toggleGender } from "../collection/genders.ts";
+import { GENDER_LABELS, toggleGender } from "../collection/genders.ts";
 
 type GenderFilterProps = {
   hidden: ReadonlyArray<Gender>;
   onChange: (hidden: ReadonlyArray<Gender>) => void;
 };
-
-const LABELS: Record<Gender, string> = { female: "Female", male: "Male", other: "Other" };
 
 export function GenderFilter({ hidden, onChange }: GenderFilterProps) {
   const titleId = useId();
@@ -32,7 +30,7 @@ export function GenderFilter({ hidden, onChange }: GenderFilterProps) {
                 onChange(toggleGender(hidden, gender));
               }}
             />
-            <span className="series-option__name">{LABELS[gender]}</span>
+            <span className="series-option__name">{GENDER_LABELS[gender]}</span>
           </label>
         ))}
       </div>

@@ -113,6 +113,47 @@ describe("browse", () => {
     });
   });
 
+  it("counts each gender's characters and those claimed", async () => {
+    await stub.upsertCharacters([
+      { ...character("2", "Emilia", "Re:Zero"), gender: "male" },
+      { ...character("3", "Hatsune Miku", "VOCALOID"), gender: "other" },
+      { ...character("4", "Pokémon Trainer", "Pokémon Stadium"), gender: null },
+    ]);
+    const count = async (query: Partial<BrowseCatalogQuery>, filter?: CharacterFilter) => {
+      const { total, claimed, genders } = await stub.browse(
+        { search: "", order: "asc", series: [], hideGender: [], page: 1, pageSize: 1, ...query },
+        filter,
+        undefined,
+        ["1", "2", "4"],
+      );
+      return [
+        [total, claimed],
+        ...genders.map((gender) => [gender.gender, gender.total, gender.claimed]),
+      ];
+    };
+    const reZero = [
+      [2, 2],
+      ["female", 1, 1],
+      ["male", 1, 1],
+      ["other", 0, 0],
+    ];
+
+    expect(await count({})).toEqual([
+      [5, 3],
+      ["female", 2, 1],
+      ["male", 1, 1],
+      ["other", 1, 0],
+    ]);
+    expect(await count({ series: ["Re:Zero"] })).toEqual(reZero);
+    expect(await count({ search: "re:zero" })).toEqual(reZero);
+    expect(await count({}, { ids: ["1", "4"], keep: "others" })).toEqual([
+      [3, 1],
+      ["female", 1, 0],
+      ["male", 1, 1],
+      ["other", 1, 0],
+    ]);
+  });
+
   it("sorts by kakera either way, the characters without a value last by name", async () => {
     const kakera: SortValues = new Map([
       ["1", 900],

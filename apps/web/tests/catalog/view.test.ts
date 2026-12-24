@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { INITIAL_VIEW, pageLinks, pageSizeFor, toQuery } from "../../src/catalog/view.ts";
+import {
+  claimedPercent,
+  INITIAL_VIEW,
+  pageLinks,
+  pageSizeFor,
+  toQuery,
+} from "../../src/catalog/view.ts";
 
 describe("toQuery", () => {
   it("keeps the place when the small cards make the pages longer", () => {
@@ -23,5 +29,19 @@ describe("pageLinks", () => {
     expect(pageLinks(5, 90)).toEqual([1, "gap-before", 4, 5, 6, "gap-after", 90]);
     expect(pageLinks(87, 90)).toEqual([1, "gap-before", 86, 87, 88, 89, 90]);
     expect(pageLinks(90, 90)).toEqual([1, "gap-before", 86, 87, 88, 89, 90]);
+  });
+});
+
+describe("claimedPercent", () => {
+  it("rounds to one decimal", () => {
+    expect(claimedPercent(1, 3)).toBe("33.3%");
+    expect(claimedPercent(5, 5)).toBe("100%");
+    expect(claimedPercent(0, 5)).toBe("0%");
+    expect(claimedPercent(0, 0)).toBe("0%");
+  });
+
+  it("never rounds some to none, or almost all to all", () => {
+    expect(claimedPercent(1, 100_000)).toBe("<0.1%");
+    expect(claimedPercent(99_999, 100_000)).toBe(">99.9%");
   });
 });

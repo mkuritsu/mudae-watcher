@@ -44,7 +44,14 @@ export const CatalogCharacter = z.compile(
 export type CatalogCharacter = z.infer<typeof CatalogCharacter>;
 
 export const BrowseCatalogResponse = z.compile(
-  z.object({ characters: z.array(CatalogCharacter), total: z.int().min(0) }),
+  z.object({
+    characters: z.array(CatalogCharacter),
+    total: z.int().min(0),
+    claimed: z.int().min(0),
+    genders: z.array(
+      z.object({ gender: z.enum(GENDERS), total: z.int().min(0), claimed: z.int().min(0) }),
+    ),
+  }),
 );
 export type BrowseCatalogResponse = z.infer<typeof BrowseCatalogResponse>;
 

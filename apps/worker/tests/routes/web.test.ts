@@ -180,7 +180,12 @@ function env(overrides: Partial<Env> = {}) {
             characters.filter((character) => character.ownerId === ownerId),
           browseCatalog: (query: GuildCatalogQuery) => {
             catalogQueries.push(query);
-            return { characters: listed, total: listed.length };
+            return {
+              characters: listed,
+              total: listed.length,
+              claimed: listed.filter(({ claim }) => claim !== null).length,
+              genders: [{ gender: "female", total: listed.length, claimed: 1 }],
+            };
           },
           listUsers: () => users,
           getUser: (id: string): GuildUser | undefined => users.find((user) => user.userId === id),
@@ -972,6 +977,8 @@ describe("GET /api/guilds/:guildId/catalog", () => {
         { id: "2", owner: null, kakera: null, kakeraUpdatedAt: null },
       ],
       total: 2,
+      claimed: 1,
+      genders: [{ gender: "female", total: 2, claimed: 1 }],
     });
     expect(catalogQueries).toEqual([
       {

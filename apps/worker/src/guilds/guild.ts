@@ -10,7 +10,7 @@ import { matchesWord, searchWords } from "@mudae-watcher/character-search";
 import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
-import type { CatalogCharacter, CharacterFilter } from "../catalog/catalog.ts";
+import type { CatalogCharacter, CatalogCounts, CharacterFilter } from "../catalog/catalog.ts";
 import { catalog } from "../catalog/catalog.ts";
 import type { NameMatch, NameMatches } from "../catalog/character-names.ts";
 import {
@@ -419,11 +419,12 @@ export class Guild extends DurableObject<Env> {
     claimed,
     hiddenOwnerId,
     ...query
-  }: GuildCatalogQuery): Promise<{ characters: Array<ListedCharacter>; total: number }> {
-    const { characters, total } = await catalog(this.env).browse(
+  }: GuildCatalogQuery): Promise<CatalogCounts & { characters: Array<ListedCharacter> }> {
+    const { characters, ...counts } = await catalog(this.env).browse(
       query,
       this.claimFilter(claimed, hiddenOwnerId),
       this.sortValues(query.sort),
+      this.claimedIds(),
     );
     const claims = this.claimsOf(characters.map(({ characterId }) => characterId));
     const owners = this.usersById([...claims.values()].map((claim) => claim.user_id));
@@ -438,7 +439,7 @@ export class Guild extends DurableObject<Env> {
             : null,
         };
       }),
-      total,
+      ...counts,
     };
   }
 

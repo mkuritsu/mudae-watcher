@@ -293,13 +293,15 @@ async function browseCatalog(c: Context<WebEnv, "/guilds/:guildId/catalog">) {
     return access.response;
   }
   const { mine, ...browse } = query.data;
-  const { characters, total } = await guild(c.env, guildId).browseCatalog({
+  const { characters, total, claimed, genders } = await guild(c.env, guildId).browseCatalog({
     ...browse,
     hiddenOwnerId: mine === "hide" ? c.var.session.userId : undefined,
   });
   return c.json({
     characters: characters.map(toCatalogCharacter),
     total,
+    claimed,
+    genders,
   } satisfies BrowseCatalogResponse);
 }
 

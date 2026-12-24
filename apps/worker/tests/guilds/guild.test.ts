@@ -118,6 +118,19 @@ const byOwner = async (query: Partial<GuildCatalogQuery>) => {
   return characters.map(({ characterId }) => characterId);
 };
 
+const count = async (query: Partial<GuildCatalogQuery>) => {
+  const { total, claimed } = await stub.browseCatalog({
+    search: "",
+    order: "asc",
+    series: [],
+    hideGender: [],
+    page: 1,
+    pageSize: 1,
+    ...query,
+  });
+  return { total, claimed };
+};
+
 describe("browseCatalog", () => {
   it("says which characters someone in this guild has, with their kakera", async () => {
     await claimAll(alice, ["0"]);
@@ -183,6 +196,19 @@ describe("browseCatalog", () => {
     expect(all.characters.map(({ characterId }) => characterId)).not.toContain("0");
     expect(claimed.characters.map(({ characterId }) => characterId)).toEqual(["7"]);
     expect(unclaimed.total).toBe(58);
+  });
+
+  it("counts how many of the characters matching are claimed, not only the page's", async () => {
+    await claimAll(alice, ["0", "1"]);
+    await claimAll(bob, ["7"]);
+
+    expect(await count({})).toEqual({ total: 60, claimed: 3 });
+    expect(await count({ sort: "kakera" })).toEqual({ total: 60, claimed: 3 });
+    expect(await count({ search: "Character" })).toEqual({ total: 60, claimed: 3 });
+    expect(await count({ hiddenOwnerId: alice.userId })).toEqual({ total: 58, claimed: 1 });
+    expect(await count({ claimed: "yes" })).toEqual({ total: 3, claimed: 3 });
+    expect(await count({ claimed: "no" })).toEqual({ total: 57, claimed: 0 });
+    expect(await count({ series: ["Nothing"] })).toEqual({ total: 0, claimed: 0 });
   });
 
   it("sorts by owner either way, what no one claimed last by name", async () => {

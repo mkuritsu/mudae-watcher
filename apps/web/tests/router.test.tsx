@@ -1749,8 +1749,18 @@ describe("adding someone the bot hasn’t seen play", () => {
 });
 
 function onCatalog(query: string, page: Array<CatalogCharacter>, total = page.length) {
+  const males = Math.floor(total / 5);
   routes.set(`GET /api/guilds/${harem.id}/catalog?${query}`, () =>
-    Response.json({ characters: page, total }),
+    Response.json({
+      characters: page,
+      total,
+      claimed: page.filter(({ owner }) => owner !== null).length,
+      genders: [
+        { gender: "female", total: total - males, claimed: 1 },
+        { gender: "male", total: males, claimed: 0 },
+        { gender: "other", total: 0, claimed: 0 },
+      ],
+    }),
   );
 }
 
@@ -1802,6 +1812,23 @@ describe("catalog", () => {
     expect(unclaimed?.classList.contains("character-card--unclaimed")).toBe(true);
     expect(claimed?.classList.contains("character-card--unclaimed")).toBe(false);
     expect(screen.getByText("125 characters")).toBeTruthy();
+  });
+
+  it("tells how many of the total are claimed, for each gender too", async () => {
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    const total = await screen.findByRole("button", { name: "125 characters" });
+    const tip = document.getElementById(total.getAttribute("aria-describedby") ?? "");
+
+    const rows = [...(tip?.querySelectorAll("tr") ?? [])].map((row) =>
+      [...row.cells].map((cell) => cell.textContent),
+    );
+
+    expect(rows.slice(1)).toEqual([
+      ["All", "125", "1", "0.8%"],
+      ["Female", "100", "1", "1%"],
+      ["Male", "25", "0", "0%"],
+    ]);
   });
 
   it("shows whose each claimed character is, by their initial if the avatar is gone", async () => {

@@ -12,6 +12,7 @@ import { useEntrances } from "../../../collection/use-entrances.ts";
 import { useFlip } from "../../../collection/use-flip.ts";
 import { BackToTop } from "../../../components/back-to-top.tsx";
 import { CatalogSeriesFilter } from "../../../components/catalog-series-filter.tsx";
+import { CatalogTotal } from "../../../components/catalog-total.tsx";
 import { CharacterCard } from "../../../components/character-card.tsx";
 import { ClaimedFilter } from "../../../components/claimed-filter.tsx";
 import { CollectionSearch } from "../../../components/collection-search.tsx";
@@ -29,7 +30,6 @@ import { useSettings } from "../../../settings.ts";
 
 const SEARCH_DELAY_MS = 250;
 const NO_CHARACTERS: ReadonlyArray<CatalogCharacter> = [];
-const numberFormat = new Intl.NumberFormat("en");
 
 export const Route = createFileRoute("/_authenticated/servers/$guildId_/catalog")({
   loader: async ({ context: { queryClient }, params: { guildId } }) => {
@@ -114,11 +114,9 @@ function Catalog({ guildId }: { guildId: string }) {
       </div>
       <section className="collection" aria-labelledby="catalog-title" ref={sectionRef}>
         <div className="collection__stats">
-          <p className="collection__count" role="status">
-            {data
-              ? `${numberFormat.format(total)} ${total === 1 ? "character" : "characters"}`
-              : ""}
-          </p>
+          {data ? (
+            <CatalogTotal total={data.total} claimed={data.claimed} genders={data.genders} />
+          ) : null}
         </div>
         <div className="collection-toolbar">
           <CollectionSearch
