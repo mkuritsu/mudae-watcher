@@ -445,7 +445,8 @@ describe("a trade's page", () => {
   it("shows both offers, and leaves the commands to the bot", async () => {
     renderApp(`${page}/${trade.id}`);
 
-    await screen.findByText("Rem was pinged on Discord.");
+    await screen.findByText(/^Deleted in/);
+    expect(screen.queryByText(/ping/)).toBeNull();
     expect(screen.getByRole("region", { name: "You give" }).textContent).toContain("Emilia");
     expect(screen.queryByText(/\$trade/)).toBeNull();
   });
@@ -467,7 +468,6 @@ describe("a trade's page", () => {
     renderApp(`${page}/${trade.id}`);
 
     await screen.findByText(/^Completed/, { selector: ".trade-head__done" });
-    expect(screen.queryByText("Waiting to be made on Discord")).toBeNull();
   });
 
   it("is cancelled after asking", async () => {
@@ -483,7 +483,6 @@ describe("a trade's page", () => {
 
     await screen.findByText(/^You cancelled it/);
     expect(screen.queryByRole("button", { name: "Cancel trade" })).toBeNull();
-    expect(screen.queryByText("Waiting to be made on Discord")).toBeNull();
   });
 
   it("says why it could not be cancelled", async () => {
@@ -506,14 +505,17 @@ describe("a trade's page", () => {
     );
     renderApp(`${page}/${trade.id}`);
 
-    await screen.findByText("Waiting to be made on Discord");
+    await screen.findByText(/^Deleted in/);
     expect(screen.queryByRole("button", { name: "Cancel trade" })).toBeNull();
   });
 
   it("says when it is gone", async () => {
     renderApp(`${page}/gone`);
 
-    await screen.findByText("Trade not found");
+    await screen.findByRole("heading", { name: "Trade not found" });
+    expect(screen.queryByRole("link", { name: "All trades" })).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Back to trades" }));
+    await screen.findByText("No trades yet");
   });
 
   it("opens after logging in, for a visitor who followed its link", async () => {

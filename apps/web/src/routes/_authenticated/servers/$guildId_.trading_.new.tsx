@@ -126,11 +126,9 @@ function NewTrade({ guildId, partner }: { guildId: string; partner: Member }) {
                 {create.error.message}
               </p>
             ) : null}
-            <p className="trade-confirm__hint">
-              {ready
-                ? `${partner.displayName} gets pinged on Discord with the commands to make it.`
-                : "Pick at least one character for each side."}
-            </p>
+            {ready ? null : (
+              <p className="trade-confirm__hint">Pick at least one character for each side.</p>
+            )}
             <button
               className="button button--primary"
               type="button"

@@ -7,8 +7,9 @@ import { kakeraAge } from "../../../collection/kakera.ts";
 import { CancelTrade } from "../../../components/cancel-trade.tsx";
 import { ServerPage } from "../../../components/server-page.tsx";
 import { TradeAnnouncement } from "../../../components/trade-announcement.tsx";
+import { TradeNotFound } from "../../../components/trade-not-found.tsx";
 import { TradeOffers } from "../../../components/trade-offers.tsx";
-import { TradeHead, TradeNotFound } from "../../../components/trade-page.tsx";
+import { TradeHead } from "../../../components/trade-page.tsx";
 import { tradeQuery, tradesQuery } from "../../../queries.ts";
 import { loadGuild, loadTrade } from "../../../session.ts";
 import { isOpen, timeUntil, tradeTitle, viewSides } from "../../../trading/offers.ts";
@@ -57,16 +58,16 @@ function TradeDetails({ guildId, tradeId }: { guildId: string; tradeId: string }
           ) : null
         }
       >
-        <p className="trade-head__status">
+        <div className="trade-head__status">
           <TradeStatus trade={trade} viewerId={user.id} now={now} />
-          <span>Deleted {timeUntil(trade.expiresAt, now)}</span>
-        </p>
-        {proposer.person.id === user.id && open ? (
-          <TradeAnnouncement
-            announcement={trade.announcement}
-            partnerName={partner.person.displayName}
-          />
-        ) : null}
+          {proposer.person.id === user.id && open ? (
+            <TradeAnnouncement
+              announcement={trade.announcement}
+              partnerName={partner.person.displayName}
+            />
+          ) : null}
+          <span className="trade-head__deletion">Deleted {timeUntil(trade.expiresAt, now)}</span>
+        </div>
       </TradeHead>
       <TradeOffers trade={trade} viewerId={user.id} />
     </>
@@ -87,7 +88,7 @@ function TradeStatus({ trade, viewerId, now }: { trade: Trade; viewerId: string;
       </span>
     );
   }
-  return <span>Waiting to be made on Discord</span>;
+  return null;
 }
 
 function CancelOpenTrade({ guildId, tradeId }: { guildId: string; tradeId: string }) {

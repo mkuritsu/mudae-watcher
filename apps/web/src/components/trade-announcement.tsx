@@ -7,12 +7,11 @@ type TradeAnnouncementProps = {
   partnerName: string;
 };
 
-function describe(announcement: Announcement, partnerName: string): string {
+function describe(announcement: Announcement, partnerName: string): string | null {
   switch (announcement) {
     case null:
-      return `Telling ${partnerName} on Discord…`;
     case "sent":
-      return `${partnerName} was pinged on Discord.`;
+      return null;
     case "no-channel":
       return `${partnerName} wasn’t pinged: this server has no trade channel yet.`;
     case "failed":
@@ -21,14 +20,16 @@ function describe(announcement: Announcement, partnerName: string): string {
 }
 
 export function TradeAnnouncement({ announcement, partnerName }: TradeAnnouncementProps) {
+  const problem = describe(announcement, partnerName);
+  if (problem === null) {
+    return null;
+  }
   return (
     <p className="trade-announcement" role="status">
-      {describe(announcement, partnerName)}
-      {announcement === null || announcement === "sent" ? null : (
-        <CopyButton text={location.href} what="link">
-          Copy link
-        </CopyButton>
-      )}
+      {problem}
+      <CopyButton text={location.href} what="link">
+        Copy link
+      </CopyButton>
     </p>
   );
 }

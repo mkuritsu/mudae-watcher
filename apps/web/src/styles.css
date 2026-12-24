@@ -5868,8 +5868,174 @@ a.server-card:hover .server-card__light {
   stroke-linejoin: round;
 }
 
-.trade-back + .empty-state {
-  margin-top: 20px;
+.trade-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 540px;
+  margin-inline: auto;
+  padding: clamp(24px, 5vw, 40px) clamp(20px, 5vw, 40px) clamp(32px, 6vw, 48px);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+  background:
+    radial-gradient(75% 55% at 50% 32%, rgb(96 110 220 / 0.3), transparent), var(--surface);
+}
+
+.app__main:has(.trade-missing) {
+  display: grid;
+  align-items: center;
+  padding-block: 32px;
+}
+
+.app__main:has(.trade-missing) > .app__page {
+  width: 100%;
+}
+
+.trade-missing__scene {
+  position: relative;
+  width: clamp(190px, 58vw, 250px);
+  aspect-ratio: 1;
+  container-type: size;
+  user-select: none;
+  animation: trade-missing-rise 500ms var(--ease) both;
+}
+
+.trade-missing__slot {
+  position: absolute;
+  top: 21cqmin;
+  left: 28cqmin;
+  width: 43cqmin;
+  aspect-ratio: 9 / 14;
+  border: 2px dashed rgb(255 255 255 / 0.38);
+  border-radius: 4cqmin;
+  background: color-mix(in srgb, var(--card), transparent 25%);
+  rotate: -7deg;
+  will-change: translate, scale;
+  animation: trade-missing-slot 600ms cubic-bezier(0.34, 1.4, 0.64, 1) 250ms both;
+}
+
+.trade-missing__search {
+  position: absolute;
+  top: 2cqmin;
+  left: 31cqmin;
+  width: 72cqmin;
+  aspect-ratio: 1;
+  will-change: translate, rotate;
+  animation: trade-missing-search 1500ms 450ms both;
+}
+
+.trade-missing__glass {
+  position: absolute;
+  inset: 0;
+  transition:
+    translate 480ms cubic-bezier(0.34, 1.4, 0.64, 1),
+    rotate 480ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.trade-missing:hover .trade-missing__glass {
+  translate: -9cqmin 7cqmin;
+  rotate: -8deg;
+}
+
+.trade-missing__frame {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter: drop-shadow(0 3cqmin 4cqmin rgb(0 0 0 / 0.4));
+}
+
+.trade-missing__lens {
+  position: absolute;
+  top: 8.75%;
+  left: 8.75%;
+  display: grid;
+  place-items: center;
+  width: 57.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgb(150 170 240 / 0.4), rgb(24 34 70 / 0.72));
+}
+
+.trade-missing__mark {
+  font-family: var(--font-display);
+  font-size: 27cqmin;
+  line-height: 1;
+  color: var(--accent-strong);
+  will-change: scale;
+  animation: trade-missing-mark 450ms cubic-bezier(0.34, 1.6, 0.64, 1) 1750ms both;
+}
+
+.trade-missing__title {
+  margin-top: 14px;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 6vw, 2.1rem);
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.trade-missing__text {
+  max-width: 38ch;
+  margin-top: 10px;
+  color: var(--text-muted);
+  text-wrap: balance;
+}
+
+.trade-missing__back {
+  margin-top: 24px;
+}
+
+@keyframes trade-missing-rise {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+@keyframes trade-missing-slot {
+  from {
+    translate: 0 18cqmin;
+    scale: 0.6;
+  }
+}
+
+@keyframes trade-missing-search {
+  from {
+    opacity: 0;
+    translate: 40cqmin -14cqmin;
+    rotate: 20deg;
+    animation-timing-function: var(--ease);
+  }
+  35% {
+    opacity: 1;
+    translate: -32cqmin 8cqmin;
+    rotate: -12deg;
+    animation-timing-function: ease-in-out;
+  }
+  68% {
+    translate: 6cqmin 24cqmin;
+    rotate: 7deg;
+    animation-timing-function: ease-in-out;
+  }
+}
+
+@keyframes trade-missing-mark {
+  from {
+    scale: 0;
+  }
+}
+
+@media (max-width: 820px) {
+  .app:has(.trade-missing) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app__main:has(.trade-missing) {
+    flex: 1;
+    padding-block: 16px;
+  }
 }
 
 .trade-head__row {
@@ -5891,10 +6057,21 @@ a.server-card:hover .server-card__light {
   color: var(--danger);
 }
 
+.trade-head:has(.trade-head__deletion) {
+  margin-bottom: 12px;
+}
+
+.trade-head__deletion {
+  margin-left: auto;
+  color: var(--danger);
+}
+
 .trade-head__status {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 2px 18px;
+  width: 100%;
   font-size: 0.9rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -5911,6 +6088,7 @@ a.server-card:hover .server-card__light {
   align-items: center;
   gap: 6px 12px;
   font-size: 0.88rem;
+  font-weight: 400;
   color: var(--text-muted);
 }
 
@@ -6470,7 +6648,8 @@ main.standalone {
   .collection *,
   .sync-dialog *,
   .add-member-dialog *,
-  .copy-notice * {
+  .copy-notice *,
+  .trade-missing * {
     animation-delay: 0s !important;
   }
 

@@ -1,8 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { EmptyState } from "./empty-state.tsx";
-
 function BackToTrading({ guildId }: { guildId: string }) {
   return (
     <Link className="trade-back" to="/servers/$guildId/trading" params={{ guildId }}>
@@ -31,17 +29,5 @@ export function TradeHead({ guildId, title, action, children }: TradeHeadProps) 
       </div>
       {children}
     </header>
-  );
-}
-
-export function TradeNotFound({ guildId }: { guildId: string }) {
-  return (
-    <section className="server">
-      <title>Trade not found · Mudae Watcher</title>
-      <BackToTrading guildId={guildId} />
-      <EmptyState title="Trade not found">
-        <p>It may have expired or been cancelled, or it’s between other people.</p>
-      </EmptyState>
-    </section>
   );
 }
