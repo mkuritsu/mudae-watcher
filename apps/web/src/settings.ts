@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { z } from "zod";
 
 export const CARD_SIZES = ["Small", "Medium", "Large"] as const;
+export const THEMES = ["system", "light", "dark"] as const;
 const DEFAULT_CARD_SIZE = 1;
 const LARGEST_CARD_SIZE = CARD_SIZES.length - 1;
 
@@ -15,6 +16,7 @@ const StoredSettings = z.object({
   changelogPopup: z.boolean().catch(true),
   rememberServer: z.boolean().catch(true),
   saveViews: z.boolean().catch(false),
+  theme: z.enum(THEMES).catch("system"),
 });
 
 export type Settings = z.infer<typeof StoredSettings>;
@@ -71,7 +73,7 @@ export function updateSettings(patch: Partial<Settings>) {
   }
 }
 
-function subscribe(listener: () => void) {
+export function subscribeSettings(listener: () => void) {
   listeners.add(listener);
   // Another tab changed them.
   window.addEventListener("storage", listener);
@@ -82,5 +84,5 @@ function subscribe(listener: () => void) {
 }
 
 export function useSettings() {
-  return useSyncExternalStore(subscribe, readSettings);
+  return useSyncExternalStore(subscribeSettings, readSettings);
 }

@@ -356,6 +356,22 @@ rather than code that fights them:
   watched servers, with the unwatched ones listed but not links), the server's tabs
   (Collection, Catalog, Trading and, for its admins, Server Config; hidden while no watched server is open) and the account (`account.tsx`: Settings, and Log out, which asks first in
   `logout-dialog.tsx`). At 820px and narrower the sidebar is a drawer, opened from a bar at the top.
+- Behind every logged-in page is a dithered pixel-art backdrop (`src/components/app-background.tsx`): a summoning circle under a
+  floating kakera crystal, a WebGL2 shader (`src/background/summoning-circle.ts`) on a fixed canvas. `painter.ts` draws it every
+  `FRAME_MS`, every frame only during a dissolve, never while the page is hidden, and as a single still frame with
+  `prefers-reduced-motion`. It dissolves in, in dither order from the middle, over the `body` background as the page loads, and the
+  same way between its night and day colours (`uDay`). Without WebGL2 the `body` background stays, as on the landing page.
+- The theme (`src/theme.ts`) is the `theme` setting: `system` (the default), `light` or `dark`. It is `data-theme` on
+  `<html>`, which sets `color-scheme`, and every colour token is a `light-dark()`; a part that must stay dark, such as a
+  character card or the whole landing page, sets its own `color-scheme`. `build.cssTarget` keeps `light-dark()` native,
+  since its compiled fallback ignores nested schemes. `public/theme.js` applies a chosen theme before the first paint (the CSP
+  allows no inline script). Switching (`data-switching`) dissolves the backdrop
+  from day to night on its canvas, in its dither, while the interface eases: the colour tokens are registered (`@property`) and
+  transition on `:root`. So a colour that differs between the themes must be a token there, registered and in that transition, not
+  a `light-dark()` of its own, which would snap; parts with their own scheme repeat the tokens' rule (`:root, .character-card`). Read the theme shown with `useScheme()`.
+- Holding the left button (or a finger) on the backdrop for a quarter of a second hides the whole interface until it is let go
+  (`src/background/peek.ts`, tested): `data-peeking` on `<html>` fades the page out and slides the sidebar away. Anything new laid over
+  the backdrop outside `.app__main` must join those rules in `styles.css`.
 - Opening a server morphs its card into the sidebar's switcher: links pass `viewTransition` (the browser's View
   Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
   `<ViewTransition>` does not fire, since TanStack Router commits navigations synchronously.
@@ -442,7 +458,7 @@ rather than code that fights them:
   remembers it in session storage and the dashboard, where every login lands, opens it (`src/return-to.ts`).
 - Settings (the account's "Settings", a modal `<dialog>` in `src/components/settings-dialog.tsx`,
   about a third of a desktop screen wide, closed by Escape or a click outside it) apply at once and live in local storage (`src/settings.ts`, read with `readSettings()` outside
-  React and `useSettings()` inside it): the collection's card size (a stepped slider; `data-card-size` on the grid,
+  React and `useSettings()` inside it): the theme, the collection's card size (a stepped slider; `data-card-size` on the grid,
   which scales its narrowest column), whether sort and filters are saved (`saveView`/`restoreView`
   do nothing while off) and whether `/` opens the server seen last (`src/last-server.ts`; the
   index route's `beforeLoad` redirects there while it is still watched). Turning either memory off

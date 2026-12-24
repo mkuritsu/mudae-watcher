@@ -15,6 +15,10 @@ export default defineConfig({
     { enforce: "pre", ...mdx({ remarkPlugins: [remarkFrontmatter, remarkMdxFrontmatter] }) },
     react(),
   ],
+  build: {
+    // The first versions with light-dark(): its fallback for older ones ignores a nested color-scheme.
+    cssTarget: ["chrome123", "safari17.5", "firefox120"],
+  },
   server: {
     // Discord only redirects to registered URLs, so the dev origin must not change.
     port: 5173,

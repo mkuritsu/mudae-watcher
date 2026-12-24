@@ -1,42 +1,64 @@
 /* Palette taken from the logo: midnight blues with the magnifying glass's brass as the accent,
-   plus the colours of Mudae's claim, wish and kakera emoji. */
+   plus the colours of Mudae's claim, wish and kakera emoji.
+   Each colour is light-dark(light, dark), so anything with its own `color-scheme` picks its side. */
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
+}
 
-  --bg: #0a1022;
-  --bg-glow-1: rgb(52 84 160 / 0.32);
-  --bg-glow-2: rgb(96 70 170 / 0.18);
-  --surface: rgb(255 255 255 / 0.035);
-  --surface-hover: rgb(255 255 255 / 0.065);
-  --surface-strong: rgb(13 19 38 / 0.72);
-  --popover: rgb(17 24 46 / 0.96);
-  --popover-solid: rgb(17 24 46);
-  --border: rgb(255 255 255 / 0.07);
-  --border-strong: rgb(255 255 255 / 0.13);
+:root,
+.character-card {
+  --bg: light-dark(#eef2fc, #0a1022);
+  --bg-glow-1: light-dark(rgb(120 164 240 / 0.3), rgb(52 84 160 / 0.32));
+  --bg-glow-2: light-dark(rgb(206 156 226 / 0.24), rgb(96 70 170 / 0.18));
+  --page:
+    radial-gradient(1100px 620px at 12% -12%, var(--bg-glow-1), transparent 65%),
+    radial-gradient(900px 560px at 105% 0%, var(--bg-glow-2), transparent 60%), var(--bg);
+  --tint: light-dark(rgb(40 54 112), rgb(255 255 255));
+  --shade: light-dark(rgb(54 68 128 / 0.5), rgb(0 0 0));
+  --surface: light-dark(rgb(40 54 112 / 0.045), rgb(255 255 255 / 0.035));
+  --surface-hover: light-dark(rgb(40 54 112 / 0.09), rgb(255 255 255 / 0.065));
+  --page-surface: light-dark(rgb(255 255 255 / 0.93), rgb(22 29 52 / 0.94));
+  --page-surface-hover: light-dark(rgb(232 238 253 / 0.97), rgb(30 38 65 / 0.96));
+  --surface-strong: light-dark(rgb(255 255 255 / 0.8), rgb(13 19 38 / 0.72));
+  --popover: light-dark(rgb(252 253 255 / 0.97), rgb(17 24 46 / 0.96));
+  --popover-solid: light-dark(rgb(252 253 255), rgb(17 24 46));
+  --border: light-dark(rgb(40 54 112 / 0.12), rgb(255 255 255 / 0.07));
+  --border-strong: light-dark(rgb(40 54 112 / 0.2), rgb(255 255 255 / 0.13));
 
-  --text: #e7ecf7;
-  --text-muted: #9aa6c2;
-  --text-faint: #66728f;
+  --text: light-dark(#1c2543, #e7ecf7);
+  --text-muted: light-dark(#4b5779, #9aa6c2);
+  --text-faint: light-dark(#66718f, #66728f);
 
-  --accent: #f3b94d;
-  --accent-strong: #ffcf73;
-  --accent-soft: rgb(243 185 77 / 0.13);
-  --accent-ring: rgb(243 185 77 / 0.55);
-  --claim: #ef4058;
-  --wish: #ffac33;
-  --kakera: #90a0f0;
-  --card: #141c34;
-  --online: #4fc38a;
+  --accent: light-dark(#efb445, #f3b94d);
+  --accent-strong: light-dark(#f8cb6c, #ffcf73);
+  --accent-ink: light-dark(#8c5700, #f3b94d);
+  --accent-ink-strong: light-dark(#7d4d00, #ffcf73);
+  --accent-icon: light-dark(#e88f00, #f3b94d);
+  --accent-soft: light-dark(rgb(239 180 69 / 0.24), rgb(243 185 77 / 0.13));
+  --accent-ring: light-dark(rgb(190 122 14 / 0.65), rgb(243 185 77 / 0.55));
+  --claim: light-dark(#d02443, #ef4058);
+  --wish: light-dark(#a86200, #ffac33);
+  --kakera: light-dark(#4a59cc, #90a0f0);
+  --card: light-dark(#fbfcff, #141c34);
+  --online: light-dark(#23935a, #4fc38a);
   --discord: #5865f2;
   --discord-hover: #4954d9;
-  --panel: rgb(7 11 25 / 0.55);
-  --danger: #ff8a8a;
-  --danger-soft: rgb(255 120 120 / 0.1);
+  --mention: light-dark(#3d48c4, #c4c8f9);
+  --bar: light-dark(rgb(246 249 255 / 0.95), rgb(10 16 34 / 0.94));
+  --sheet: light-dark(#ffffff, #1a2240);
+  --halo: light-dark(#eef2fc, transparent);
+  --panel: light-dark(rgb(255 255 255 / 0.66), rgb(7 11 25 / 0.55));
+  --danger: light-dark(#c22b40, #ff8a8a);
+  --on-danger: light-dark(#ffffff, #2a0a0c);
+  --danger-soft: light-dark(rgb(208 40 66 / 0.09), rgb(255 120 120 / 0.1));
+  --backdrop: light-dark(rgb(50 62 116 / 0.36), rgb(5 8 18 / 0.62));
+  --shadow: 0 18px 40px -20px color-mix(in srgb, var(--shade) 75%, transparent);
+}
 
+:root {
   --radius-sm: 8px;
   --radius: 14px;
   --radius-lg: 22px;
-  --shadow: 0 18px 40px -20px rgb(0 0 0 / 0.75);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   --font: "M PLUS Rounded 1c", ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -44,10 +66,302 @@
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
 }
 
+/* Registered, so switching themes eases them on the root and everything drawn with them follows. */
+@property --bg {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --bg-glow-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --bg-glow-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --shade {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --surface-hover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --page-surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --page-surface-hover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --surface-strong {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --popover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --popover-solid {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --border-strong {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --text-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --text-faint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent-strong {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent-ink-strong {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent-icon {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --accent-ring {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --claim {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --wish {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --kakera {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --online {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --mention {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --bar {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --sheet {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --halo {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --panel {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --danger {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --on-danger {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --danger-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --backdrop {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+/* Text crosses its panel's colour halfway, so it changes quickly there. */
+:root[data-switching] {
+  transition:
+    --bg 700ms ease-in-out,
+    --bg-glow-1 700ms ease-in-out,
+    --bg-glow-2 700ms ease-in-out,
+    --tint 700ms ease-in-out,
+    --shade 700ms ease-in-out,
+    --surface 700ms ease-in-out,
+    --surface-hover 700ms ease-in-out,
+    --page-surface 700ms ease-in-out,
+    --page-surface-hover 700ms ease-in-out,
+    --surface-strong 700ms ease-in-out,
+    --popover 700ms ease-in-out,
+    --popover-solid 700ms ease-in-out,
+    --border 700ms ease-in-out,
+    --border-strong 700ms ease-in-out,
+    --accent 700ms ease-in-out,
+    --accent-strong 700ms ease-in-out,
+    --accent-soft 700ms ease-in-out,
+    --accent-ring 700ms ease-in-out,
+    --card 700ms ease-in-out,
+    --online 700ms ease-in-out,
+    --bar 700ms ease-in-out,
+    --sheet 700ms ease-in-out,
+    --halo 700ms ease-in-out,
+    --panel 700ms ease-in-out,
+    --danger-soft 700ms ease-in-out,
+    --backdrop 700ms ease-in-out,
+    --text 100ms linear 300ms,
+    --text-muted 100ms linear 300ms,
+    --text-faint 100ms linear 300ms,
+    --accent-ink 100ms linear 300ms,
+    --accent-ink-strong 100ms linear 300ms,
+    --accent-icon 100ms linear 300ms,
+    --claim 100ms linear 300ms,
+    --wish 100ms linear 300ms,
+    --kakera 100ms linear 300ms,
+    --mention 100ms linear 300ms,
+    --danger 100ms linear 300ms,
+    --on-danger 100ms linear 300ms;
+}
+
+:root[data-switching] *,
+:root[data-switching] *::before,
+:root[data-switching] *::after {
+  transition: none !important;
+}
+
+:root[data-switching] .theme-picker::before {
+  transition: translate 320ms cubic-bezier(0.34, 1.4, 0.64, 1) !important;
+}
+
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* The landing page is always the logo's night. */
+:root[data-theme="dark"],
+:root:has(.landing) {
+  color-scheme: dark;
 }
 
 * {
@@ -67,9 +381,7 @@ body {
   font-size: 15px;
   line-height: 1.5;
   color: var(--text);
-  background:
-    radial-gradient(1100px 620px at 12% -12%, var(--bg-glow-1), transparent 65%),
-    radial-gradient(900px 560px at 105% 0%, var(--bg-glow-2), transparent 60%), var(--bg);
+  background: var(--page);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -83,11 +395,31 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background-image:
-    radial-gradient(1.5px 1.5px at 20% 30%, rgb(255 255 255 / 0.22), transparent 60%),
-    radial-gradient(1px 1px at 70% 20%, rgb(255 255 255 / 0.18), transparent 60%),
-    radial-gradient(1.5px 1.5px at 45% 75%, rgb(255 255 255 / 0.14), transparent 60%),
-    radial-gradient(1px 1px at 85% 65%, rgb(255 255 255 / 0.16), transparent 60%),
-    radial-gradient(1px 1px at 10% 85%, rgb(255 255 255 / 0.12), transparent 60%);
+    radial-gradient(
+      1.5px 1.5px at 20% 30%,
+      color-mix(in srgb, var(--tint) 22%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      1px 1px at 70% 20%,
+      color-mix(in srgb, var(--tint) 18%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      1.5px 1.5px at 45% 75%,
+      color-mix(in srgb, var(--tint) 14%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      1px 1px at 85% 65%,
+      color-mix(in srgb, var(--tint) 16%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      1px 1px at 10% 85%,
+      color-mix(in srgb, var(--tint) 12%, transparent),
+      transparent 60%
+    );
   background-size: 340px 340px;
   mask-image: linear-gradient(to bottom, black, transparent 85%);
 }
@@ -116,7 +448,7 @@ code {
   font-size: 0.9em;
   padding: 0.1em 0.35em;
   border-radius: 5px;
-  background: rgb(255 255 255 / 0.07);
+  background: color-mix(in srgb, var(--tint) 7%, transparent);
 }
 
 :focus-visible {
@@ -197,7 +529,7 @@ code {
 }
 
 .button--danger {
-  color: #2a0a0c;
+  color: var(--on-danger);
   background: var(--danger);
 }
 
@@ -209,6 +541,14 @@ code {
   color: var(--text-muted);
   border-color: var(--border-strong);
   background: transparent;
+}
+
+:where(.app__page) .button--ghost {
+  background: var(--surface);
+}
+
+.app__page .notice--error {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
 }
 
 .button--ghost:not(:disabled):hover {
@@ -231,7 +571,7 @@ code {
 .notice--error {
   color: var(--danger);
   background: var(--danger-soft);
-  border: 1px solid rgb(255 120 120 / 0.2);
+  border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
 .page-loading {
@@ -1080,6 +1420,83 @@ code {
   overflow-x: clip;
 }
 
+/* 100lvh, so a phone's address bar sliding away does not resize (and redraw) it. */
+.app-background {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100vw;
+  height: 100lvh;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app-background__canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* Holding the left button on the backdrop clears the page off it (`src/background/peek.ts`). */
+.app__main {
+  transition: opacity 240ms var(--ease);
+}
+
+.sidebar,
+.drawer-bar {
+  transition: translate 320ms var(--ease);
+}
+
+:root[data-peeking] {
+  user-select: none;
+}
+
+:root[data-peeking] :is(.app__main, .back-to-top, .copy-notice) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms var(--ease);
+}
+
+:root[data-peeking] :is(.sidebar, .drawer-bar) {
+  pointer-events: none;
+  transition: translate 480ms var(--ease);
+}
+
+:root[data-peeking] .sidebar {
+  translate: calc(-100% - 48px) 0;
+}
+
+:root[data-peeking] .drawer-bar {
+  translate: 0 -110%;
+}
+
+/* Nearly solid here, or the magic circle would show through the text on them. */
+.app__page {
+  --surface: var(--page-surface);
+  --surface-hover: var(--page-surface-hover);
+}
+
+/* Text straight on the backdrop: a halo of the page's own colour keeps the circle's lines off it. */
+.collection__stats,
+.pagination__page,
+.pagination__gap,
+.server-config__lead,
+.trade-back,
+.trade-confirm__hint,
+.trade-head__status,
+.trade-picker__note,
+.trade-section__title,
+.trading-head__note {
+  text-shadow:
+    0 0 2px var(--bg),
+    0 0 4px var(--bg),
+    0 0 10px var(--bg),
+    0 0 1px var(--halo),
+    0 0 3px var(--halo),
+    0 0 5px var(--halo),
+    0 0 8px var(--halo);
+}
+
 .app__main {
   min-width: 0;
   padding: 32px clamp(20px, 3vw, 44px) 64px;
@@ -1102,6 +1519,7 @@ code {
   border: 1px solid var(--border);
   border-radius: 26px;
   background: var(--panel);
+  backdrop-filter: blur(6px);
   box-shadow: var(--shadow);
 }
 
@@ -1392,7 +1810,7 @@ a.switcher__option:focus-visible {
 }
 
 .server-tabs__tab[aria-current="page"] .server-tabs__icon {
-  stroke: var(--accent);
+  stroke: var(--accent-icon);
 }
 
 .drawer-bar,
@@ -1417,7 +1835,7 @@ a.switcher__option:focus-visible {
     align-items: center;
     justify-content: space-between;
     padding: 10px 16px;
-    background: rgb(10 16 34 / 0.94);
+    background: var(--bar);
   }
 
   .drawer-bar__home {
@@ -1463,7 +1881,7 @@ a.switcher__option:focus-visible {
     display: block;
     padding: 0;
     border: 0;
-    background: rgb(5 8 18 / 0.62);
+    background: var(--backdrop);
     opacity: 0;
     visibility: hidden;
     transition:
@@ -1486,6 +1904,7 @@ a.switcher__option:focus-visible {
     margin: 0;
     border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
     background: var(--popover-solid);
+    backdrop-filter: none;
     translate: -102% 0;
     visibility: hidden;
     transition:
@@ -1512,7 +1931,7 @@ a.switcher__option:focus-visible {
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tint) 10%, transparent);
 }
 
 .account {
@@ -1673,8 +2092,8 @@ a.switcher__option:focus-visible {
   border-radius: 0.8em;
   background: var(--card);
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.07),
-    0 1em 2em -1em rgb(0 0 0 / 0.6);
+    inset 0 0 0 1px color-mix(in srgb, var(--tint) 7%, transparent),
+    0 1em 2em -1em color-mix(in srgb, var(--shade) 60%, transparent);
   will-change: transform;
   transition:
     scale 220ms var(--ease),
@@ -1684,8 +2103,8 @@ a.switcher__option:focus-visible {
 a.server-card:hover {
   scale: 1.06;
   box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.12),
-    0 1.4em 2.6em -1em rgb(0 0 0 / 0.75);
+    inset 0 0 0 1px color-mix(in srgb, var(--tint) 12%, transparent),
+    0 1.4em 2.6em -1em color-mix(in srgb, var(--shade) 75%, transparent);
 }
 
 /* The server's own icon, blurred into the light behind its card. */
@@ -1723,7 +2142,7 @@ a.server-card:hover .server-card__light {
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 0.5em;
-  box-shadow: 0 0.6em 1.2em -0.6em rgb(0 0 0 / 0.7);
+  box-shadow: 0 0.6em 1.2em -0.6em color-mix(in srgb, var(--shade) 70%, transparent);
 }
 
 .server-card .server-card__art {
@@ -1966,9 +2385,9 @@ a.server-card:hover .server-card__light {
   color: var(--text);
   background: var(--popover-solid);
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.05),
-    0 30px 60px -24px rgb(0 0 0 / 0.8),
-    0 0 0 1px rgb(0 0 0 / 0.2);
+    inset 0 1px 0 color-mix(in srgb, var(--tint) 5%, transparent),
+    0 30px 60px -24px color-mix(in srgb, var(--shade) 80%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--shade) 20%, transparent);
   opacity: 0;
   scale: 0.96;
   translate: 0 10px;
@@ -1995,7 +2414,7 @@ a.server-card:hover .server-card__light {
 }
 
 .dialog::backdrop {
-  background: rgb(5 8 18 / 0.62);
+  background: var(--backdrop);
   opacity: 0;
   transition:
     opacity 420ms var(--ease),
@@ -2124,7 +2543,7 @@ a.server-card:hover .server-card__light {
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 800;
-  color: var(--accent-strong);
+  color: var(--accent-ink-strong);
   background: var(--accent-soft);
 }
 
@@ -2172,7 +2591,7 @@ a.server-card:hover .server-card__light {
 }
 
 .changelog__body a {
-  color: var(--accent);
+  color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -2288,7 +2707,7 @@ a.server-card:hover .server-card__light {
   height: 18px;
   border-radius: 50%;
   background: var(--text-muted);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 0.35);
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--shade) 35%, transparent);
   transition:
     translate 200ms cubic-bezier(0.34, 1.4, 0.64, 1),
     background-color 180ms var(--ease);
@@ -2310,6 +2729,96 @@ a.server-card:hover .server-card__light {
   outline-offset: 2px;
 }
 
+.setting--theme {
+  margin: 0;
+  padding-inline: 0;
+  border-inline: 0;
+  border-bottom: 0;
+}
+
+/* Three pills in a trough; a brass one slides under the choice. */
+.theme-picker {
+  --choice: 0;
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.theme-picker[data-theme-choice="light"] {
+  --choice: 1;
+}
+
+.theme-picker[data-theme-choice="dark"] {
+  --choice: 2;
+}
+
+.theme-picker::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 14px -4px var(--accent);
+  translate: calc(var(--choice) * 100%) 0;
+  transition: translate 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.theme-picker__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 180ms var(--ease);
+}
+
+.theme-picker__option:hover {
+  color: var(--text);
+}
+
+.theme-picker__option:has(:checked) {
+  color: #1b1405;
+}
+
+.theme-picker__option:has(:focus-visible) {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+.theme-picker__option svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 460px) {
+  .setting--theme {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+}
+
 .setting--slider {
   flex-direction: column;
   align-items: stretch;
@@ -2326,7 +2835,7 @@ a.server-card:hover .server-card__light {
 .setting__value {
   font-size: 0.86rem;
   font-weight: 800;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* A stepped slider between a small and a large card. The rail is drawn under a transparent native
@@ -2436,7 +2945,7 @@ a.server-card:hover .server-card__light {
   background: var(--text);
   box-shadow:
     0 0 0 4px var(--accent-soft),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
   appearance: none;
   transition:
     scale 180ms var(--ease),
@@ -2451,7 +2960,7 @@ a.server-card:hover .server-card__light {
   background: var(--text);
   box-shadow:
     0 0 0 4px var(--accent-soft),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
   transition:
     scale 180ms var(--ease),
     box-shadow 180ms var(--ease);
@@ -2471,14 +2980,14 @@ a.server-card:hover .server-card__light {
   box-shadow:
     0 0 0 2px var(--popover-solid),
     0 0 0 4px var(--accent-ring),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
 }
 
 .size-slider__input:focus-visible::-moz-range-thumb {
   box-shadow:
     0 0 0 2px var(--popover-solid),
     0 0 0 4px var(--accent-ring),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
 }
 
 /* Three steps on a rail; the brass line grows to the step reached. */
@@ -2560,7 +3069,7 @@ a.server-card:hover .server-card__light {
 }
 
 .sync-stepper__step[data-state="current"] {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .sync-stepper__step[data-state="current"] .sync-stepper__dot {
@@ -2672,7 +3181,7 @@ a.server-card:hover .server-card__light {
   padding: 12px 14px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: rgb(0 0 0 / 0.18);
+  background: color-mix(in srgb, var(--shade) 18%, transparent);
   user-select: none;
 }
 
@@ -2718,7 +3227,7 @@ a.server-card:hover .server-card__light {
   border-radius: 3px;
   font-family: var(--font);
   font-weight: 600;
-  color: color-mix(in srgb, var(--discord), white 65%);
+  color: var(--mention);
   background: color-mix(in srgb, var(--discord), transparent 70%);
 }
 
@@ -2736,7 +3245,7 @@ a.server-card:hover .server-card__light {
   border-radius: 999px;
   font-size: 0.8rem;
   font-weight: 800;
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--accent-soft);
   opacity: 0;
   scale: 0.4;
@@ -2789,7 +3298,7 @@ a.server-card:hover .server-card__light {
   height: 4px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.06);
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
 }
 
 .countdown__fill {
@@ -2831,7 +3340,7 @@ a.server-card:hover .server-card__light {
   border: 1px solid var(--border-strong);
   border-left: 3px solid var(--accent);
   border-radius: 6px;
-  background: #1a2240;
+  background: var(--sheet);
   box-shadow: var(--shadow);
 }
 
@@ -2864,13 +3373,13 @@ a.server-card:hover .server-card__light {
   grid-column: 1;
   height: 5px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.2);
+  background: color-mix(in srgb, var(--tint) 20%, transparent);
 }
 
 .page-sheet__title {
   width: 80%;
   height: 7px;
-  background: rgb(255 255 255 / 0.42);
+  background: color-mix(in srgb, var(--tint) 42%, transparent);
 }
 
 .page-sheet__line:nth-of-type(2) {
@@ -2933,7 +3442,7 @@ a.server-card:hover .server-card__light {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: rgb(255 255 255 / 0.1);
+  background: color-mix(in srgb, var(--tint) 10%, transparent);
   transition:
     background-color 220ms var(--ease),
     scale 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -2951,7 +3460,7 @@ a.server-card:hover .server-card__light {
   height: 6px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.06);
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
 }
 
 .meter__fill {
@@ -3114,7 +3623,7 @@ a.server-card:hover .server-card__light {
   flex: 1;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: rgb(0 0 0 / 0.16);
+  background: color-mix(in srgb, var(--shade) 16%, transparent);
 }
 
 .sync-page[data-state="current"] .missing-names {
@@ -3235,7 +3744,7 @@ a.server-card:hover .server-card__light {
 }
 
 .back-to-top:hover {
-  background: color-mix(in srgb, var(--popover), white 6%);
+  background: color-mix(in srgb, var(--popover), var(--tint) 6%);
 }
 
 .back-to-top:active {
@@ -3254,7 +3763,7 @@ a.server-card:hover .server-card__light {
 }
 
 .back-to-top:hover svg {
-  stroke: var(--accent);
+  stroke: var(--accent-ink);
 }
 
 /* Rises from the bottom edge when a name is copied, then sinks away; each copy pops its content in
@@ -3324,7 +3833,7 @@ a.server-card:hover .server-card__light {
   width: 18px;
   height: 18px;
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--accent-ink);
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -3357,7 +3866,7 @@ a.server-card:hover .server-card__light {
 }
 
 .copy-notice__name--new {
-  color: var(--accent-strong);
+  color: var(--accent-ink-strong);
   animation: fade-in 320ms var(--ease) 80ms both;
 }
 
@@ -3477,7 +3986,7 @@ a.server-card:hover .server-card__light {
 }
 
 .collection-search--open .collection-search__icon {
-  stroke: var(--accent);
+  stroke: var(--accent-ink);
   animation: search-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -3691,7 +4200,7 @@ a.server-card:hover .server-card__light {
   height: 16px;
   flex: none;
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--accent-ink);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -3747,7 +4256,7 @@ a.server-card:hover .server-card__light {
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--accent-soft);
 }
 
@@ -3862,7 +4371,7 @@ a.server-card:hover .server-card__light {
 
 .member-picker__add:not([aria-disabled="true"]):hover,
 .member-picker__add:not([aria-disabled="true"]):focus-visible {
-  color: var(--accent);
+  color: var(--accent-ink);
   border-color: var(--accent-ring);
   background: var(--accent-soft);
 }
@@ -3910,7 +4419,7 @@ a.server-card:hover .server-card__light {
 }
 
 .add-member-dialog__search:focus-within .add-member-dialog__search-icon {
-  stroke: var(--accent);
+  stroke: var(--accent-ink);
 }
 
 .add-member-dialog__search .add-member-dialog__find {
@@ -4492,7 +5001,7 @@ a.server-card:hover .server-card__light {
   background: var(--text);
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--kakera) 18%, transparent),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
   cursor: pointer;
   pointer-events: auto;
   appearance: none;
@@ -4507,7 +5016,7 @@ a.server-card:hover .server-card__light {
   background: var(--text);
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--kakera) 18%, transparent),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
   cursor: pointer;
   pointer-events: auto;
   transition: scale 180ms var(--ease);
@@ -4527,14 +5036,14 @@ a.server-card:hover .server-card__light {
   box-shadow:
     0 0 0 2px var(--popover-solid),
     0 0 0 4px var(--accent-ring),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
 }
 
 .kakera-slider__input:focus-visible::-moz-range-thumb {
   box-shadow:
     0 0 0 2px var(--popover-solid),
     0 0 0 4px var(--accent-ring),
-    0 2px 6px rgb(0 0 0 / 0.45);
+    0 2px 6px color-mix(in srgb, var(--shade) 45%, transparent);
 }
 
 .series-filter__empty,
@@ -4580,13 +5089,13 @@ a.server-card:hover .server-card__light {
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text);
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   cursor: pointer;
   transition: background-color 150ms var(--ease);
 }
 
 .series-chip:hover {
-  background: color-mix(in srgb, var(--accent-soft), white 6%);
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
 }
 
 .series-chip:active {
@@ -4671,7 +5180,7 @@ a.server-card:hover .server-card__light {
   border-color: var(--accent-ring);
   font-weight: 800;
   color: var(--text);
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
 }
 
 .pagination__page:disabled {
@@ -4740,6 +5249,16 @@ a.server-card:hover .server-card__light {
 .collection-slot {
   position: relative;
   container-type: inline-size;
+  contain: layout size style;
+  aspect-ratio: 9 / 14;
+}
+
+/* Easing the colours would restyle every card off the screen on every frame. */
+@supports (overflow-clip-margin: 1px) {
+  :root[data-switching] .collection-slot {
+    content-visibility: auto;
+    overflow-clip-margin: 60px;
+  }
 }
 
 .collection-slot:hover {
@@ -4747,6 +5266,8 @@ a.server-card:hover .server-card__light {
 }
 
 .character-card {
+  color-scheme: dark;
+  color: var(--text);
   position: relative;
   display: block;
   aspect-ratio: 9 / 14;
@@ -4985,7 +5506,7 @@ a.server-card:hover .server-card__light {
 }
 
 .character-card__name[data-copied] {
-  color: var(--accent-strong);
+  color: var(--accent-ink-strong);
 }
 
 .character-card__name-text {
@@ -5015,7 +5536,7 @@ a.server-card:hover .server-card__light {
 
 .trading-head__link {
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .trading-head__link:hover {
@@ -5481,7 +6002,7 @@ a.server-card:hover .server-card__light {
 
 .envelope--front {
   fill: var(--accent);
-  filter: drop-shadow(0 -2px 5px rgb(0 0 0 / 0.28));
+  filter: drop-shadow(0 -2px 5px color-mix(in srgb, var(--shade) 28%, transparent));
 }
 
 .envelope__fold {
@@ -5572,7 +6093,7 @@ a.server-card:hover .server-card__light {
   width: 24cqmin;
   height: 16cqmin;
   border-radius: 8cqmin;
-  box-shadow: 0 2cqmin 5cqmin -1cqmin rgb(0 0 0 / 0.6);
+  box-shadow: 0 2cqmin 5cqmin -1cqmin color-mix(in srgb, var(--shade) 60%, transparent);
   transition: scale 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
@@ -5954,7 +6475,7 @@ a.server-card:hover .server-card__light {
   font-family: var(--font-display);
   font-size: 27cqmin;
   line-height: 1;
-  color: var(--accent-strong);
+  color: var(--accent-ink-strong);
   will-change: scale;
   animation: trade-missing-mark 450ms cubic-bezier(0.34, 1.6, 0.64, 1) 1750ms both;
 }
@@ -6071,7 +6592,7 @@ a.server-card:hover .server-card__light {
 }
 
 .trade-head__done {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .trade-announcement {
@@ -6136,7 +6657,6 @@ a.server-card:hover .server-card__light {
   font-family: inherit;
   font-size: 11cqi;
   text-align: left;
-  color: inherit;
 }
 
 button.trade-card {
@@ -6267,7 +6787,7 @@ button.trade-card .character-card__kakera {
   border-radius: 999px;
   font-size: 0.78rem;
   font-weight: 800;
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--accent-soft);
   animation: badge-pop 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -6309,7 +6829,7 @@ button.trade-card .character-card__kakera {
   aspect-ratio: 9 / 14;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
-  background: rgb(0 0 0 / 0.12);
+  background: color-mix(in srgb, var(--shade) 12%, transparent);
 }
 
 .trade-confirm {
@@ -6369,7 +6889,7 @@ button.trade-card .character-card__kakera {
 }
 
 .trade-countdown__ring {
-  stroke: var(--accent);
+  stroke: var(--accent-ink);
   stroke-dasharray: var(--left) 1;
 }
 
@@ -6378,7 +6898,7 @@ button.trade-card .character-card__kakera {
   font-size: 1.35rem;
   font-weight: 400;
   line-height: 1;
-  color: var(--accent);
+  color: var(--accent-ink);
   animation: trade-countdown-second 320ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 
@@ -6594,7 +7114,7 @@ main.standalone {
   font-family: var(--font-display);
   font-size: 3.5rem;
   line-height: 1;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .standalone__title {

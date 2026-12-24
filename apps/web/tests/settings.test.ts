@@ -21,6 +21,7 @@ describe("settings", () => {
       changelogPopup: true,
       rememberServer: true,
       saveViews: false,
+      theme: "system",
     });
   });
 
@@ -33,6 +34,7 @@ describe("settings", () => {
       changelogPopup: true,
       rememberServer: true,
       saveViews: true,
+      theme: "system",
     });
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual(readSettings());
   });
@@ -53,6 +55,7 @@ describe("settings", () => {
       changelogPopup: true,
       rememberServer: false,
       saveViews: false,
+      theme: "system",
     });
 
     localStorage.setItem(STORAGE_KEY, "{not json");
@@ -61,6 +64,7 @@ describe("settings", () => {
       changelogPopup: true,
       rememberServer: true,
       saveViews: false,
+      theme: "system",
     });
   });
 

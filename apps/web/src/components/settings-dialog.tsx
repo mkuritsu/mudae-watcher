@@ -3,7 +3,8 @@ import { useId, useLayoutEffect, useRef } from "react";
 
 import { forgetSavedViews } from "../collection/saved-view.ts";
 import { forgetLastServer } from "../last-server.ts";
-import { CARD_SIZES, updateSettings, useSettings } from "../settings.ts";
+import type { Settings } from "../settings.ts";
+import { CARD_SIZES, THEMES, updateSettings, useSettings } from "../settings.ts";
 import { isBackdropClick, useModal } from "./dialog.ts";
 
 type SettingsDialogProps = {
@@ -40,6 +41,12 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
         </button>
       </div>
       <div className="settings">
+        <ThemeSetting
+          theme={settings.theme}
+          onChange={(theme) => {
+            updateSettings({ theme });
+          }}
+        />
         <CardSizeSetting
           size={settings.cardSize}
           onChange={(cardSize) => {
@@ -81,6 +88,64 @@ export function SettingsDialog({ open, onClose }: SettingsDialogProps) {
         </SwitchSetting>
       </div>
     </dialog>
+  );
+}
+
+const THEME_OPTIONS = {
+  system: {
+    label: "System",
+    icon: <path d="M4 5h16v11H4zM9 20h6M12 16v4" />,
+  },
+  light: {
+    label: "Light",
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />
+      </>
+    ),
+  },
+  dark: {
+    label: "Dark",
+    icon: <path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2z" />,
+  },
+} as const;
+
+type ThemeSettingProps = {
+  theme: Settings["theme"];
+  onChange: (theme: Settings["theme"]) => void;
+};
+
+function ThemeSetting({ theme, onChange }: ThemeSettingProps) {
+  const name = useId();
+
+  return (
+    <fieldset className="setting setting--theme">
+      <legend className="visually-hidden">Theme</legend>
+      <span className="setting__label" aria-hidden="true">
+        Theme
+      </span>
+      <div className="theme-picker" data-theme-choice={theme}>
+        {THEMES.map((option) => (
+          <label className="theme-picker__option" key={option}>
+            <input
+              className="visually-hidden"
+              type="radio"
+              name={name}
+              value={option}
+              checked={option === theme}
+              onChange={() => {
+                onChange(option);
+              }}
+            />
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              {THEME_OPTIONS[option].icon}
+            </svg>
+            {THEME_OPTIONS[option].label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

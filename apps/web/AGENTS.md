@@ -14,7 +14,7 @@ These came up again and again while reviewing the landing page. Weigh every UI d
 
 - **Animation that means something.** Every animation has a job: it explains, guides attention or
   gives feedback ("use tasteful animations that make sense"). Nothing moves just to be busy, and
-  nothing loops for decoration.
+  nothing loops for decoration (the app's backdrop aside).
 - **Authenticity.** This is a Mudae site, so use the real thing: Mudae's own claim, wish and kakera
   icons, real character covers from mudae.net, real character and series names. Generic or drawn
   stand-ins were replaced as soon as the real assets were available.
@@ -45,13 +45,20 @@ scene with a magnifying glass. Mudae's own emoji supply the only other colours.
 Every colour is a token on `:root` in `src/styles.css`. Use the tokens, and add a new token rather than
 a one-off value in a component.
 
-- **Dark only** (`color-scheme: dark`). The page is deep midnight blue (`--bg`), lit by large, soft,
-  blurred glows (blue and violet), never by hard shapes or flat panels.
-- **Surfaces are translucent white** over the background (`--surface` 3.5%, `--surface-hover` 6.5%),
-  so they pick up the glow behind them. Borders are hairlines of white at 7–13%.
+- **Dark and light**, following the system unless Settings says otherwise. Every colour token is
+  `light-dark(light, dark)`: change both sides and look at both. Dark is a deep midnight blue (`--bg`), light a pale
+  morning blue, each lit by large, soft, blurred glows (blue and violet), never by hard shapes or flat panels.
+  The landing page is always dark, and so is what sits on character art (`color-scheme: dark` on the card).
+- **`--tint` and `--shade`**, mixed with `transparent`, make overlays and shadows that suit both themes. Never write white or
+  black ones for the interface.
+- **Surfaces are a translucent `--tint`** over the background (`--surface` 3.5%, `--surface-hover` 6.5%),
+  so they pick up the glow behind them. Borders are hairlines of the same, at 7–20%.
+  Not on logged-in pages: `.app__page` makes `--surface` and `--surface-hover` nearly solid, so the magic circle
+  never shows through what is read, and text straight on the backdrop gets a halo of `--bg`.
 - **Three text levels:** `--text` for content, `--text-muted` for descriptions and secondary text,
   `--text-faint` for metadata. Do not invent more greys.
-- **One accent: brass** (`--accent`, from the magnifying glass). Use it for emphasis, focus rings and
+- **One accent: brass** (`--accent`, from the magnifying glass; `--accent-ink` for text and icons, since brass is too pale to
+  read on light). Use it for emphasis, focus rings and
   highlights, sparingly. Do not introduce a second accent colour.
 - **Gameplay colours carry meaning:** `--claim` (red-pink, matching the 💖 icon), `--wish` (orange,
   matching ⭐) and `--kakera` (periwinkle, matching the crystal). Use them only for those concepts,
@@ -93,6 +100,11 @@ Both fonts are self-hosted (`@fontsource/*`, imported in `src/main.tsx`).
   beneath it.
 - **Subtle texture:** the background carries a faint snowfall of 1–1.5px dots, as in the logo. Texture
   stays at the edge of perception.
+- **The app's own backdrop:** logged-in pages sit over a pixel-art summoning circle, with a kakera crystal floating above it,
+  ordered-dithered in 3px squares: violet on midnight blue, or on paper by day. It is the one decoration that loops, and slowly:
+  light goes round the circle, the crystal bobs and a few motes rise. It dissolves in over the loading page's plain background,
+  square by square in dither order, and so does a change of theme. Only the backdrop dithers; the interface eases its colours.
+  The sidebar blurs it slightly (`backdrop-filter`), so its text stays easy to read.
 - **Scale as a unit.** A component shown at many sizes is sized in `em` from a single size variable,
   so it scales as a whole instead of having each property tuned per breakpoint.
 

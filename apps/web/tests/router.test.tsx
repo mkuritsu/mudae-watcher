@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { LATEST_VERSION } from "../src/changelog/read-version.ts";
 import { COVERS } from "../src/covers.ts";
 import { createAppRouter } from "../src/router.tsx";
+import { readSettings } from "../src/settings.ts";
 
 const user: User = {
   id: "80351110224678912",
@@ -403,6 +404,22 @@ describe("settings", () => {
       expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Settings" }));
+  });
+
+  it("follows the system's theme until another one is picked", async () => {
+    renderApp("/dashboard");
+    const dialog = await openSettings();
+    const checked = () =>
+      dialog
+        .getAllByRole<HTMLInputElement>("radio")
+        .filter((option) => option.checked)
+        .map((option) => option.value);
+    expect(checked()).toEqual(["system"]);
+
+    fireEvent.click(dialog.getByRole("radio", { name: "Light" }));
+
+    expect(checked()).toEqual(["light"]);
+    expect(readSettings().theme).toBe("light");
   });
 
   it("closes on a click outside it, but not inside it", async () => {

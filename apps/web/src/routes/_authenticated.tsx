@@ -2,6 +2,7 @@ import { createFileRoute, Link, Outlet, redirect, useLocation } from "@tanstack/
 import { useId, useState } from "react";
 
 import { useChangelog } from "../changelog/use-changelog.ts";
+import { AppBackground } from "../components/app-background.tsx";
 import { Brand } from "../components/brand.tsx";
 import { ChangelogDialog } from "../components/changelog-dialog.tsx";
 import { Sidebar } from "../components/sidebar.tsx";
@@ -37,6 +38,7 @@ function AppLayout() {
 
   return (
     <div className="app" data-drawer={open ? "" : undefined}>
+      <AppBackground />
       <header className="drawer-bar">
         <Link className="drawer-bar__home" to="/dashboard" aria-label="Mudae Watcher home">
           <Brand />
