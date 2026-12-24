@@ -2,6 +2,7 @@ import { foldText } from "@mudae-watcher/character-search";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { SeriesCount } from "../collection/browse.ts";
+import { isTouchScreen } from "../touch.ts";
 
 type SeriesFilterProps = {
   series: ReadonlyArray<SeriesCount>;
@@ -21,7 +22,9 @@ export function SeriesFilter({ series, enabled, onChange }: SeriesFilterProps) {
   }, [series, find]);
 
   useEffect(() => {
-    findRef.current?.focus();
+    if (!isTouchScreen()) {
+      findRef.current?.focus();
+    }
   }, []);
 
   function setAll(on: boolean) {

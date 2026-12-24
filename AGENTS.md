@@ -403,7 +403,8 @@ rather than code that fights them:
   without a value add nothing), "x of y" when filtered, like the character count.
   A card's name is a button that copies the character's unique name (`uniqueName` in the
   collection API), its series tag in parentheses as Mudae writes it on Discord (`discordName`): a click replaces what was copied, a shift-click adds
-  it after a `$`, or removes it if it was copied already (`src/collection/copy-names.ts`, tested;
+  it after a `$`, or removes it if it was copied already, and so does holding it on a touch screen (`src/collection/copy-names.ts`, tested; `use-hold.ts`, where the name
+  changes colour once held but is copied as the finger lifts, since browsers refuse the clipboard to a timer;
   `use-copy-names.ts` keeps the list across members). The names copied turn brass, a cursor tip
   says how, and a notice (`src/components/copy-notice.tsx`, a `role="status"` portalled into
   `<body>`) rises at the bottom centre with what was copied or removed, then sinks away.
@@ -446,8 +447,10 @@ rather than code that fights them:
   A trade offer (`offline`) goes to `trading/new?partner=…`, live trading (`online`) opens a room. Both are a "desk": the two collections on the left
   (`trade-picker.tsx`, one at a time, 24 to a page, the most kakera first; both share one sort and filters, never saved,
   so switching keeps them and only clears the search) and the two offers on the right
-  (`trade-offer.tsx`), above the picker on small screens. In a room the partner's collection is only
-  shown. `useTradingRoom` (`src/trading/use-trading-room.ts`) follows the room's socket and asks
+  (`trade-offer.tsx`), both laid out by `trade-desk.tsx`. At 1080px and narrower only the offers are on the page:
+  the first empty slot of each is a button that opens its owner's collection in a sheet from the bottom
+  (`trade-sheet.tsx`), which stays open while characters are picked. In a room the partner's collection is only
+  shown (on small screens, from an eye in place of the plus), and the countdown closes the sheet. `useTradingRoom` (`src/trading/use-trading-room.ts`) follows the room's socket and asks
   for the room before reconnecting, since one that expired refuses every connection.
   `src/trading/offers.ts` is the tested logic.
 - The Server Config tab (`servers/$guildId_.config.tsx`) holds what a server's admins set for everyone in it,
@@ -462,7 +465,8 @@ rather than code that fights them:
   which scales its narrowest column), whether sort and filters are saved (`saveView`/`restoreView`
   do nothing while off) and whether `/` opens the server seen last (`src/last-server.ts`; the
   index route's `beforeLoad` redirects there while it is still watched). Turning either memory off
-  forgets what it had saved. Modals share the `.dialog` styles.
+  forgets what it had saved. Modals share the `.dialog` styles. At 640px and narrower, Settings and the changelog are full-width sheets from the bottom, and
+  confirmations stack their buttons.
 - The changelog ("What’s new", `src/components/changelog-dialog.tsx`) lists the MDX files of
   `apps/web/changelog/`, newest first (`src/changelog/entries.ts`). **Only big new features
   get an entry. Never write one for bug fixes, tweaks or other small changes, even ones people will notice**; when
@@ -489,6 +493,8 @@ rather than code that fights them:
   `$mmkm` cancels the sync; after that, closing never cancels it, and the button then reopens it ("Syncing…", or "Sync finished" for a result not seen yet). Its open,
   close and docking are CSS transitions (`@starting-style`, `allow-discrete`). Progress bars grow
   by `scale`, from a `--progress` custom property.
+- Opening a menu, popover or dialog never focuses a text field on a touch screen (`isTouchScreen` in `src/touch.ts`),
+  since that opens the on-screen keyboard; with a mouse, popovers focus their search field.
 - All HTTP goes through `src/api.ts`, which parses responses with the `api-contract` schemas.
 - Styles live in `src/styles.css` (design tokens on `:root`, BEM-like class names). No inline `style`
   attributes or `style` props: the CSP in `public/_headers` only allows stylesheets. Values measured at

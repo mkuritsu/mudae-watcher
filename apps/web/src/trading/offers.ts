@@ -26,8 +26,8 @@ export function toggleOffered<T extends OfferedCharacter>(
   return isFull(offer) ? [...offer] : [...offer, character];
 }
 
-export function emptySlots(count: number): number {
-  const rows = Math.max(1, Math.ceil(count / SLOTS_PER_ROW));
+export function emptySlots(count: number, atLeast = 0): number {
+  const rows = Math.max(1, Math.ceil((count + atLeast) / SLOTS_PER_ROW));
   return rows * SLOTS_PER_ROW - count;
 }
 

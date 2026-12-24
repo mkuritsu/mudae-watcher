@@ -5502,11 +5502,21 @@ a.server-card:hover .server-card__light {
   color: inherit;
   background: none;
   cursor: pointer;
+  touch-action: manipulation;
   transition: color 220ms var(--ease);
 }
 
 .character-card__name[data-copied] {
   color: var(--accent-ink-strong);
+}
+
+/* Holding a name copies it, so it must not select the text around it. */
+@media (pointer: coarse) {
+  .character-card {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 
 .character-card__name-text {
@@ -6832,6 +6842,190 @@ button.trade-card .character-card__kakera {
   background: color-mix(in srgb, var(--shade) 12%, transparent);
 }
 
+.trade-offer__browse {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    color 150ms var(--ease),
+    background-color 150ms var(--ease);
+}
+
+.trade-offer__browse:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.trade-offer__browse:active {
+  translate: 0 1px;
+}
+
+.trade-offer__browse svg {
+  width: min(52%, 56px);
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.trade-offer__browse--adds svg {
+  width: min(84%, 96px);
+}
+
+/* A collection to pick from, risen from the bottom of a small screen. */
+.trade-sheet {
+  --sheet-height: 88dvh;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 720px;
+  height: var(--sheet-height);
+  max-height: none;
+  margin: 0 auto;
+  padding: 0;
+  border-width: 1px 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  opacity: 1;
+  scale: 1;
+  translate: 0 100%;
+  transition:
+    translate 420ms var(--ease),
+    overlay 420ms var(--ease) allow-discrete,
+    display 420ms var(--ease) allow-discrete;
+}
+
+.trade-sheet[open] {
+  display: flex;
+  flex-direction: column;
+  translate: 0 0;
+}
+
+@starting-style {
+  .trade-sheet[open] {
+    opacity: 1;
+    scale: 1;
+    translate: 0 100%;
+  }
+}
+
+.trade-sheet__header {
+  flex: none;
+  margin: 0;
+  padding: 18px 20px 10px 16px;
+}
+
+.trade-sheet__count {
+  margin-top: 2px;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.trade-sheet__body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.trade-sheet .collection-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 -16px 8px;
+  padding: 6px 16px 10px;
+  background: var(--popover-solid);
+}
+
+.trade-sheet .toolbar-popover__panel {
+  max-height: calc(var(--sheet-height) - 210px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.trade-sheet .trade-picker__note {
+  margin: 0 0 14px;
+}
+
+.trade-sheet__footer {
+  flex: none;
+  display: grid;
+  padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+
+/* On a phone, Settings and the changelog rise from the bottom too, across the whole screen. */
+@media (max-width: 640px) {
+  :is(.changelog-dialog, .settings-dialog) {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: 88dvh;
+    margin: 0;
+    padding: 20px 20px 0;
+    border-width: 1px 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    opacity: 1;
+    scale: 1;
+    translate: 0 100%;
+    transition:
+      translate 420ms var(--ease),
+      overlay 420ms var(--ease) allow-discrete,
+      display 420ms var(--ease) allow-discrete;
+  }
+
+  :is(.changelog-dialog, .settings-dialog)[open] {
+    display: flex;
+    flex-direction: column;
+    translate: 0 0;
+  }
+
+  @starting-style {
+    :is(.changelog-dialog, .settings-dialog)[open] {
+      opacity: 1;
+      scale: 1;
+      translate: 0 100%;
+    }
+  }
+
+  :is(.changelog-dialog, .settings-dialog) .dialog__header {
+    flex: none;
+    margin-bottom: 16px;
+  }
+
+  /* The answer that does something on top, as it is on the right elsewhere. */
+  .confirm-dialog__actions {
+    flex-direction: column-reverse;
+  }
+
+  .confirm-dialog__actions .button {
+    padding-block: 0.75em;
+  }
+
+  .changelog,
+  .settings {
+    min-height: 0;
+    max-height: none;
+    margin: 0 -20px;
+    padding: 4px 20px max(24px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (pointer: coarse) {
+  :root:has(:is(.trade-sheet, .changelog-dialog, .settings-dialog)[open]) {
+    overflow: hidden;
+  }
+}
+
 .trade-confirm {
   display: flex;
   flex-direction: column;
@@ -7035,13 +7229,10 @@ button.trade-card .character-card__kakera {
   min-width: 0;
 }
 
+/* `COMPACT_DESK` in `trade-desk.tsx` swaps the picker for a sheet at the same width. */
 @media (max-width: 1080px) {
   .trade-desk {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .trade-desk__offers {
-    order: -1;
   }
 }
 
@@ -7136,6 +7327,11 @@ main.standalone {
   .toolbar-popover__panel {
     left: 0;
     width: auto;
+  }
+
+  .trade-sheet .toolbar-popover__panel {
+    right: 16px;
+    left: 16px;
   }
 
   .guild-icon--lg {

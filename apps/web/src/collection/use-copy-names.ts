@@ -10,9 +10,9 @@ export type CopyNotice =
 
 const NOTICE_MS = 2600;
 
-// The unique names copied last, which a plain click replaces and a shift-click adds to or takes
-// from, and a notice of the last copy that hides itself after a moment (but stays rendered as it
-// fades out).
+// The unique names copied last, which a plain click replaces and a shift-click (or a hold) adds to
+// or takes from, and a notice of the last copy that hides itself after a moment (but stays rendered
+// as it fades out).
 export function useCopyNames() {
   const [names, setNames] = useState<ReadonlyArray<string>>([]);
   const [notice, setNotice] = useState<CopyNotice | null>(null);

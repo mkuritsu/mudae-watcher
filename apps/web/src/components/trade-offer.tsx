@@ -1,5 +1,4 @@
 import type { TradePerson } from "@mudae-watcher/api-contract";
-import type { ReactNode } from "react";
 import { useId, useRef } from "react";
 
 import { formatKakera, totalKakera } from "../collection/kakera.ts";
@@ -10,6 +9,12 @@ import type { OfferedCharacter } from "../trading/offers.ts";
 import { emptySlots, isFull } from "../trading/offers.ts";
 import { TradeCard } from "./trade-card.tsx";
 
+export type OfferBrowse = {
+  label: string;
+  adds: boolean;
+  onOpen: () => void;
+};
+
 type TradeOfferProps = {
   title: string;
   person: Pick<TradePerson, "displayName" | "avatarUrl">;
@@ -17,7 +22,7 @@ type TradeOfferProps = {
   online?: boolean | undefined;
   accepted?: boolean;
   onRemove?: ((character: OfferedCharacter) => void) | undefined;
-  children?: ReactNode;
+  browse?: OfferBrowse | undefined;
 };
 
 export function TradeOffer({
@@ -27,11 +32,12 @@ export function TradeOffer({
   online,
   accepted = false,
   onRemove,
-  children,
+  browse,
 }: TradeOfferProps) {
   const titleId = useId();
   const gridRef = useRef<HTMLUListElement>(null);
   useFlip(gridRef, characters);
+  const opener = browse?.adds && isFull(characters) ? undefined : browse;
 
   return (
     <section
@@ -82,11 +88,39 @@ export function TradeOffer({
             }
           />
         ))}
-        {Array.from({ length: emptySlots(characters.length) }, (_, index) => (
-          <li key={`empty-${index}`} className="trade-offer__empty" aria-hidden="true" />
-        ))}
+        {Array.from({ length: emptySlots(characters.length, opener ? 1 : 0) }, (_, index) =>
+          opener && index === 0 ? (
+            <li key="browse" className="trade-offer__empty">
+              <BrowseButton {...opener} />
+            </li>
+          ) : (
+            <li key={`empty-${index}`} className="trade-offer__empty" aria-hidden="true" />
+          ),
+        )}
       </ul>
-      {children}
     </section>
+  );
+}
+
+function BrowseButton({ label, adds, onOpen }: OfferBrowse) {
+  return (
+    <button
+      className={`trade-offer__browse${adds ? " trade-offer__browse--adds" : ""}`}
+      type="button"
+      aria-label={label}
+      aria-haspopup="dialog"
+      onClick={onOpen}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        {adds ? (
+          <path d="M12 5v14M5 12h14" />
+        ) : (
+          <>
+            <path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" />
+            <circle cx="12" cy="12" r="3" />
+          </>
+        )}
+      </svg>
+    </button>
   );
 }

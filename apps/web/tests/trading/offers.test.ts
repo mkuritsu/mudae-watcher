@@ -62,6 +62,14 @@ describe("emptySlots", () => {
   ])("completes the last row after %i characters with %i", (count, empty) => {
     expect(emptySlots(count)).toBe(empty);
   });
+
+  it.each([
+    [0, 4],
+    [3, 1],
+    [4, 4],
+  ])("leaves room for one more after %i characters with %i", (count, empty) => {
+    expect(emptySlots(count, 1)).toBe(empty);
+  });
 });
 
 describe("viewSides", () => {

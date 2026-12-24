@@ -113,6 +113,12 @@ class FakeSocket extends EventTarget {
   }
 }
 
+function onScreen(...matching: Array<string>) {
+  vi.stubGlobal("matchMedia", (query: string) =>
+    Object.assign(new EventTarget(), { matches: matching.includes(query) }),
+  );
+}
+
 function manage() {
   routes.set("GET /api/guilds", () => Response.json({ guilds: [{ ...guild, canManage: true }] }));
 }
@@ -126,6 +132,7 @@ beforeEach(() => {
   bodies = new Map();
   FakeSocket.instances.length = 0;
   vi.stubGlobal("WebSocket", FakeSocket);
+  onScreen();
   routes = new Map([
     ["GET /api/me", () => Response.json({ user: nelly })],
     ["GET /api/guilds", () => Response.json({ guilds: [guild] })],
@@ -378,6 +385,7 @@ describe("trade offers", () => {
     renderApp(`${page}/new?partner=${rem.id}`);
 
     fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find a series" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Re:Zero/ }));
     showCollection("Rem’s collection");
     expect(pickable()).toStrictEqual(["Add Aqua", "Add Makoto"]);
@@ -438,6 +446,51 @@ describe("trade offers", () => {
       expect(within(gives).queryByRole("button", { name: "Remove Emilia" })).toBeNull();
     });
     expect(within(gives).getByRole("button", { name: "Remove Beatrice" })).toBeTruthy();
+  });
+});
+
+describe("trade offers on a small screen", () => {
+  beforeEach(() => {
+    onScreen("(max-width: 1080px)", "(pointer: coarse)");
+  });
+
+  it("pick several characters from a sheet that stays open", async () => {
+    renderApp(`${page}/new?partner=${rem.id}`);
+    const add = await screen.findByRole("button", { name: "Add from your collection" });
+    expect(screen.queryByRole("button", { name: "Add Emilia" })).toBeNull();
+
+    fireEvent.click(add);
+    const sheet = within(screen.getByRole("dialog", { name: "Your collection" }));
+    expect(sheet.queryByRole("button", { name: "Add Ram" })).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Add Emilia" }));
+    fireEvent.click(sheet.getByRole("button", { name: "Add Beatrice" }));
+    expect(sheet.getByRole("status").textContent).toBe("2 characters in the trade");
+    fireEvent.click(sheet.getByRole("button", { name: "Done" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const gives = within(screen.getByRole("region", { name: "You give" }));
+    expect(gives.getByRole("button", { name: "Remove Emilia" })).toBeTruthy();
+    expect(gives.getByRole("button", { name: "Remove Beatrice" })).toBeTruthy();
+  });
+
+  it("open the other person's collection from their offer", async () => {
+    renderApp(`${page}/new?partner=${rem.id}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add from Rem’s collection" }));
+
+    const sheet = within(screen.getByRole("dialog", { name: "Rem’s collection" }));
+    expect(sheet.getByRole("button", { name: "Add Ram" })).toBeTruthy();
+    expect(sheet.queryByRole("button", { name: "Add Emilia" })).toBeNull();
+  });
+
+  it("leave the keyboard closed until a search field is tapped", async () => {
+    renderApp(`${page}/new?partner=${rem.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Add from your collection" }));
+
+    fireEvent.click(button("Filters"));
+
+    const find = screen.getByRole("searchbox", { name: "Find a series" });
+    expect(document.activeElement).not.toBe(find);
   });
 });
 
@@ -574,6 +627,29 @@ describe("live trading", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Rem’s collection" }));
     await screen.findByText(/Only Rem can add these/);
     expect(screen.queryByRole("button", { name: "Add Ram" })).toBeNull();
+  });
+
+  it("only show the other person's collection on a small screen", async () => {
+    onScreen("(max-width: 1080px)");
+    await enter();
+
+    fireEvent.click(button("See Rem’s collection"));
+
+    const sheet = within(screen.getByRole("dialog", { name: "Rem’s collection" }));
+    expect(sheet.getByText(/Only Rem can add these/)).toBeTruthy();
+    expect(sheet.queryByRole("button", { name: "Add Ram" })).toBeNull();
+  });
+
+  it("put the sheet away for the countdown", async () => {
+    onScreen("(max-width: 1080px)");
+    const socket = await enter();
+    socket.receive({ type: "room", room: ready });
+    fireEvent.click(button("See Rem’s collection"));
+
+    socket.receive({ type: "room", room: { ...ready, tradeInMs: 3000 } });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("You both accepted")).toBeTruthy();
   });
 
   it("show who is there and accept the offers as they were shown", async () => {

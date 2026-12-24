@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { ClaimIcon } from "../landing/mudae-icons.tsx";
 import { matchesName } from "../members/roster.ts";
 import { possessive } from "../sync/progress.ts";
+import { isTouchScreen } from "../touch.ts";
 import { AddMemberDialog } from "./add-member-dialog.tsx";
 import { CursorTip } from "./cursor-tip.tsx";
 import { usePopover } from "./use-popover.ts";
@@ -45,7 +46,7 @@ export function MemberPicker({ guild, members, viewerId, selected }: MemberPicke
     if (!open) {
       return;
     }
-    if (findRef.current) {
+    if (findRef.current && !isTouchScreen()) {
       findRef.current.focus();
     } else {
       panelRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();

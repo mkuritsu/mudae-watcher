@@ -7,10 +7,9 @@ import { ServerPage } from "../../../components/server-page.tsx";
 import { TradeAnnouncement } from "../../../components/trade-announcement.tsx";
 import { TradeChat } from "../../../components/trade-chat.tsx";
 import { TradeCountdown } from "../../../components/trade-countdown.tsx";
+import { TradeDesk } from "../../../components/trade-desk.tsx";
 import { TradeNotFound } from "../../../components/trade-not-found.tsx";
-import { TradeOffer } from "../../../components/trade-offer.tsx";
 import { TradeHead } from "../../../components/trade-page.tsx";
-import { TradePicker } from "../../../components/trade-picker.tsx";
 import { loadCollection, loadGuild, loadTradingRoom } from "../../../session.ts";
 import { formatCountdown } from "../../../sync/progress.ts";
 import { viewSides } from "../../../trading/offers.ts";
@@ -185,85 +184,76 @@ function OpenRoom({ guildId, feed, viewerId }: RoomViewProps) {
   };
 
   return (
-    <div className="trade-desk">
-      <TradePicker
-        guildId={guildId}
-        sides={[
-          {
-            name: null,
-            userId: viewerId,
-            offer: own.characters,
-            onToggle: connected ? toggle : undefined,
-          },
-          {
-            name: displayName,
-            userId: other.person.id,
-            offer: other.characters,
-            locked: `Only ${displayName} can add these. Ask for the ones you want in the chat.`,
-          },
-        ]}
-      />
-      <div className="trade-desk__offers">
-        <TradeOffer
-          title="You give"
-          person={own.person}
-          characters={own.characters}
-          online={connected}
-          accepted={own.accepted}
-          onRemove={connected ? toggle : undefined}
-        />
-        <TradeOffer
-          title="You get"
-          person={other.person}
-          characters={other.characters}
-          online={other.online}
-          accepted={other.accepted}
-        />
-        <div className="trade-confirm">
-          {problem ? (
-            <p className="notice notice--error" role="alert" key={problem.id}>
-              {problemMessages[problem.problem]}
-            </p>
-          ) : null}
-          {tradeAt === null ? null : (
-            <TradeCountdown tradeAt={tradeAt} connected={connected} onTakeBack={takeBack} />
-          )}
-          <p className="trade-confirm__hint" role="status">
-            {acceptHint({ ready, accepted: own.accepted, theirs: other.accepted, displayName })}
+    <TradeDesk
+      guildId={guildId}
+      closing={tradeAt !== null}
+      sides={[
+        {
+          title: "You give",
+          person: own.person,
+          online: connected,
+          accepted: own.accepted,
+          name: null,
+          userId: viewerId,
+          offer: own.characters,
+          onToggle: connected ? toggle : undefined,
+        },
+        {
+          title: "You get",
+          person: other.person,
+          online: other.online,
+          accepted: other.accepted,
+          name: displayName,
+          userId: other.person.id,
+          offer: other.characters,
+          locked: `Only ${displayName} can add these. Ask for the ones you want in the chat.`,
+        },
+      ]}
+    >
+      <div className="trade-confirm">
+        {problem ? (
+          <p className="notice notice--error" role="alert" key={problem.id}>
+            {problemMessages[problem.problem]}
           </p>
-          {own.accepted ? (
-            <button
-              className="button button--ghost"
-              type="button"
-              disabled={!connected}
-              onClick={takeBack}
-            >
-              Take back
-            </button>
-          ) : (
-            <button
-              className="button button--primary"
-              type="button"
-              disabled={!ready || !connected}
-              onClick={() => {
-                send({ type: "accept", revision: room.revision });
-              }}
-            >
-              Accept trade
-            </button>
-          )}
-        </div>
-        <TradeChat
-          messages={messages}
-          own={own.person}
-          other={other.person}
-          connected={connected}
-          onSend={(text) => {
-            send({ type: "say", text });
-          }}
-        />
+        ) : null}
+        {tradeAt === null ? null : (
+          <TradeCountdown tradeAt={tradeAt} connected={connected} onTakeBack={takeBack} />
+        )}
+        <p className="trade-confirm__hint" role="status">
+          {acceptHint({ ready, accepted: own.accepted, theirs: other.accepted, displayName })}
+        </p>
+        {own.accepted ? (
+          <button
+            className="button button--ghost"
+            type="button"
+            disabled={!connected}
+            onClick={takeBack}
+          >
+            Take back
+          </button>
+        ) : (
+          <button
+            className="button button--primary"
+            type="button"
+            disabled={!ready || !connected}
+            onClick={() => {
+              send({ type: "accept", revision: room.revision });
+            }}
+          >
+            Accept trade
+          </button>
+        )}
       </div>
-    </div>
+      <TradeChat
+        messages={messages}
+        own={own.person}
+        other={other.person}
+        connected={connected}
+        onSend={(text) => {
+          send({ type: "say", text });
+        }}
+      />
+    </TradeDesk>
   );
 }
 

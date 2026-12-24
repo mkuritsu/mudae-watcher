@@ -254,6 +254,25 @@ function renderApp(path: string) {
   return router;
 }
 
+const touchAt = (clientX: number, clientY: number) => ({ touches: [{ clientX, clientY }] });
+
+async function openNames() {
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  renderApp(`/servers/${harem.id}/collection`);
+  const collection = await screen.findByRole("region", { name: "Your collection" });
+  const some = within(collection).getByRole("button", { name: "Some Character" });
+  const another = within(collection).getByRole("button", { name: "Another Character" });
+  vi.useFakeTimers();
+  return { writeText, some, another };
+}
+
+function hold(name: HTMLElement, ms: number) {
+  fireEvent.touchStart(name, touchAt(50, 50));
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
 describe("landing page", () => {
   it("offers a Discord login to visitors", async () => {
     loggedOut();
@@ -724,6 +743,45 @@ describe("server page", () => {
     expect(writeText).toHaveBeenLastCalledWith("Another Character");
     expect(another.hasAttribute("data-copied")).toBe(true);
     writeText.mockRestore();
+  });
+
+  describe("holding a name on a touch screen", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it("adds it to the names copied, or removes it, as the finger lifts", async () => {
+      const { writeText, some, another } = await openNames();
+      fireEvent.click(some);
+
+      hold(another, 400);
+      expect(another.hasAttribute("data-copied")).toBe(true);
+      expect(fireEvent.contextMenu(another)).toBe(false);
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(fireEvent.touchEnd(another)).toBe(false);
+      expect(writeText).toHaveBeenLastCalledWith("Some Character (SS)$Another Character");
+
+      hold(some, 400);
+      fireEvent.touchEnd(some);
+      expect(writeText).toHaveBeenLastCalledWith("Another Character");
+    });
+
+    it("leaves a tap, and a scroll that starts on a name, alone", async () => {
+      const { writeText, some } = await openNames();
+
+      hold(some, 399);
+      expect(fireEvent.touchEnd(some)).toBe(true);
+      hold(some, 200);
+      fireEvent.touchMove(some, touchAt(50, 80));
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(fireEvent.touchEnd(some)).toBe(true);
+
+      expect(writeText).not.toHaveBeenCalled();
+      expect(fireEvent.contextMenu(some)).toBe(true);
+    });
   });
 
   it("says so when a name could not be copied", async () => {

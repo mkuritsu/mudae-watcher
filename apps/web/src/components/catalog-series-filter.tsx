@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { mostUsedSeries, recordSeriesUse } from "../catalog/series-history.ts";
 import { catalogSeriesQuery } from "../queries.ts";
+import { isTouchScreen } from "../touch.ts";
 import { useDebounced } from "../use-debounced.ts";
 
 type CatalogSeriesFilterProps = {
@@ -31,7 +32,9 @@ export function CatalogSeriesFilter({ selected, onChange }: CatalogSeriesFilterP
   const unlisted = found ? found.total - found.series.length : 0;
 
   useEffect(() => {
-    findRef.current?.focus();
+    if (!isTouchScreen()) {
+      findRef.current?.focus();
+    }
   }, []);
 
   function toggleSeries(name: string) {

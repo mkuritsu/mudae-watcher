@@ -17,7 +17,7 @@ const PAGE_SIZE = 24;
 
 const DEFAULT_SORT: SortKey = "kakera";
 
-const INITIAL_VIEW: CollectionView = {
+export const INITIAL_VIEW: CollectionView = {
   query: "",
   sort: undefined,
   order: undefined,
@@ -31,70 +31,95 @@ export type PickerSide = {
   name: string | null;
   userId: string;
   offer: ReadonlyArray<OfferedCharacter>;
-  onToggle?: ((character: CollectionCharacter) => void) | undefined;
+  onToggle?: ((character: OfferedCharacter) => void) | undefined;
   locked?: string | undefined;
 };
 
-type TradePickerProps = {
+export type PickerProps = {
   guildId: string;
   sides: readonly [PickerSide, PickerSide];
+  shown: number;
+  view: CollectionView;
+  onViewChange: Dispatch<SetStateAction<CollectionView>>;
 };
 
-export function TradePicker({ guildId, sides }: TradePickerProps) {
-  const [shown, setShown] = useState(0);
-  const [view, setView] = useState(INITIAL_VIEW);
+type TradePickerProps = PickerProps & { onShow: (index: number) => void };
+
+export function collectionTitle({ name }: PickerSide): string {
+  return name === null ? "Your collection" : `${possessive(name)} collection`;
+}
+
+export function TradePicker({ onShow, ...picker }: TradePickerProps) {
   const name = useId();
+
+  return (
+    <section className="trade-picker" aria-label="Collections">
+      <div className="segments trade-picker__tabs" role="radiogroup" aria-label="Collection">
+        {picker.sides.map((side, index) => (
+          <label className="segments__option" key={side.userId}>
+            <input
+              className="visually-hidden"
+              type="radio"
+              name={name}
+              checked={index === picker.shown}
+              onChange={() => {
+                onShow(index);
+              }}
+            />
+            {collectionTitle(side)}
+          </label>
+        ))}
+      </div>
+      <PickerCollection {...picker} />
+    </section>
+  );
+}
+
+type PickerCollectionProps = PickerProps & { onPageChange?: () => void };
+
+export function PickerCollection({
+  guildId,
+  sides,
+  shown,
+  view,
+  onViewChange,
+  onPageChange,
+}: PickerCollectionProps) {
   const { data: own } = useSuspenseQuery(collectionQuery(guildId, sides[0].userId));
   const { data: theirs } = useSuspenseQuery(collectionQuery(guildId, sides[1].userId));
   const side = sides[shown] ?? sides[0];
   const [characters, otherCharacters] = shown === 0 ? [own, theirs] : [theirs, own];
 
   return (
-    <section className="trade-picker" aria-label="Collections">
-      <div className="segments trade-picker__tabs" role="radiogroup" aria-label="Collection">
-        {sides.map((option, index) => (
-          <label className="segments__option" key={option.userId}>
-            <input
-              className="visually-hidden"
-              type="radio"
-              name={name}
-              checked={index === shown}
-              onChange={() => {
-                setShown(index);
-                setView((previous) => ({ ...previous, query: "" }));
-              }}
-            />
-            {option.name === null ? "Your collection" : `${possessive(option.name)} collection`}
-          </label>
-        ))}
-      </div>
-      <PickerCollection
-        key={side.userId}
-        side={side}
-        characters={characters}
-        otherCharacters={otherCharacters}
-        view={view}
-        onViewChange={setView}
-      />
-    </section>
+    <SideCollection
+      key={side.userId}
+      side={side}
+      characters={characters}
+      otherCharacters={otherCharacters}
+      view={view}
+      onViewChange={onViewChange}
+      onPageChange={onPageChange}
+    />
   );
 }
 
-type PickerCollectionProps = {
+type SideCollectionProps = {
   side: PickerSide;
   characters: ReadonlyArray<CollectionCharacter>;
   otherCharacters: ReadonlyArray<CollectionCharacter>;
   view: CollectionView;
   onViewChange: Dispatch<SetStateAction<CollectionView>>;
+  onPageChange: (() => void) | undefined;
 };
 
-function PickerCollection({
+function SideCollection({
   side,
   characters,
   otherCharacters,
   view,
   onViewChange,
-}: PickerCollectionProps) {
+  onPageChange,
+}: SideCollectionProps) {
   const [toolbarKey, setToolbarKey] = useState(0);
   const [page, setPage] = useState(1);
   const query = useDeferredValue(view.query);
@@ -167,7 +192,14 @@ function PickerCollection({
           })}
         </ul>
       )}
-      <Pagination page={current} pageCount={pageCount} onChange={setPage} />
+      <Pagination
+        page={current}
+        pageCount={pageCount}
+        onChange={(next) => {
+          setPage(next);
+          onPageChange?.();
+        }}
+      />
     </>
   );
 }

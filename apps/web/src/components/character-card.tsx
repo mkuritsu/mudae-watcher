@@ -6,6 +6,7 @@ import type { CopyMode } from "../collection/copy-names.ts";
 import { formatKakera, kakeraAge } from "../collection/kakera.ts";
 import { placeholderCover } from "../collection/placeholder-cover.ts";
 import { useCardTilt } from "../collection/use-card-tilt.ts";
+import { useHold } from "../collection/use-hold.ts";
 import { characterHue } from "../guilds.ts";
 import { KakeraIcon } from "../landing/mudae-icons.tsx";
 
@@ -21,6 +22,7 @@ type CharacterCardProps = {
 const updatedDate = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
 const SCREEN_MARGIN = 8;
+const HOLD_BUZZ_MS = 12;
 
 // Keeps a flat tip under its badge as the card tilts it, in the overlay's unscaled pixels.
 function followBadge(badge: HTMLElement, overlay: HTMLElement, tip: HTMLElement) {
@@ -61,6 +63,17 @@ export function CharacterCard({
   copyHintId,
 }: CharacterCardProps) {
   const tilt = useCardTilt();
+  const { held, handlers } = useHold({
+    onStart: (name) => {
+      press(name);
+      if ("vibrate" in navigator) {
+        navigator.vibrate(HOLD_BUZZ_MS);
+      }
+    },
+    onRelease: () => {
+      onCopyName(character.uniqueName, "toggle");
+    },
+  });
   const overlayRef = useRef<HTMLDivElement>(null);
   const kakeraTipRef = useRef<HTMLSpanElement>(null);
   const ownerTipRef = useRef<HTMLSpanElement>(null);
@@ -138,8 +151,9 @@ export function CharacterCard({
           <button
             className="character-card__name"
             type="button"
-            data-copied={copied ? "" : undefined}
+            data-copied={copied !== held ? "" : undefined}
             aria-describedby={copyHintId}
+            {...handlers}
             onClick={(event) => {
               press(event.currentTarget);
               onCopyName(character.uniqueName, event.shiftKey ? "toggle" : "replace");
