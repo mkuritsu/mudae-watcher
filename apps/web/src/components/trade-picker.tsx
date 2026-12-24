@@ -1,8 +1,9 @@
 import type { CollectionCharacter } from "@mudae-watcher/api-contract";
 import { useSuspenseQuery } from "@tanstack/react-query";
+import type { Dispatch, SetStateAction } from "react";
 import { useDeferredValue, useId, useMemo, useState } from "react";
 
-import type { CollectionView } from "../collection/browse.ts";
+import type { CollectionView, SortKey } from "../collection/browse.ts";
 import { browseCollection, countSeries } from "../collection/browse.ts";
 import { collectionQuery } from "../queries.ts";
 import { possessive } from "../sync/progress.ts";
@@ -13,6 +14,8 @@ import { Pagination } from "./pagination.tsx";
 import { TradeCard } from "./trade-card.tsx";
 
 const PAGE_SIZE = 24;
+
+const DEFAULT_SORT: SortKey = "kakera";
 
 const INITIAL_VIEW: CollectionView = {
   query: "",
@@ -39,8 +42,12 @@ type TradePickerProps = {
 
 export function TradePicker({ guildId, sides }: TradePickerProps) {
   const [shown, setShown] = useState(0);
+  const [view, setView] = useState(INITIAL_VIEW);
   const name = useId();
+  const { data: own } = useSuspenseQuery(collectionQuery(guildId, sides[0].userId));
+  const { data: theirs } = useSuspenseQuery(collectionQuery(guildId, sides[1].userId));
   const side = sides[shown] ?? sides[0];
+  const [characters, otherCharacters] = shown === 0 ? [own, theirs] : [theirs, own];
 
   return (
     <section className="trade-picker" aria-label="Collections">
@@ -54,25 +61,45 @@ export function TradePicker({ guildId, sides }: TradePickerProps) {
               checked={index === shown}
               onChange={() => {
                 setShown(index);
+                setView((previous) => ({ ...previous, query: "" }));
               }}
             />
             {option.name === null ? "Your collection" : `${possessive(option.name)} collection`}
           </label>
         ))}
       </div>
-      <PickerCollection key={side.userId} guildId={guildId} side={side} />
+      <PickerCollection
+        key={side.userId}
+        side={side}
+        characters={characters}
+        otherCharacters={otherCharacters}
+        view={view}
+        onViewChange={setView}
+      />
     </section>
   );
 }
 
-function PickerCollection({ guildId, side }: { guildId: string; side: PickerSide }) {
-  const { data: characters } = useSuspenseQuery(collectionQuery(guildId, side.userId));
-  const [view, setView] = useState(INITIAL_VIEW);
+type PickerCollectionProps = {
+  side: PickerSide;
+  characters: ReadonlyArray<CollectionCharacter>;
+  otherCharacters: ReadonlyArray<CollectionCharacter>;
+  view: CollectionView;
+  onViewChange: Dispatch<SetStateAction<CollectionView>>;
+};
+
+function PickerCollection({
+  side,
+  characters,
+  otherCharacters,
+  view,
+  onViewChange,
+}: PickerCollectionProps) {
   const [toolbarKey, setToolbarKey] = useState(0);
   const [page, setPage] = useState(1);
   const query = useDeferredValue(view.query);
   const matches = useMemo(
-    () => browseCollection(characters, { ...view, query }),
+    () => browseCollection(characters, { ...view, query }, DEFAULT_SORT),
     [characters, view, query],
   );
   const series = useMemo(() => countSeries(characters), [characters]);
@@ -96,8 +123,10 @@ function PickerCollection({ guildId, side }: { guildId: string; side: PickerSide
         view={view}
         series={series}
         characters={characters}
+        otherCharacters={otherCharacters}
+        defaultSort={DEFAULT_SORT}
         onChange={(patch) => {
-          setView((previous) => ({ ...previous, ...patch }));
+          onViewChange((previous) => ({ ...previous, ...patch }));
           setPage(1);
         }}
       />
@@ -109,7 +138,7 @@ function PickerCollection({ guildId, side }: { guildId: string; side: PickerSide
             className="button button--ghost button--small"
             type="button"
             onClick={() => {
-              setView(INITIAL_VIEW);
+              onViewChange(INITIAL_VIEW);
               setToolbarKey((key) => key + 1);
             }}
           >

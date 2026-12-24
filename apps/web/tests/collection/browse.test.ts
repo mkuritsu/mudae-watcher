@@ -217,6 +217,16 @@ describe("browseCollection", () => {
     ]);
   });
 
+  it("takes another default sort, which a search and a chosen sort replace", () => {
+    const search = { ...view, query: "fern" };
+
+    expect(browseCollection(all, view, "kakera")).toEqual(sortCharacters(all, "kakera"));
+    expect(names(browseCollection(all, search, "kakera"))[0]).toBe("Fern");
+    expect(browseCollection(all, { ...view, sort: "name" }, "kakera")).toEqual(
+      sortCharacters(all, "name"),
+    );
+  });
+
   it("lists a search's best matches first unless a sort is chosen", () => {
     const search = { ...view, query: "fern" };
 

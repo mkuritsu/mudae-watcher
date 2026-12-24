@@ -310,6 +310,28 @@ describe("new trade dialog", () => {
   });
 });
 
+function compareCollections() {
+  const megumin = { ...traded("4", "Megumin", 300), series: "KonoSuba" };
+  const aqua = { ...traded("5", "Aqua", 200), series: "KonoSuba" };
+  const makoto = { ...traded("6", "Makoto", 150), series: "Persona 5" };
+  routes.set(`GET ${base}/members/${nelly.id}/collection`, () =>
+    Response.json({ characters: [beatrice, emilia, megumin].map(collected) }),
+  );
+  routes.set(`GET ${base}/members/${rem.id}/collection`, () =>
+    Response.json({ characters: [ram, makoto, aqua].map(collected) }),
+  );
+}
+
+function pickable() {
+  return screen
+    .getAllByRole("button", { name: /^Add / })
+    .map((card) => card.getAttribute("aria-label"));
+}
+
+function showCollection(name: string) {
+  fireEvent.click(screen.getByRole("radio", { name }));
+}
+
 describe("trade offers", () => {
   it("are put together from both collections and created", async () => {
     routes.set(`POST ${base}/trades`, () => Response.json({ trade }, { status: 201 }));
@@ -333,6 +355,60 @@ describe("trade offers", () => {
       gives: [emilia.id, beatrice.id],
       wants: [ram.id],
     });
+  });
+
+  it("list the most kakera first, and keep the sort when switching collections", async () => {
+    compareCollections();
+    renderApp(`${page}/new?partner=${rem.id}`);
+
+    await screen.findByRole("button", { name: "Sort: Kakera, most first" });
+    expect(pickable()).toStrictEqual(["Add Emilia", "Add Megumin", "Add Beatrice"]);
+    fireEvent.click(button("Sort: Kakera, most first"));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Name" }));
+    showCollection("Rem’s collection");
+
+    expect(button("Sort: Name, a to z")).toBeTruthy();
+    expect(pickable()).toStrictEqual(["Add Aqua", "Add Makoto", "Add Ram"]);
+    showCollection("Your collection");
+    expect(pickable()).toStrictEqual(["Add Beatrice", "Add Emilia", "Add Megumin"]);
+  });
+
+  it("keep the filters of both collections when switching", async () => {
+    compareCollections();
+    renderApp(`${page}/new?partner=${rem.id}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Re:Zero/ }));
+    showCollection("Rem’s collection");
+    expect(pickable()).toStrictEqual(["Add Aqua", "Add Makoto"]);
+
+    fireEvent.click(button("Filters, 1 series hidden"));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Persona 5/ }));
+    expect(pickable()).toStrictEqual(["Add Aqua"]);
+    showCollection("Your collection");
+    expect(pickable()).toStrictEqual(["Add Megumin"]);
+
+    fireEvent.click(button("Filters, 1 series hidden"));
+    fireEvent.click(button("Enable all"));
+    showCollection("Rem’s collection");
+    expect(pickable()).toStrictEqual(["Add Aqua", "Add Ram"]);
+  });
+
+  it("keep a kakera range that reaches past the other collection's values", async () => {
+    compareCollections();
+    renderApp(`${page}/new?partner=${rem.id}`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    const max = screen.getByRole("textbox", { name: "Max" });
+    fireEvent.change(max, { target: { value: "320" } });
+    fireEvent.blur(max);
+    expect(pickable()).toStrictEqual(["Add Megumin", "Add Beatrice"]);
+    showCollection("Rem’s collection");
+    fireEvent.click(button("Filters, kakera ≤ 320"));
+    fireEvent.click(button("Filters, kakera ≤ 320"));
+    showCollection("Your collection");
+
+    expect(pickable()).toStrictEqual(["Add Megumin", "Add Beatrice"]);
   });
 
   it("go back to the list without someone to trade with", async () => {

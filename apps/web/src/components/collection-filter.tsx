@@ -9,6 +9,7 @@ import { SeriesFilter } from "./series-filter.tsx";
 
 type CollectionFilterProps = {
   characters: ReadonlyArray<CollectionCharacter>;
+  otherCharacters: ReadonlyArray<CollectionCharacter>;
   series: ReadonlyArray<SeriesCount>;
   enabled: ReadonlySet<string>;
   range: KakeraRange;
@@ -26,6 +27,7 @@ function filterLabel(hiddenSeries: number, range: KakeraRange) {
 
 export function CollectionFilter({
   characters,
+  otherCharacters,
   series,
   enabled,
   range,
@@ -36,7 +38,12 @@ export function CollectionFilter({
 
   return (
     <FilterPopover label={label} count={count}>
-      <KakeraFilter characters={characters} range={range} onChange={onRangeChange} />
+      <KakeraFilter
+        characters={characters}
+        otherCharacters={otherCharacters}
+        range={range}
+        onChange={onRangeChange}
+      />
       <SeriesFilter series={series} enabled={enabled} onChange={onSeriesChange} />
     </FilterPopover>
   );

@@ -110,6 +110,7 @@ export function filterByKakera(
 export function browseCollection(
   characters: ReadonlyArray<CollectionCharacter>,
   view: CollectionView,
+  defaultSort: SortKey = DEFAULT_SORT,
 ): Array<CollectionCharacter> {
   const filtered = filterByKakera(
     filterBySeries(characters, view.onlySeries, view.hiddenSeries),
@@ -117,7 +118,7 @@ export function browseCollection(
   );
   const query = view.query.trim();
   if (!query) {
-    return sortCharacters(filtered, view.sort ?? DEFAULT_SORT, view.order);
+    return sortCharacters(filtered, view.sort ?? defaultSort, view.order);
   }
   const matches = searchCharacters(filtered, query);
   return view.sort ? sortCharacters(matches, view.sort, view.order) : matches;

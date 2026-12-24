@@ -9,6 +9,7 @@ import { KakeraIcon } from "../landing/mudae-icons.tsx";
 
 type KakeraFilterProps = {
   characters: ReadonlyArray<CollectionCharacter>;
+  otherCharacters: ReadonlyArray<CollectionCharacter>;
   range: KakeraRange;
   onChange: (range: KakeraRange) => void;
 };
@@ -30,8 +31,11 @@ function sameRange(a: KakeraRange, b: KakeraRange) {
 
 // The range is drafted here and only applied once a thumb is let go or a field is left, so
 // dragging never re-sorts the whole collection on every step.
-export function KakeraFilter({ characters, range, onChange }: KakeraFilterProps) {
-  const stops = useMemo(() => kakeraStops(characters), [characters]);
+export function KakeraFilter({ characters, otherCharacters, range, onChange }: KakeraFilterProps) {
+  const stops = useMemo(
+    () => kakeraStops([...characters, ...otherCharacters]),
+    [characters, otherCharacters],
+  );
   const [draft, setDraft] = useState(range);
   const [minText, setMinText] = useState(boundText(range.kakeraMin));
   const [maxText, setMaxText] = useState(boundText(range.kakeraMax));

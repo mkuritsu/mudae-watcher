@@ -424,7 +424,8 @@ rather than code that fights them:
   wheel, trackpad, drags, flicks and buttons on one spring, with its tested maths in `src/trading/wheel.ts`, and only
   tells CSS how far each slot is from the middle. `src/trading/partners.ts` orders the people.
   A trade offer (`offline`) goes to `trading/new?partner=…`, live trading (`online`) opens a room. Both are a "desk": the two collections on the left
-  (`trade-picker.tsx`, one at a time, 24 to a page) and the two offers on the right
+  (`trade-picker.tsx`, one at a time, 24 to a page, the most kakera first; both share one sort and filters, never saved,
+  so switching keeps them and only clears the search) and the two offers on the right
   (`trade-offer.tsx`), above the picker on small screens. In a room the partner's collection is only
   shown. `useTradingRoom` (`src/trading/use-trading-room.ts`) follows the room's socket and asks
   for the room before reconnecting, since one that expired refuses every connection.
@@ -443,10 +444,11 @@ rather than code that fights them:
   index route's `beforeLoad` redirects there while it is still watched). Turning either memory off
   forgets what it had saved. Modals share the `.dialog` styles.
 - The changelog ("What’s new", `src/components/changelog-dialog.tsx`) lists the MDX files of
-  `apps/web/changelog/`, newest first (`src/changelog/entries.ts`). **Add a file with every change
-  people will notice**, in plain words: `NNNN-some-change.mdx`, with the next number (the entry's
+  `apps/web/changelog/`, newest first (`src/changelog/entries.ts`). **Only big new features
+  get an entry. Never write one for bug fixes, tweaks or other small changes, even ones people will notice**; when
+  in doubt, leave it out. An entry is a file in plain words: `NNNN-some-feature.mdx`, with the next number (the entry's
   version), a frontmatter `title` and `date` (`YYYY-MM-DD`), and a `##` heading with a sentence or
-  two for each change. Never add news to a released entry: whoever read it would not see it. Browsers keep the last version read (`src/changelog/read-version.ts`); when there is a newer
+  two for each part of the feature. Never add news to a released entry: whoever read it would not see it. Browsers keep the last version read (`src/changelog/read-version.ts`); when there is a newer
   one the dialog opens by itself after arriving (unless the "Show what’s new" setting is off), and the
   sidebar's Changelog button (and the drawer's menu button) carries a hopping "!" until it is closed.
   A first visit has nothing unread; someone who used the site before the changelog has everything unread.
