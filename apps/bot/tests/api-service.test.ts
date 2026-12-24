@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createApiService, isTransient } from "../src/api-service.ts";
 
+const at = "2026-12-05T12:00:00.000Z";
 const guildId = "123456789012345678";
 const registration = { guildId, registeredAt: "2026-12-04T12:00:00.000Z" };
 
@@ -15,6 +16,7 @@ const pageGift: RecordPageGiftRequest = {
     avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
   },
   pages: [1, 2],
+  at,
 };
 
 type RecordedRequest = { method: string; url: string; headers: Headers; body: string | null };
@@ -93,6 +95,7 @@ describe("createApiService", () => {
       },
       characterId: "7097270",
       kakera: 345,
+      at,
     };
     const character = {
       characterId: claim.characterId,
@@ -129,6 +132,7 @@ describe("createApiService", () => {
         },
         characterId: "7097270",
         kakera: 345,
+        at,
       }),
     ).resolves.toEqual({ status: "unknown-character" });
   });
@@ -137,7 +141,7 @@ describe("createApiService", () => {
     const changes = { moved: [], removed: [], unknown: ["Some Character"] };
 
     it("records a divorce", async () => {
-      const divorce = { userId: "223456789012345678", characterName: "Some Character" };
+      const divorce = { userId: "223456789012345678", characterName: "Some Character", at };
       const { api, requests } = fakeFetch(200, changes);
 
       await expect(api.recordDivorce(guildId, divorce)).resolves.toEqual(changes);
@@ -154,6 +158,7 @@ describe("createApiService", () => {
           avatarUrl: "https://cdn.discordapp.com/embed/avatars/0.png",
         },
         characterNames: ["Some Character"],
+        at,
       };
       const { api, requests } = fakeFetch(200, changes);
 
@@ -170,7 +175,7 @@ describe("createApiService", () => {
     });
 
     it("records a trade", async () => {
-      const trade: RecordTradeRequest = { sides: [["Some Character"], ["Other Character"]] };
+      const trade: RecordTradeRequest = { sides: [["Some Character"], ["Other Character"]], at };
       const { api, requests } = fakeFetch(200, { ...changes, completedTrades: 1 });
 
       await expect(api.recordTrade(guildId, trade)).resolves.toEqual({
@@ -180,6 +185,15 @@ describe("createApiService", () => {
       expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/trades`);
       expect(requests[0]?.body).toBe(JSON.stringify(trade));
     });
+  });
+
+  it("records a batch of rolls", async () => {
+    const rolls = [{ at, userId: null, characterId: "7097270", kakera: 345 }];
+    const { api, requests } = fakeFetch(200, { recorded: 1 });
+
+    await expect(api.recordRolls(guildId, rolls)).resolves.toBe(1);
+    expect(requests[0]?.url).toBe(`https://worker.test/api/bot/guilds/${guildId}/rolls`);
+    expect(requests[0]?.body).toBe(JSON.stringify({ rolls }));
   });
 
   it("records a $mmkm page", async () => {
@@ -247,7 +261,7 @@ describe("createApiService", () => {
       const { api, calls } = flakyFetch(["unreachable"], changes);
 
       await expect(
-        api.recordDivorce(guildId, { userId: "223456789012345678", characterName: "Rem" }),
+        api.recordDivorce(guildId, { userId: "223456789012345678", characterName: "Rem", at }),
       ).rejects.toThrow("could not reach the worker");
       expect(calls()).toBe(4);
     });
@@ -255,7 +269,7 @@ describe("createApiService", () => {
     it("never resends a trade", async () => {
       const { api, calls } = flakyFetch([503, 200], changes);
 
-      await expect(api.recordTrade(guildId, { sides: [["Rem"], ["Ram"]] })).rejects.toThrow(
+      await expect(api.recordTrade(guildId, { sides: [["Rem"], ["Ram"]], at })).rejects.toThrow(
         "failed with 503",
       );
       expect(calls()).toBe(1);

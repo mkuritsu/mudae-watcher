@@ -3,27 +3,33 @@ import { z } from "zod";
 import { GuildUser, OwnedCharacter } from "./claims.ts";
 
 const characterNames = z.array(z.string().min(1)).min(1);
+const at = z.iso.datetime();
 
 export const GuildParams = z.compile(z.object({ guildId: z.string() }));
 export type GuildParams = z.infer<typeof GuildParams>;
 
 export const RecordDivorceRequest = z.compile(
-  z.object({ userId: z.string(), characterName: z.string().min(1) }),
+  z.object({ userId: z.string(), characterName: z.string().min(1), at }),
 );
 export type RecordDivorceRequest = z.infer<typeof RecordDivorceRequest>;
 
-export const RecordGiftRequest = z.compile(z.object({ recipient: GuildUser, characterNames }));
+export const RecordGiftRequest = z.compile(z.object({ recipient: GuildUser, characterNames, at }));
 export type RecordGiftRequest = z.infer<typeof RecordGiftRequest>;
 
 // `pages`: pages of the giver's `$mm`, counted from 1, which Mudae gives without naming characters.
 export const RecordPageGiftRequest = z.compile(
-  z.object({ giverId: z.string(), recipient: GuildUser, pages: z.array(z.int().min(1)).min(1) }),
+  z.object({
+    giverId: z.string(),
+    recipient: GuildUser,
+    pages: z.array(z.int().min(1)).min(1),
+    at,
+  }),
 );
 export type RecordPageGiftRequest = z.infer<typeof RecordPageGiftRequest>;
 
 // Each side lists the characters one party gives to the other.
 export const RecordTradeRequest = z.compile(
-  z.object({ sides: z.tuple([z.array(z.string().min(1)), z.array(z.string().min(1))]) }),
+  z.object({ sides: z.tuple([z.array(z.string().min(1)), z.array(z.string().min(1))]), at }),
 );
 export type RecordTradeRequest = z.infer<typeof RecordTradeRequest>;
 

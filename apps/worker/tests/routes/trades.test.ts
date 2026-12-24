@@ -124,8 +124,8 @@ beforeEach(async () => {
   asked = [];
   await registrations(env).add(guildId);
   const store = guild(env, guildId);
-  await store.recordClaim(alice, "1", 100);
-  await store.recordClaim(bob, "2", 70);
+  await store.recordClaim(alice, "1", 100, Date.now());
+  await store.recordClaim(bob, "2", 70, Date.now());
   await store.saveUser(carol);
   await logIn(alice);
   await logIn(bob);

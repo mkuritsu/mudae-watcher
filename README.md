@@ -193,6 +193,7 @@ The bot service API lives under `/api/bot`; every route there requires
 | `POST /api/bot/guilds/:guildId/gifts`      | Move the given characters to the recipient           |
 | `POST /api/bot/guilds/:guildId/page-gifts` | Move whole `$mm` pages of the giver to the recipient |
 | `POST /api/bot/guilds/:guildId/trades`     | Swap the characters of a trade's two sides           |
+| `POST /api/bot/guilds/:guildId/rolls`      | Log a batch of rolls                                 |
 
 Registrations live in the `Registrations` Durable Object's SQLite storage. Mudae's characters live
 once, for every guild, in the `characters` table of the global `Catalog` Durable Object's SQLite
@@ -299,6 +300,7 @@ vp run dev        # runs every app's dev script in parallel
 - [ ] Shared package with Mudae domain types (character, series, kakera, owner)
 - [x] Bot: record claimed rolls in the worker
 - [x] Bot: follow divorces, gifts and trades
+- [x] Bot + worker: log every roll, claim, gift, trade and divorce per server
 - [x] Bot + website: sync a collection from the user's `$mmkm`, names matched in the catalog (partial
       syncs list the names not found; the collection fills up live)
 - [x] Bot + website: each character's kakera value per server, from claims and `$mmkm` syncs, with when

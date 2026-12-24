@@ -1,6 +1,6 @@
 import type { APIEmbed } from "discord.js";
 
-import type { CharacterClaim } from "./mudae/roll.ts";
+import type { CharacterClaim, CharacterRoll } from "./mudae/roll.ts";
 import { parseCharacterClaim, parseCharacterRoll } from "./mudae/roll.ts";
 
 export const MAX_OPEN_ROLLS = 1000;
@@ -11,9 +11,10 @@ export const MAX_OPEN_ROLLS = 1000;
 export class RollTracker {
   readonly #open = new Set<string>();
 
-  noteRoll(messageId: string, embeds: ReadonlyArray<APIEmbed>): void {
-    if (parseCharacterRoll(embeds)?.claimedBy !== null) {
-      return;
+  noteRoll(messageId: string, embeds: ReadonlyArray<APIEmbed>): CharacterRoll | null {
+    const roll = parseCharacterRoll(embeds);
+    if (roll?.claimedBy !== null) {
+      return roll;
     }
     this.#open.add(messageId);
     if (this.#open.size > MAX_OPEN_ROLLS) {
@@ -22,6 +23,7 @@ export class RollTracker {
         this.#open.delete(oldest);
       }
     }
+    return roll;
   }
 
   claim(messageId: string, embeds: ReadonlyArray<APIEmbed>): CharacterClaim | null {

@@ -16,6 +16,8 @@ import { tradesMadeBy } from "../trades/completion.ts";
 import type { RoomEntry, TradeEntry } from "../trades/trade-index.ts";
 import { TradeIndex } from "../trades/trade-index.ts";
 import { orderClaimDates } from "./claim-order.ts";
+import type { EventCharacter, GuildEvent } from "./events.ts";
+import { EventLog, divorceEvents, giftEvents, tradeEvents } from "./events.ts";
 import type { OwnershipPlan } from "./ownership.ts";
 import { planDivorce, planGift, planPageGift, planTrade } from "./ownership.ts";
 
@@ -74,6 +76,8 @@ type ClaimRow = {
   last_updated_at: number | null;
 };
 
+export type RolledCharacter = Pick<GuildEvent, "at" | "userId" | "characterId" | "kakera">;
+
 type HaremMatch = NameMatch<HaremCharacter, CatalogCharacter>;
 
 const USER_COLUMNS = "user_id, username, display_name, avatar_url";
@@ -128,6 +132,18 @@ const MIGRATIONS: ReadonlyArray<string> = [
   ALTER TABLE trades ADD COLUMN cancelled_at INTEGER;
   ALTER TABLE trades ADD COLUMN cancelled_by TEXT;
   `,
+  `
+  CREATE TABLE events (
+    event_id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    user_id TEXT,
+    target_id TEXT,
+    character_id TEXT NOT NULL,
+    kakera INTEGER
+  ) STRICT;
+  CREATE UNIQUE INDEX events_character_id ON events (character_id, at, kind);
+  `,
 ];
 
 function toUser(row: UserRow): GuildUser {
@@ -153,6 +169,23 @@ function toOwned(character: CatalogCharacter, claim: ClaimRow): OwnedCharacter {
   };
 }
 
+function eventCharacters(
+  names: ReadonlyArray<string>,
+  claimed: ReadonlyArray<OwnedCharacter>,
+  candidates: ReadonlyArray<CatalogCharacter>,
+): Array<EventCharacter> {
+  const owners = new Map(claimed.map(({ characterId, ownerId }) => [characterId, ownerId]));
+  const claimedIndex = indexByName(claimed);
+  const catalogIndex = indexByName(candidates);
+  return names.flatMap((name) => {
+    const inGuild = charactersNamed(name, claimedIndex);
+    const [match, ...others] = inGuild.length > 0 ? inGuild : charactersNamed(name, catalogIndex);
+    return match && others.length === 0
+      ? [{ characterId: match.characterId, ownerId: owners.get(match.characterId) ?? null }]
+      : [];
+  });
+}
+
 function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
   const nameA = a.name.toLowerCase();
   const nameB = b.name.toLowerCase();
@@ -165,10 +198,12 @@ function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
 // One instance per Discord guild, addressed by the guild ID.
 export class Guild extends DurableObject<Env> {
   private readonly trades: TradeIndex;
+  private readonly events: EventLog;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.trades = new TradeIndex(ctx.storage);
+    this.events = new EventLog(ctx.storage);
     void ctx.blockConcurrencyWhile(() => Promise.try(() => migrate(ctx.storage, MIGRATIONS)));
   }
 
@@ -226,16 +261,35 @@ export class Guild extends DurableObject<Env> {
     return deleted.length > 0;
   }
 
-  async recordClaim(user: GuildUser, characterId: string, kakera: number): Promise<ClaimResult> {
+  async recordClaim(
+    user: GuildUser,
+    characterId: string,
+    kakera: number,
+    at: number,
+  ): Promise<ClaimResult> {
     const character = await catalog(this.env).getCharacter(characterId);
+    const event: GuildEvent = {
+      kind: "claim",
+      at,
+      userId: user.userId,
+      targetId: null,
+      characterId,
+      kakera,
+    };
     if (!character) {
+      this.events.record([event]);
       return { status: "unknown-character" };
     }
     const claim = this.ctx.storage.transactionSync(() => {
       this.saveUser(user);
+      this.events.record([event]);
       return this.saveClaim(characterId, user.userId, kakera, Date.now());
     });
     return { status: "claimed", character: toOwned(character, claim) };
+  }
+
+  recordRolls(rolls: ReadonlyArray<RolledCharacter>): number {
+    return this.events.record(rolls.map((roll) => ({ ...roll, kind: "roll", targetId: null })));
   }
 
   async listCollection(userId: string): Promise<Array<OwnedCharacter>> {
@@ -325,10 +379,18 @@ export class Guild extends DurableObject<Env> {
     });
   }
 
-  async recordDivorce(userId: string, characterName: string): Promise<CharacterChanges> {
+  async recordDivorce(
+    userId: string,
+    characterName: string,
+    at: number,
+  ): Promise<CharacterChanges> {
     const candidates = await this.findCandidates([characterName]);
     return this.ctx.storage.transactionSync(() => {
-      const index = indexByName(this.claimedAmong(candidates));
+      const claimed = this.claimedAmong(candidates);
+      const index = indexByName(claimed);
+      this.events.record(
+        divorceEvents(at, userId, eventCharacters([characterName], claimed, candidates)),
+      );
       return this.applyPlan(
         planDivorce(userId, characterName, (name) => charactersNamed(name, index)),
       );
@@ -338,11 +400,16 @@ export class Guild extends DurableObject<Env> {
   async recordGift(
     recipient: GuildUser,
     characterNames: ReadonlyArray<string>,
+    at: number,
   ): Promise<CharacterChanges> {
     const candidates = await this.findCandidates(characterNames);
     return this.ctx.storage.transactionSync(() => {
       this.saveUser(recipient);
-      const index = indexByName(this.claimedAmong(candidates));
+      const claimed = this.claimedAmong(candidates);
+      const index = indexByName(claimed);
+      this.events.record(
+        giftEvents(at, recipient.userId, eventCharacters(characterNames, claimed, candidates)),
+      );
       return this.applyPlan(
         planGift(recipient.userId, characterNames, (name) => charactersNamed(name, index)),
       );
@@ -355,6 +422,7 @@ export class Guild extends DurableObject<Env> {
     giverId: string,
     recipient: GuildUser,
     pages: ReadonlyArray<number>,
+    at: number,
   ): Promise<CharacterChanges> {
     const { claims, unknown } = this.ctx.storage.transactionSync(() => {
       this.saveUser(recipient);
@@ -363,6 +431,13 @@ export class Guild extends DurableObject<Env> {
         ownerId: giverId,
       }));
       const plan = planPageGift(recipient.userId, pages, harem);
+      this.events.record(
+        giftEvents(
+          at,
+          recipient.userId,
+          plan.moves.map(({ character }) => character),
+        ),
+      );
       return {
         claims: plan.moves.map(({ character, ownerId }) =>
           this.moveClaim(character.characterId, ownerId),
@@ -375,10 +450,18 @@ export class Guild extends DurableObject<Env> {
 
   async recordTrade(
     sides: readonly [ReadonlyArray<string>, ReadonlyArray<string>],
+    at: number,
   ): Promise<TradeChanges> {
     const candidates = await this.findCandidates([...sides[0], ...sides[1]]);
     return this.ctx.storage.transactionSync(() => {
-      const index = indexByName(this.claimedAmong(candidates));
+      const claimed = this.claimedAmong(candidates);
+      const index = indexByName(claimed);
+      this.events.record(
+        tradeEvents(at, [
+          eventCharacters(sides[0], claimed, candidates),
+          eventCharacters(sides[1], claimed, candidates),
+        ]),
+      );
       const plan = planTrade(sides, (name) => charactersNamed(name, index));
       const now = Date.now();
       const completed = tradesMadeBy(plan, this.trades.open(now));

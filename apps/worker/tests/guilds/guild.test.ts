@@ -1,4 +1,5 @@
 import type { GuildUser } from "@mudae-watcher/service-contract";
+import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
@@ -21,6 +22,8 @@ const ids = (from: number, to: number) =>
   Array.from({ length: to - from }, (_, index) => String(from + index));
 const names = (characterIds: ReadonlyArray<string>) => characterIds.map((id) => `Character ${id}`);
 
+const at = Date.parse("2026-12-05T12:00:00.000Z");
+
 let guildCount = 0;
 let stub: ReturnType<typeof guild>;
 
@@ -32,7 +35,7 @@ async function harem(user: GuildUser) {
 
 async function claimAll(user: GuildUser, characterIds: ReadonlyArray<string>) {
   for (const id of characterIds) {
-    await stub.recordClaim(user, id, 30);
+    await stub.recordClaim(user, id, 30, at);
   }
   await stub.finishHarem(user.userId, characterIds, characterIds, Date.now());
 }
@@ -59,7 +62,7 @@ describe("recordPageGift", () => {
     await claimAll(alice, ids(0, 33));
     await claimAll(bob, ids(50, 52));
 
-    const changes = await stub.recordPageGift(alice.userId, bob, [2]);
+    const changes = await stub.recordPageGift(alice.userId, bob, [2], at);
 
     expect(changes.moved.map(({ characterId }) => characterId)).toEqual(ids(15, 30));
     expect(changes.moved.every(({ ownerId }) => ownerId === bob.userId)).toBe(true);
@@ -70,7 +73,7 @@ describe("recordPageGift", () => {
   it("gives the whole harem to a member not seen before", async () => {
     await claimAll(alice, ids(0, 20));
 
-    await stub.recordPageGift(alice.userId, bob, [1, 2]);
+    await stub.recordPageGift(alice.userId, bob, [1, 2], at);
 
     expect(await harem(alice)).toEqual([]);
     expect(await harem(bob)).toEqual(ids(0, 20));
@@ -79,9 +82,9 @@ describe("recordPageGift", () => {
   it("finds the pages of characters that were given themselves", async () => {
     const given = ids(0, 20).toReversed();
     await claimAll(alice, ids(0, 20));
-    await stub.recordGift(bob, names(given));
+    await stub.recordGift(bob, names(given), at);
 
-    await stub.recordPageGift(bob.userId, alice, [2]);
+    await stub.recordPageGift(bob.userId, alice, [2], at);
 
     expect(await harem(alice)).toEqual(given.slice(15));
   });
@@ -89,7 +92,7 @@ describe("recordPageGift", () => {
   it("changes nothing for a giver without that page", async () => {
     await claimAll(alice, ids(0, 3));
 
-    expect(await stub.recordPageGift(alice.userId, bob, [2])).toEqual({
+    expect(await stub.recordPageGift(alice.userId, bob, [2], at)).toEqual({
       moved: [],
       removed: [],
       unknown: ["page 2"],
@@ -132,8 +135,8 @@ describe("browseCatalog", () => {
   });
 
   it("sorts by this guild's kakera", async () => {
-    await stub.recordClaim(alice, "3", 40);
-    await stub.recordClaim(bob, "9", 700);
+    await stub.recordClaim(alice, "3", 40, at);
+    await stub.recordClaim(bob, "9", 700, at);
 
     const { characters } = await stub.browseCatalog({
       search: "",
@@ -145,5 +148,98 @@ describe("browseCatalog", () => {
     });
 
     expect(characters.map(({ characterId }) => characterId)).toEqual(["9", "3", "0"]);
+  });
+});
+
+function events() {
+  return runInDurableObject(stub, (_, { storage }) => [
+    ...storage.sql
+      .exec(
+        "SELECT kind, at, user_id, target_id, character_id, kakera FROM events ORDER BY event_id",
+      )
+      .raw(),
+  ]);
+}
+
+function clearEvents() {
+  return runInDurableObject(stub, (_, { storage }) => {
+    storage.sql.exec("DELETE FROM events");
+  });
+}
+
+describe("events", () => {
+  it("records rolls once, however often they are sent", async () => {
+    const rolls = [
+      { at, userId: alice.userId, characterId: "1", kakera: 40 },
+      { at: at + 1, userId: null, characterId: "1", kakera: 41 },
+    ];
+
+    expect(await stub.recordRolls(rolls)).toBe(2);
+    expect(await stub.recordRolls(rolls)).toBe(0);
+    expect(await events()).toEqual([
+      ["roll", at, alice.userId, null, "1", 40],
+      ["roll", at + 1, null, null, "1", 41],
+    ]);
+  });
+
+  it("records a claim, also of a character the catalog does not have", async () => {
+    await stub.recordClaim(alice, "3", 40, at);
+    await stub.recordClaim(alice, "3", 40, at);
+    await stub.recordClaim(bob, "999", 50, at);
+
+    expect(await events()).toEqual([
+      ["claim", at, alice.userId, null, "3", 40],
+      ["claim", at, bob.userId, null, "999", 50],
+    ]);
+  });
+
+  it("records a divorce, also of a character never seen claimed", async () => {
+    await claimAll(alice, ["1"]);
+    await clearEvents();
+
+    await stub.recordDivorce(alice.userId, "Character 1", at);
+    await stub.recordDivorce(alice.userId, "Character 2", at);
+    await stub.recordDivorce(alice.userId, "Nobody", at);
+
+    expect(await events()).toEqual([
+      ["divorce", at, alice.userId, null, "1", null],
+      ["divorce", at, alice.userId, null, "2", null],
+    ]);
+  });
+
+  it("records who gave each character of a gift, once", async () => {
+    await claimAll(alice, ["1"]);
+    await clearEvents();
+
+    await stub.recordGift(bob, names(["1", "2"]), at);
+    await stub.recordGift(bob, names(["1", "2"]), at);
+
+    expect(await events()).toEqual([
+      ["gift", at, alice.userId, bob.userId, "1", null],
+      ["gift", at, null, bob.userId, "2", null],
+    ]);
+  });
+
+  it("records the characters of given pages", async () => {
+    await claimAll(alice, ids(0, 16));
+    await clearEvents();
+
+    await stub.recordPageGift(alice.userId, bob, [2], at);
+
+    expect(await events()).toEqual([["gift", at, alice.userId, bob.userId, "15", null]]);
+  });
+
+  it("records both sides of a trade", async () => {
+    await claimAll(alice, ["1"]);
+    await claimAll(bob, ["2"]);
+    await clearEvents();
+
+    await stub.recordTrade([names(["1", "3"]), names(["2"])], at);
+
+    expect(await events()).toEqual([
+      ["trade", at, alice.userId, bob.userId, "1", null],
+      ["trade", at, alice.userId, bob.userId, "3", null],
+      ["trade", at, bob.userId, alice.userId, "2", null],
+    ]);
   });
 });

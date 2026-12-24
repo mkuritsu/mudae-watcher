@@ -18,25 +18,28 @@ const user = {
 
 const characterId = "7097270";
 const kakera = 345;
+const at = "2026-12-05T12:00:00.000Z";
 
 describe("RecordClaimRequest", () => {
   it("accepts a claim", () => {
-    expect(RecordClaimRequest.parse({ user, characterId, kakera })).toStrictEqual({
+    expect(RecordClaimRequest.parse({ user, characterId, kakera, at })).toStrictEqual({
       user,
       characterId,
       kakera,
+      at,
     });
   });
 
   it.each([
     [
       "an http avatar",
-      { user: { ...user, avatarUrl: "http://example.com/a.png" }, characterId, kakera },
+      { user: { ...user, avatarUrl: "http://example.com/a.png" }, characterId, kakera, at },
     ],
-    ["a character ID that is not numeric", { user, characterId: "x", kakera }],
-    ["no character ID", { user, kakera }],
-    ["no kakera value", { user, characterId }],
-    ["a negative kakera value", { user, characterId, kakera: -1 }],
+    ["a character ID that is not numeric", { user, characterId: "x", kakera, at }],
+    ["no character ID", { user, kakera, at }],
+    ["no kakera value", { user, characterId, at }],
+    ["a negative kakera value", { user, characterId, kakera: -1, at }],
+    ["no time", { user, characterId, kakera }],
   ])("rejects %s", (_, body) => {
     expect(RecordClaimRequest.safeParse(body).success).toBe(false);
   });

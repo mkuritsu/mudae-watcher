@@ -16,9 +16,12 @@ import {
   parseOwnershipChange,
   parsePageGiftOffer,
 } from "./mudae/ownership.ts";
+import { parseRollLimit } from "./mudae/roll-command.ts";
 import { PageGiftTracker } from "./page-gift-tracker.ts";
 import { RegistrationSync } from "./registrations.ts";
+import { RollBatcher } from "./roll-batcher.ts";
 import { RollTracker } from "./roll-tracker.ts";
+import { RollerTracker } from "./roller-tracker.ts";
 import { SyncLink } from "./sync-link.ts";
 import { formatRoomInvite, formatTradeOffer } from "./trade-announcements.ts";
 import { postableChannels } from "./trade-channels.ts";
@@ -100,6 +103,10 @@ function exitForRestart(reason: string, error?: unknown): never {
   process.exit(1);
 }
 
+function happenedAt(message: Message): string {
+  return new Date(message.editedTimestamp ?? message.createdTimestamp).toISOString();
+}
+
 function reply(message: Message, embed: APIEmbed) {
   return message.reply({ embeds: [embed], allowedMentions: { parse: [], repliedUser: false } });
 }
@@ -118,6 +125,15 @@ export async function startBot(config: Config) {
   const registrations = new RegistrationSync(api);
   const harems = new HaremTracker();
   const rolls = new RollTracker();
+  const rollers = new RollerTracker();
+  const rollBatches = new RollBatcher(async (guildId, batch) => {
+    try {
+      const recorded = await api.recordRolls(guildId, batch);
+      console.info("[roll] recorded", { guildId, rolls: batch.length, recorded });
+    } catch (error: unknown) {
+      console.error("Failed to record rolls:", { guildId, rolls: batch.length, error });
+    }
+  });
   const pageGifts = new PageGiftTracker();
   const client = new Client({
     intents: [
@@ -157,11 +173,37 @@ export async function startBot(config: Config) {
   }
 
   function noteRoll(message: Message) {
-    if (message.author.id === config.mudaeBotId && message.inGuild()) {
-      rolls.noteRoll(
-        message.id,
-        message.embeds.map((embed) => embed.data),
-      );
+    if (!message.inGuild()) {
+      return;
+    }
+    const { channelId, author, content, createdTimestamp: at } = message;
+    if (author.id !== config.mudaeBotId) {
+      if (!author.bot) {
+        rollers.noteCommand({
+          channelId,
+          userId: author.id,
+          username: author.username,
+          content,
+          at,
+        });
+      }
+      return;
+    }
+    const refused = parseRollLimit(content);
+    if (refused) {
+      rollers.noteRefusal(channelId, refused, at);
+    }
+    const roll = rolls.noteRoll(
+      message.id,
+      message.embeds.map((embed) => embed.data),
+    );
+    if (roll) {
+      rollBatches.add(message.guildId, {
+        at: new Date(at).toISOString(),
+        userId: message.interactionMetadata?.user.id ?? rollers.takeRoller(channelId, at),
+        characterId: roll.characterId,
+        kakera: roll.kakeraValue,
+      });
     }
   }
 
@@ -176,6 +218,7 @@ export async function startBot(config: Config) {
   }
 
   async function handleMudaeEdit(message: Message) {
+    const at = happenedAt(message);
     if (message.author.id !== config.mudaeBotId || !message.inGuild()) {
       return;
     }
@@ -200,6 +243,7 @@ export async function startBot(config: Config) {
       user: toGuildUser(claimer),
       characterId: claim.characterId,
       kakera: claim.kakeraValue,
+      at,
     });
     switch (result.status) {
       case "claimed":
@@ -220,6 +264,7 @@ export async function startBot(config: Config) {
     const changes = await api.recordDivorce(message.guildId, {
       userId: member.id,
       characterName: divorce.characterName,
+      at: happenedAt(message),
     });
     console.info("[divorce]", { messageId: message.id, ...divorce, changes });
     await replyUnmatched(message, `The divorce by **${divorce.username}**`, changes.unknown);
@@ -234,6 +279,7 @@ export async function startBot(config: Config) {
     const changes = await api.recordGift(message.guildId, {
       recipient: toGuildUser(recipient),
       characterNames: gift.characterNames,
+      at: happenedAt(message),
     });
     console.info("[gift]", { messageId: message.id, ...gift, changes });
     await replyUnmatched(message, `The gift to **${recipient.user.username}**`, changes.unknown);
@@ -260,6 +306,7 @@ export async function startBot(config: Config) {
       giverId: giver.id,
       recipient: toGuildUser(recipient),
       pages: gift.pages,
+      at: happenedAt(message),
     });
     console.info("[gift]", { messageId: message.id, ...gift, giverId: giver.id, changes });
     await replyUnmatched(
@@ -270,7 +317,10 @@ export async function startBot(config: Config) {
   }
 
   async function handleTrade(message: GuildMessage, trade: Trade) {
-    const changes = await api.recordTrade(message.guildId, { sides: trade.sides });
+    const changes = await api.recordTrade(message.guildId, {
+      sides: trade.sides,
+      at: happenedAt(message),
+    });
     console.info("[trade]", { messageId: message.id, ...trade, changes });
     await replyUnmatched(message, "The trade", changes.unknown);
   }
@@ -454,6 +504,14 @@ export async function startBot(config: Config) {
   client.on(Events.ShardDisconnect, (event, shardId) => {
     exitForRestart(`Discord gateway shard ${shardId} closed with ${event.code}`);
   });
+
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+      void rollBatches.flushAll().finally(() => {
+        process.exit(0);
+      });
+    });
+  }
 
   syncLink.start();
   await client.login(config.discordToken);

@@ -8,9 +8,11 @@ import type {
   RecordGiftRequest,
   RecordHaremPageRequest,
   RecordPageGiftRequest,
+  RecordRollsRequest,
   RecordTradeRequest,
   RecordTradeResponse as RecordTradeResponseType,
   Registration,
+  Roll,
 } from "@mudae-watcher/service-contract";
 import {
   AddRegistrationResponse,
@@ -19,6 +21,7 @@ import {
   OwnershipChanges,
   RecordClaimResponse,
   RecordHaremPageResponse,
+  RecordRollsResponse,
   RecordTradeResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
@@ -77,6 +80,7 @@ export type ApiService = {
   recordGift(guildId: string, gift: RecordGiftRequest): Promise<OwnershipChangesType>;
   recordPageGift(guildId: string, gift: RecordPageGiftRequest): Promise<OwnershipChangesType>;
   recordTrade(guildId: string, trade: RecordTradeRequest): Promise<RecordTradeResponseType>;
+  recordRolls(guildId: string, rolls: Array<Roll>): Promise<number>;
   // False once the sync stopped listening.
   recordHaremPage(syncId: string, page: RecordHaremPageRequest): Promise<boolean>;
 };
@@ -206,6 +210,16 @@ export function createApiService({
         `/api/bot/guilds/${guildId}/trades`,
         trade,
       );
+    },
+    async recordRolls(guildId, rolls) {
+      const { recorded } = await call(
+        MESSAGE_RETRY,
+        RecordRollsResponse,
+        "POST",
+        `/api/bot/guilds/${guildId}/rolls`,
+        { rolls } satisfies RecordRollsRequest,
+      );
+      return recorded;
     },
     async recordHaremPage(syncId, page) {
       const { accepted } = await call(

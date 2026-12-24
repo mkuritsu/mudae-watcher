@@ -6,6 +6,7 @@ import type {
   OwnershipChanges,
   RecordClaimResponse,
   RecordHaremPageResponse,
+  RecordRollsResponse,
   RecordTradeResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
@@ -18,6 +19,7 @@ import {
   RecordGiftRequest,
   RecordHaremPageRequest,
   RecordPageGiftRequest,
+  RecordRollsRequest,
   RecordTradeRequest,
   RemoveRegistrationParams,
   SyncParams,
@@ -109,8 +111,8 @@ async function recordClaim(c: Context<{ Bindings: Env }, "/guilds/:guildId/claim
   if (!(await registrations(c.env).has(guildId))) {
     return c.json({ error: `Guild ${guildId} is not registered` } satisfies ApiError, 404);
   }
-  const { user, characterId, kakera } = request.data;
-  const result = await guild(c.env, guildId).recordClaim(user, characterId, kakera);
+  const { user, characterId, kakera, at } = request.data;
+  const result = await guild(c.env, guildId).recordClaim(user, characterId, kakera, Date.parse(at));
   return c.json(toClaimResponse(result) satisfies RecordClaimResponse);
 }
 
@@ -180,8 +182,12 @@ async function recordDivorce(c: Context<{ Bindings: Env }, "/guilds/:guildId/div
   if (!request.valid) {
     return request.response;
   }
-  const { userId, characterName } = request.body;
-  const changes = await guild(c.env, request.guildId).recordDivorce(userId, characterName);
+  const { userId, characterName, at } = request.body;
+  const changes = await guild(c.env, request.guildId).recordDivorce(
+    userId,
+    characterName,
+    Date.parse(at),
+  );
   return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
@@ -190,8 +196,12 @@ async function recordGift(c: Context<{ Bindings: Env }, "/guilds/:guildId/gifts"
   if (!request.valid) {
     return request.response;
   }
-  const { recipient, characterNames } = request.body;
-  const changes = await guild(c.env, request.guildId).recordGift(recipient, characterNames);
+  const { recipient, characterNames, at } = request.body;
+  const changes = await guild(c.env, request.guildId).recordGift(
+    recipient,
+    characterNames,
+    Date.parse(at),
+  );
   return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
@@ -200,8 +210,13 @@ async function recordPageGift(c: Context<{ Bindings: Env }, "/guilds/:guildId/pa
   if (!request.valid) {
     return request.response;
   }
-  const { giverId, recipient, pages } = request.body;
-  const changes = await guild(c.env, request.guildId).recordPageGift(giverId, recipient, pages);
+  const { giverId, recipient, pages, at } = request.body;
+  const changes = await guild(c.env, request.guildId).recordPageGift(
+    giverId,
+    recipient,
+    pages,
+    Date.parse(at),
+  );
   return c.json(toOwnershipChanges(changes) satisfies OwnershipChanges);
 }
 
@@ -210,11 +225,23 @@ async function recordTrade(c: Context<{ Bindings: Env }, "/guilds/:guildId/trade
   if (!request.valid) {
     return request.response;
   }
-  const changes = await guild(c.env, request.guildId).recordTrade(request.body.sides);
+  const { sides, at } = request.body;
+  const changes = await guild(c.env, request.guildId).recordTrade(sides, Date.parse(at));
   return c.json({
     ...toOwnershipChanges(changes),
     completedTrades: changes.completedTrades,
   } satisfies RecordTradeResponse);
+}
+
+async function recordRolls(c: Context<{ Bindings: Env }, "/guilds/:guildId/rolls">) {
+  const request = await readGuildRequest(c, RecordRollsRequest);
+  if (!request.valid) {
+    return request.response;
+  }
+  const recorded = await guild(c.env, request.guildId).recordRolls(
+    request.body.rolls.map((roll) => ({ ...roll, at: Date.parse(roll.at) })),
+  );
+  return c.json({ recorded } satisfies RecordRollsResponse);
 }
 
 // The bot keeps this socket open to learn whose `$mmkm` to read (see `Syncs`).
@@ -255,5 +282,6 @@ export const botService = new Hono<{ Bindings: Env }>()
   .post("/guilds/:guildId/gifts", recordGift)
   .post("/guilds/:guildId/page-gifts", recordPageGift)
   .post("/guilds/:guildId/trades", recordTrade)
+  .post("/guilds/:guildId/rolls", recordRolls)
   .get("/syncs/socket", syncSocket)
   .post("/syncs/:syncId/pages", recordHaremPage);

@@ -5,6 +5,7 @@ import {
   OwnershipChanges,
   RecordClaimResponse,
   RecordHaremPageResponse,
+  RecordRollsResponse,
   RecordTradeResponse,
   RemoveRegistrationResponse,
 } from "@mudae-watcher/service-contract";
@@ -18,11 +19,12 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import type { CatalogCharacter } from "../../src/catalog/catalog.ts";
 import { charactersNamed, indexByName } from "../../src/catalog/character-names.ts";
-import type { OwnedCharacter } from "../../src/guilds/guild.ts";
+import type { OwnedCharacter, RolledCharacter } from "../../src/guilds/guild.ts";
 import type { OwnershipPlan } from "../../src/guilds/ownership.ts";
 import { planDivorce, planGift, planPageGift, planTrade } from "../../src/guilds/ownership.ts";
 import { botService } from "../../src/routes/bot.ts";
 
+const at = "2026-12-05T12:00:00.000Z";
 const token = "test-token-0123456789";
 const guildId = "123456789012345678";
 
@@ -78,6 +80,7 @@ const catalog = new Map(
 class MemoryGuild {
   readonly users = new Map<string, GuildUser>();
   readonly claims = new Map<string, OwnedCharacter>();
+  readonly rolls: Array<RolledCharacter> = [];
 
   private readonly findByName = (name: string) =>
     charactersNamed(name, indexByName(this.claims.values()));
@@ -92,6 +95,11 @@ class MemoryGuild {
       this.claims.delete(removed.characterId);
     }
     return { moved, removed: plan.removals, unknown: plan.unknown };
+  }
+
+  recordRolls(rolls: ReadonlyArray<RolledCharacter>) {
+    this.rolls.push(...rolls);
+    return rolls.length;
   }
 
   recordDivorce(userId: string, characterName: string) {
@@ -329,7 +337,7 @@ function postClaim(body: unknown, id = guildId) {
   });
 }
 
-const claim = { user, characterId: character.characterId, kakera: 345 };
+const claim = { user, characterId: character.characterId, kakera: 345, at };
 
 describe("POST /guilds/:guildId/claims", () => {
   it("stores the claimer and the claim in the guild", async () => {
@@ -354,7 +362,7 @@ describe("POST /guilds/:guildId/claims", () => {
   it("records nothing for a character the catalog does not have", async () => {
     store.add(guildId);
 
-    const response = await postClaim({ user, characterId: "1", kakera: 345 });
+    const response = await postClaim({ user, characterId: "1", kakera: 345, at });
 
     expect(response.status).toBe(200);
     expect(RecordClaimResponse.parse(await response.json())).toEqual({
@@ -376,10 +384,11 @@ describe("POST /guilds/:guildId/claims", () => {
   it.each([
     {},
     { user },
-    { user, characterId: "x", kakera: 345 },
-    { user, character, kakera: 345 },
-    { user, characterId: character.characterId },
-    { user, characterId: character.characterId, kakera: "345" },
+    { user, characterId: "x", kakera: 345, at },
+    { user, character, kakera: 345, at },
+    { user, characterId: character.characterId, kakera: 345 },
+    { user, characterId: character.characterId, at },
+    { user, characterId: character.characterId, kakera: "345", at },
   ])("rejects an invalid body %j", async (body) => {
     store.add(guildId);
 
@@ -419,7 +428,7 @@ function postTo(path: string, body: unknown, id = guildId) {
 async function guildWithBothCollections() {
   store.add(guildId);
   await postClaim(claim);
-  await postClaim({ user: partner, characterId: partnerCharacter.characterId, kakera: 87 });
+  await postClaim({ user: partner, characterId: partnerCharacter.characterId, kakera: 87, at });
   return guildStub(guildId);
 }
 
@@ -438,6 +447,7 @@ describe("POST /guilds/:guildId/divorces", () => {
     const response = await postTo("divorces", {
       userId: user.userId,
       characterName: character.uniqueName,
+      at,
     });
 
     expect(response.status).toBe(200);
@@ -455,6 +465,7 @@ describe("POST /guilds/:guildId/divorces", () => {
     const response = await postTo("divorces", {
       userId: user.userId,
       characterName: partnerCharacter.uniqueName,
+      at,
     });
 
     expect(OwnershipChanges.parse(await response.json()).unknown).toEqual([
@@ -471,6 +482,7 @@ describe("POST /guilds/:guildId/gifts", () => {
     const response = await postTo("gifts", {
       recipient,
       characterNames: [character.uniqueName, "Unseen Character"],
+      at,
     });
 
     expect(OwnershipChanges.parse(await response.json())).toEqual({
@@ -484,7 +496,7 @@ describe("POST /guilds/:guildId/gifts", () => {
   it("rejects a gift of no characters", async () => {
     await guildWithBothCollections();
 
-    const response = await postTo("gifts", { recipient: partner, characterNames: [] });
+    const response = await postTo("gifts", { recipient: partner, characterNames: [], at });
 
     expect(response.status).toBe(400);
   });
@@ -498,6 +510,7 @@ describe("POST /guilds/:guildId/page-gifts", () => {
       giverId: user.userId,
       recipient: partner,
       pages: [1, 2],
+      at,
     });
 
     expect(response.status).toBe(200);
@@ -516,6 +529,7 @@ describe("POST /guilds/:guildId/page-gifts", () => {
       giverId: user.userId,
       recipient: partner,
       pages: [],
+      at,
     });
 
     expect(response.status).toBe(400);
@@ -528,6 +542,7 @@ describe("POST /guilds/:guildId/trades", () => {
 
     const response = await postTo("trades", {
       sides: [[character.uniqueName], ["Other Character (OS)"]],
+      at,
     });
 
     expect(RecordTradeResponse.parse(await response.json())).toEqual({
@@ -540,10 +555,37 @@ describe("POST /guilds/:guildId/trades", () => {
   });
 
   it("rejects a guild that is not registered", async () => {
-    const response = await postTo("trades", { sides: [[character.uniqueName], []] });
+    const response = await postTo("trades", { sides: [[character.uniqueName], []], at });
 
     expect(response.status).toBe(404);
     expect(guilds.size).toBe(0);
+  });
+});
+
+describe("POST /guilds/:guildId/rolls", () => {
+  const roll = { at, userId: user.userId, characterId: character.characterId, kakera: 345 };
+
+  it("stores the batch in the guild", async () => {
+    store.add(guildId);
+
+    const response = await postTo("rolls", { rolls: [roll, { ...roll, userId: null }] });
+
+    expect(response.status).toBe(200);
+    expect(RecordRollsResponse.parse(await response.json())).toEqual({ recorded: 2 });
+    expect(guilds.get(guildId)?.rolls).toEqual([
+      { ...roll, at: Date.parse(at) },
+      { ...roll, at: Date.parse(at), userId: null },
+    ]);
+  });
+
+  it("rejects an empty batch", async () => {
+    store.add(guildId);
+
+    expect((await postTo("rolls", { rolls: [] })).status).toBe(400);
+  });
+
+  it("rejects a guild that is not registered", async () => {
+    expect((await postTo("rolls", { rolls: [roll] })).status).toBe(404);
   });
 });
 

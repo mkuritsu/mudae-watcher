@@ -32,7 +32,7 @@ function resolve<T extends OwnedCharacterRef>(
   return { found: [...found.values()], unknown };
 }
 
-function soleOwner(characters: ReadonlyArray<OwnedCharacterRef>): string | undefined {
+export function soleOwner(characters: ReadonlyArray<OwnedCharacterRef>): string | undefined {
   const owners = new Set(characters.map((character) => character.ownerId));
   const [owner] = owners;
   return owners.size === 1 ? owner : undefined;

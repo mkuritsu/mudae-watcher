@@ -26,7 +26,7 @@ The bot runs its `.ts` sources directly in development (`dev`, `start*`); for pr
 The bot relies on that restart: what it cannot recover from ends the process (`exitForRestart` in
 `src/bot.ts`). Requests to the worker time out after 15s and retry transient failures (unreachable,
 timed out, 5xx, 408, 429) with backoff (`src/retry.ts`, policies in `src/api-service.ts`):
-registrations for about two minutes and then exit, a Mudae message's request a few times and then
+registrations for about two minutes and then exit, a Mudae message's request or a batch of rolls a few times and then
 only log, and a trade or a gift of `$mm` pages never, since one applied twice swaps the characters back
 or gives the next page too. The sync socket
 exits after ten reconnects in a row that never opened, and an unrecoverable gateway close
@@ -112,6 +112,18 @@ reordered since the last sync, shifts the pages. A gift whose giver the bot cann
 confirmation, or two members offered the same pages) moves nothing, and the bot's reply asks for a sync.
 Characters that change hands are dated after their new owner's last claim, in the order given
 (`Guild.moveClaim`), since Mudae adds them to the end of that harem.
+Every roll, claim, gift, trade and divorce is also kept for good in the `Guild`'s `events` table
+(`src/guilds/events.ts`), one row per character: `kind`, `at`, `user_id` (who rolled, claimed, divorced or gave it),
+`target_id` (who received it), `character_id` and `kakera` (rolls and claims only). The worker logs a change of hands or a claim in the
+transaction that applies it, since only the guild knows the previous owners; names the catalog has count even when
+the guild never saw the character claimed, and a member it cannot tell is null. The characters of one trade share
+its `at`. Every record request carries `at`, when Mudae said it (`happenedAt` in the bot), and an event is unique by character, `at` and
+kind, so a request sent again adds nothing. Nothing reads the events yet.
+Rolls have no request of their own: `src/roll-batcher.ts` sends each guild's together
+(`POST /api/bot/guilds/:guildId/rolls`), 5 seconds after the first or once 100 wait, and SIGTERM sends the rest before the
+bot exits. Mudae's embed does not say who rolled: a slash command's message does (`interactionMetadata`), and otherwise
+`src/roller-tracker.ts` takes the oldest unanswered roll command of that channel, dropping the one Mudae refuses for lack of rolls.
+The commands and that refusal's wording (`src/mudae/roll-command.ts`) are not checked against real samples yet.
 Otherwise Mudae names characters, only by their unique name, so the guild looks the names up in the catalog,
 keeps the characters someone in the guild claimed, and the worker's `planDivorce`/`planGift`/
 `planTrade` (`src/guilds/ownership.ts`, pure and tested) match those by name and leave a name that matches

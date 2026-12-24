@@ -15,12 +15,15 @@ export type RecordClaimParams = z.infer<typeof RecordClaimParams>;
 
 export const Kakera = z.int().min(0);
 
+export const CharacterId = z.string().regex(/^\d+$/, "must be a Mudae character ID");
+
 // `kakera`: the character's value in this guild, as the claimed roll shows it.
 export const RecordClaimRequest = z.compile(
   z.object({
     user: GuildUser,
-    characterId: z.string().regex(/^\d+$/, "must be a Mudae character ID"),
+    characterId: CharacterId,
     kakera: Kakera,
+    at: z.iso.datetime(),
   }),
 );
 export type RecordClaimRequest = z.infer<typeof RecordClaimRequest>;

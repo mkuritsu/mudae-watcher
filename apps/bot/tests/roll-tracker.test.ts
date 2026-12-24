@@ -34,6 +34,13 @@ describe("RollTracker", () => {
     expect(new RollTracker().claim("m1", [claimedRoll])).toBeNull();
   });
 
+  it("returns the roll, claimed or not", () => {
+    const tracker = new RollTracker();
+    expect(tracker.noteRoll("m1", [unclaimedRoll])?.characterId).toBe("7097270");
+    expect(tracker.noteRoll("m2", [claimedRoll])?.kakeraValue).toBe(41);
+    expect(tracker.noteRoll("m3", [{ description: "$tu output" }])).toBeNull();
+  });
+
   it("waits for the edit that claims the roll, and reports it once", () => {
     const tracker = new RollTracker();
     tracker.noteRoll("m1", [unclaimedRoll]);

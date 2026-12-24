@@ -51,9 +51,9 @@ beforeEach(async () => {
   guildId = `trades-${count}`;
   store = guild(env, guildId);
   sockets = [];
-  await store.recordClaim(alice, "1", 100);
-  await store.recordClaim(alice, "2", 50);
-  await store.recordClaim(bob, "3", 70);
+  await store.recordClaim(alice, "1", 100, Date.now());
+  await store.recordClaim(alice, "2", 50, Date.now());
+  await store.recordClaim(bob, "3", 70, Date.now());
 });
 
 afterEach(() => {
@@ -120,7 +120,10 @@ describe("trades", () => {
   it("is completed by the trade Mudae makes, whoever started it there", async () => {
     const { id } = await savedTrade();
 
-    const changes = await store.recordTrade([["Trader 3 (T)"], ["Trader 2 (T)", "Trader 1 (T)"]]);
+    const changes = await store.recordTrade(
+      [["Trader 3 (T)"], ["Trader 2 (T)", "Trader 1 (T)"]],
+      Date.now(),
+    );
 
     expect(changes.completedTrades).toBe(1);
     const trade = await findTrade(env, guildId, id);
@@ -130,7 +133,7 @@ describe("trades", () => {
   it("stays open after a different trade", async () => {
     const { id } = await savedTrade();
 
-    const changes = await store.recordTrade([["Trader 1 (T)"], ["Trader 3 (T)"]]);
+    const changes = await store.recordTrade([["Trader 1 (T)"], ["Trader 3 (T)"]], Date.now());
 
     expect(changes.completedTrades).toBe(0);
     expect((await findTrade(env, guildId, id))?.completedAt).toBeNull();
@@ -185,7 +188,10 @@ describe("trades", () => {
 
     const { trades } = await listTrades(env, guildId, alice.userId);
     expect(trades.map((trade) => trade.id)).toEqual([open.id, id]);
-    const changes = await store.recordTrade([["Trader 1 (T)", "Trader 2 (T)"], ["Trader 3 (T)"]]);
+    const changes = await store.recordTrade(
+      [["Trader 1 (T)", "Trader 2 (T)"], ["Trader 3 (T)"]],
+      Date.now(),
+    );
 
     expect(changes.completedTrades).toBe(1);
     expect((await findTrade(env, guildId, id))?.completedAt).toBeNull();
@@ -198,7 +204,7 @@ describe("trades", () => {
       ok: false,
       reason: "unknown-trade",
     });
-    await store.recordTrade([["Trader 1 (T)", "Trader 2 (T)"], ["Trader 3 (T)"]]);
+    await store.recordTrade([["Trader 1 (T)", "Trader 2 (T)"], ["Trader 3 (T)"]], Date.now());
     expect(await cancelTrade(env, guildId, id, alice.userId)).toEqual({
       ok: false,
       reason: "completed",
@@ -494,7 +500,7 @@ describe("trading rooms", () => {
     await vi.waitFor(() => {
       expect(a.room?.revision).toBe(2);
     });
-    await store.recordDivorce(alice.userId, "Trader 1 (T)");
+    await store.recordDivorce(alice.userId, "Trader 1 (T)", Date.now());
 
     a.send({ type: "accept", revision: 2 });
     b.send({ type: "accept", revision: 2 });
