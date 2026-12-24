@@ -36,7 +36,7 @@ The bot cannot run on Workers because it needs a persistent gateway WebSocket; t
 HTTP. Anything both sides need (Mudae data types, validation schemas, API contracts) belongs in a
 `packages/*` workspace package, never copy-pasted between apps.
 
-Current state: the bot replies to Mudae claims and syncs the guilds it is in to the worker, which stores
+Current state: the bot records Mudae claims and syncs the guilds it is in to the worker, which stores
 them in the `Registrations` Durable Object (SQLite). Mudae's characters (ID, name, Mudae's unique
 name, series, image URL) live once, for every guild, in the `characters` table of the global `Catalog`
 Durable Object's SQLite storage (`src/catalog/catalog.ts`, addressed through its `catalog()`).
@@ -109,7 +109,7 @@ asked for just before ("<@id>, <username> wants to give you …"), and `planPage
 characters by position from the giver's claims in claim order, 15 to a page (`HAREM_PAGE_SIZE`).
 That is only as right as the giver's stored collection: a character missing from it, or a harem
 reordered since the last sync, shifts the pages. A gift whose giver the bot cannot tell (it missed the
-confirmation, or two members offered the same pages) moves nothing, and its reply asks for a sync.
+confirmation, or two members offered the same pages) moves nothing, and the bot's reply asks for a sync.
 Characters that change hands are dated after their new owner's last claim, in the order given
 (`Guild.moveClaim`), since Mudae adds them to the end of that harem.
 Otherwise Mudae names characters, only by their unique name, so the guild looks the names up in the catalog,
@@ -117,7 +117,7 @@ keeps the characters someone in the guild claimed, and the worker's `planDivorce
 `planTrade` (`src/guilds/ownership.ts`, pure and tested) match those by name and leave a name that matches
 none, or several, alone, reporting it as `unknown`. A trade side's characters go to the owner of the
 other side's; when that owner is unknown (kakera, or characters never seen claimed), they only leave
-their owner. The bot replies to each one like a claim and logs any Mudae message that looks like one
+their owner. The bot replies only when names were left `unknown`, and logs any Mudae message that looks like one
 of them but does not parse. The divorce, page gift, gift and trade wordings come from real samples.
 Names are matched against `unique_name` by `src/catalog/character-names.ts` (pure, tested), ignoring case
 and spacing: a series tag that `$mmkm` writes in parentheses ("Kokoro (OP)") is tried as Mudae's braced
@@ -126,7 +126,7 @@ with ("💞 Rem"), one at a time, since names can start with emoji too ("🪨 {B
 `$mmkm` line parser only takes off markup standing apart from the name (bold around it, a spaced
 separator, the kakera value, keys, image link and a `|` note), so names holding `*`, `-` or `♂`
 stay whole. A name must match exactly one character. The
-characters the bot API reports as changed carry `uniqueName`, which the bot's replies link by.
+characters the bot API reports as changed carry `uniqueName`.
 Collections are also filled in bulk, through syncs that the global `Syncs` Durable Object
 (`src/syncs/syncs.ts`) coordinates. Its pure, tested logic is `src/syncs/state.ts` (each sync's phases and
 deadlines). A sync's record stays small in the DO's KV storage; the `$mmkm` pages and the names it
@@ -216,8 +216,9 @@ Their syntax is not checked against real Mudae replies yet.
 That channel can be a thread (`parentName` says in which channel): the bot lists the active threads it can
 post in (`src/trade-channels.ts`), and fetches the chosen one to post, since a quiet thread is archived and
 leaves discord.js's cache until a message reopens it.
-Every message the bot sends is an embed (`src/embeds.ts`, `src/replies.ts`, `src/trade-announcements.ts`),
-so it needs the Embed Links permission wherever it posts. Only an announcement's ping stays outside its
+Besides these announcements, the bot only sends failures: it replies to Mudae when it could not record a claim
+or a change of hands (`src/failure-replies.ts`), and only logs the ones it did. Every message is an embed, so it
+needs the Embed Links permission wherever it posts. Only an announcement's ping stays outside its
 embed, since a mention inside one notifies nobody.
 Every worker response carries `X-Content-Type-Options: nosniff` and a `Referrer-Policy`
 (`src/routes/security-headers.ts`), which `apps/web/public/_headers` sets for the static assets.

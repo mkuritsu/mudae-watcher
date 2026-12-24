@@ -8,7 +8,7 @@ A Discord bot + website that gives our server a friendlier way to browse everyon
 [Mudae](https://mudae.fandom.com/wiki/Mudae_Wiki) collections, instead of scrolling through `$mm`,
 `$im` and friends in Discord.
 
-> Status: early scaffold. The bot replies to Mudae claims and registers the guilds it is in with the
+> Status: early scaffold. The bot records Mudae claims and registers the guilds it is in with the
 > worker. The website lets you log in with Discord and lists your servers; a server's page shows your claimed characters there.
 
 ## Goals
@@ -119,15 +119,14 @@ guilds.
 
 In the Discord developer portal, enable the **Message Content** privileged intent for the bot
 application. The bot watches Mudae's roll messages and, when one is claimed, finds the guild member
-whose username Mudae shows in "Belongs to …", stores the claim in the worker and replies with the character (linked
-to its mudae.net page), its kakera value and who claimed it. A character missing from the worker's
-catalog is not recorded, and the reply says so. Its messages are all embeds, so it needs the **Embed Links**
-permission in the channels it posts in.
+whose username Mudae shows in "Belongs to …" and stores the claim in the worker. A character missing from the worker's
+catalog is not recorded. The bot stays silent about what it recorded and only replies to Mudae's message when
+it could not record it, so it needs the **Embed Links** permission in the channels Mudae is used in.
 
-It also follows characters that change hands, and replies to each: a `$divorce` removes the
+It also follows characters that change hands: a `$divorce` removes the
 character from its owner's collection, a `$give` moves the characters to the recipient and a `$trade`
 swaps both sides. Mudae names characters only by name, so only characters the bot has already seen
-claimed are tracked; the reply notes the others.
+claimed are tracked; the bot replies with the names it could not match.
 
 #### Docker
 

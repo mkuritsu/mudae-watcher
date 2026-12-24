@@ -2,7 +2,6 @@ import type { APIEmbed } from "discord.js";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  characterPageUrl,
   parseCharacterClaim,
   parseCharacterId,
   parseCharacterRoll,
@@ -41,12 +40,6 @@ describe("parseCharacterId", () => {
   it("rejects images hosted elsewhere", () => {
     expect(parseCharacterId("https://i.imgur.com/7097270/abc.png")).toBeNull();
     expect(parseCharacterId("https://mudae.net/other/7097270/abc.png")).toBeNull();
-  });
-});
-
-describe("characterPageUrl", () => {
-  it("builds the mudae.net character page URL", () => {
-    expect(characterPageUrl("7097270")).toBe("https://mudae.net/character/7097270");
   });
 });
 

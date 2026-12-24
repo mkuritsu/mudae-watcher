@@ -1,19 +1,20 @@
 import type { BotRequest } from "@mudae-watcher/service-contract";
 import type { APIEmbed } from "discord.js";
 
-import { MAX_DESCRIPTION_LENGTH, watchedEmbed } from "./embeds.ts";
+const EMBED_COLOR = 0xf3_b9_4d;
+
+export const MAX_DESCRIPTION_LENGTH = 4096;
 
 type RoomInvite = Extract<BotRequest, { kind: "announce-room" }>;
 type TradeOffer = Extract<BotRequest, { kind: "announce-trade" }>;
 
 export function formatRoomInvite({ proposerId, url }: RoomInvite): APIEmbed {
   return {
-    ...watchedEmbed(
-      `<@${proposerId}> opened a trading room with you and is waiting there!\n\n**[Join the room](${url})**`,
-      ["The room closes after an hour without a trade."],
-    ),
+    color: EMBED_COLOR,
     title: "Live trading 🤝",
     url,
+    description: `<@${proposerId}> opened a trading room with you and is waiting there!\n\n**[Join the room](${url})**`,
+    footer: { text: "The room closes after an hour without a trade." },
   };
 }
 
@@ -45,7 +46,8 @@ export function formatTradeOffer(offer: TradeOffer): Array<APIEmbed> {
     commandBlock(`**2.** When Mudae asks, <@${partnerId}> answers:`, commands.partner),
   ]);
   return descriptions.map((description, index) => ({
-    ...watchedEmbed(description),
+    color: EMBED_COLOR,
+    description,
     ...(index === 0 && { title: agreed ? "Trade agreed 🤝" : "Trade offer 🤝", url }),
   }));
 }

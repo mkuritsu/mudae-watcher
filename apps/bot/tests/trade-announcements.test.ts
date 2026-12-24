@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { MAX_DESCRIPTION_LENGTH } from "../src/embeds.ts";
-import { formatRoomInvite, formatTradeOffer } from "../src/trade-announcements.ts";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  formatRoomInvite,
+  formatTradeOffer,
+} from "../src/trade-announcements.ts";
 
 const people = { guildId: "1", channelId: "2", proposerId: "10", partnerId: "20" };
 const url = "https://watcher.example/servers/1/trading/abc";

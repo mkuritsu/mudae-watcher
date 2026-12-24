@@ -1,7 +1,5 @@
 import type { APIEmbed } from "discord.js";
 
-export const MUDAE_WEBSITE = "https://mudae.net";
-
 const characterImagePattern = /^https:\/\/mudae\.net\/uploads\/(\d+)\//;
 
 const kakeraPattern = /\*\*([\d,]+)\*\*\s*<a?:kakera\w*:\d+>/;
@@ -19,10 +17,6 @@ export type CharacterRoll = {
 };
 
 export type CharacterClaim = CharacterRoll & { claimedBy: string };
-
-export function characterPageUrl(characterId: string): string {
-  return `${MUDAE_WEBSITE}/character/${characterId}`;
-}
 
 export function parseCharacterId(imageUrl: string): string | null {
   return characterImagePattern.exec(imageUrl)?.[1] ?? null;

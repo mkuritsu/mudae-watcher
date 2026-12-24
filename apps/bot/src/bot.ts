@@ -4,6 +4,7 @@ import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 
 import { createApiService } from "./api-service.ts";
 import type { Config } from "./config.ts";
+import { formatUnknownCharacter, formatUnknownGiver, formatUnmatched } from "./failure-replies.ts";
 import type { HaremTarget } from "./harem-tracker.ts";
 import { HaremTracker } from "./harem-tracker.ts";
 import { MEMBERS_PAGE, findMemberByUsername, listGuildUsers, toGuildUser } from "./members.ts";
@@ -17,15 +18,6 @@ import {
 } from "./mudae/ownership.ts";
 import { PageGiftTracker } from "./page-gift-tracker.ts";
 import { RegistrationSync } from "./registrations.ts";
-import {
-  formatClaimReply,
-  formatDivorceReply,
-  formatGiftReply,
-  formatPageGiftReply,
-  formatTradeReply,
-  formatUnknownClaimReply,
-  formatUnknownPageGiftReply,
-} from "./replies.ts";
 import { RollTracker } from "./roll-tracker.ts";
 import { SyncLink } from "./sync-link.ts";
 import { formatRoomInvite, formatTradeOffer } from "./trade-announcements.ts";
@@ -110,6 +102,12 @@ function exitForRestart(reason: string, error?: unknown): never {
 
 function reply(message: Message, embed: APIEmbed) {
   return message.reply({ embeds: [embed], allowedMentions: { parse: [], repliedUser: false } });
+}
+
+async function replyUnmatched(message: Message, change: string, unmatched: ReadonlyArray<string>) {
+  if (unmatched.length > 0) {
+    await reply(message, formatUnmatched(change, unmatched));
+  }
 }
 
 export async function startBot(config: Config) {
@@ -206,11 +204,10 @@ export async function startBot(config: Config) {
     switch (result.status) {
       case "claimed":
         console.info("[claim]", { ...source, ...claim, claimerId: claimer.id });
-        await reply(message, formatClaimReply(claim));
         return;
       case "unknown-character":
         console.warn("[claim] the character is not in the catalog", { ...source, ...claim });
-        await reply(message, formatUnknownClaimReply(claim));
+        await reply(message, formatUnknownCharacter(claim));
     }
   }
 
@@ -225,7 +222,7 @@ export async function startBot(config: Config) {
       characterName: divorce.characterName,
     });
     console.info("[divorce]", { messageId: message.id, ...divorce, changes });
-    await reply(message, formatDivorceReply(divorce, changes));
+    await replyUnmatched(message, `The divorce by **${divorce.username}**`, changes.unknown);
   }
 
   async function handleGift(message: GuildMessage, gift: Gift) {
@@ -239,7 +236,7 @@ export async function startBot(config: Config) {
       characterNames: gift.characterNames,
     });
     console.info("[gift]", { messageId: message.id, ...gift, changes });
-    await reply(message, formatGiftReply(gift, recipient.user.username, changes));
+    await replyUnmatched(message, `The gift to **${recipient.user.username}**`, changes.unknown);
   }
 
   async function handlePageGift(message: GuildMessage, gift: PageGift) {
@@ -256,7 +253,7 @@ export async function startBot(config: Config) {
         ...gift,
         giverUsername,
       });
-      await reply(message, formatUnknownPageGiftReply(gift, recipient.user.username));
+      await reply(message, formatUnknownGiver(gift, recipient.user.username));
       return;
     }
     const changes = await api.recordPageGift(message.guildId, {
@@ -265,16 +262,17 @@ export async function startBot(config: Config) {
       pages: gift.pages,
     });
     console.info("[gift]", { messageId: message.id, ...gift, giverId: giver.id, changes });
-    await reply(
+    await replyUnmatched(
       message,
-      formatPageGiftReply(gift, giver.user.username, recipient.user.username, changes),
+      `The gift from **${giver.user.username}** to **${recipient.user.username}**`,
+      changes.unknown,
     );
   }
 
   async function handleTrade(message: GuildMessage, trade: Trade) {
     const changes = await api.recordTrade(message.guildId, { sides: trade.sides });
     console.info("[trade]", { messageId: message.id, ...trade, changes });
-    await reply(message, formatTradeReply(trade, changes));
+    await replyUnmatched(message, "The trade", changes.unknown);
   }
 
   // Returns whether the worker took the page.
