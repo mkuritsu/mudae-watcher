@@ -1,3 +1,4 @@
+import type { CatalogSort } from "@mudae-watcher/api-contract";
 import type { KeyboardEvent } from "react";
 import { useEffect, useRef } from "react";
 
@@ -5,38 +6,42 @@ import type { SortKey, SortOrder } from "../collection/browse.ts";
 import { SORT_ORDERS, defaultOrder } from "../collection/browse.ts";
 import { usePopover } from "./use-popover.ts";
 
+type MenuKey = SortKey | CatalogSort;
+
 // No sort while searching means the best matches come first.
-export type SortChoice<Key extends SortKey> = {
+export type SortChoice<Key extends MenuKey> = {
   sort: Key | undefined;
   order: SortOrder | undefined;
 };
 
-type SortMenuProps<Key extends SortKey> = SortChoice<Key> & {
+type SortMenuProps<Key extends MenuKey> = SortChoice<Key> & {
   keys: ReadonlyArray<Key>;
   searching: boolean;
   onChange: (choice: SortChoice<Key>) => void;
 };
 
-const SORT_LABELS: Record<SortKey, string> = {
+const SORT_LABELS: Record<MenuKey, string> = {
   claimed: "Claim date",
   name: "Name",
   series: "Series",
   kakera: "Kakera",
+  owner: "Owner",
 };
 
-const ORDER_LABELS: Record<SortKey, Record<SortOrder, string>> = {
+const ORDER_LABELS: Record<MenuKey, Record<SortOrder, string>> = {
   claimed: { desc: "Newest first", asc: "Oldest first" },
   name: { asc: "A to Z", desc: "Z to A" },
   series: { asc: "A to Z", desc: "Z to A" },
   kakera: { desc: "Most first", asc: "Least first" },
+  owner: { asc: "A to Z", desc: "Z to A" },
 };
 
-function ordersFor(sort: SortKey): Array<SortOrder> {
+function ordersFor(sort: MenuKey): Array<SortOrder> {
   const first = defaultOrder(sort);
   return [first, ...SORT_ORDERS.filter((order) => order !== first)];
 }
 
-export function SortMenu<Key extends SortKey>({
+export function SortMenu<Key extends MenuKey>({
   keys,
   sort,
   order,

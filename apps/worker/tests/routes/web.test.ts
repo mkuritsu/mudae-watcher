@@ -9,7 +9,6 @@ import {
   ListMembersResponse,
   StartSyncResponse,
 } from "@mudae-watcher/api-contract";
-import type { BrowseCatalogQuery } from "@mudae-watcher/api-contract";
 import type {
   BotAnswer,
   BotRequest,
@@ -24,6 +23,7 @@ import type { SessionTokens, StoredSession } from "../../src/auth/session.ts";
 import { SESSION_TTL_MS } from "../../src/auth/session.ts";
 import type { CachedGuild } from "../../src/auth/sessions.ts";
 import type {
+  GuildCatalogQuery,
   GuildUserWithStats,
   ListedCharacter,
   OwnedCharacter,
@@ -131,7 +131,7 @@ let registrations: Array<Registration>;
 let characters: Array<OwnedCharacter>;
 let users: Array<GuildUserWithStats>;
 let listed: Array<ListedCharacter>;
-let catalogQueries: Array<BrowseCatalogQuery>;
+let catalogQueries: Array<GuildCatalogQuery>;
 let syncs: MemorySyncs;
 let guildNames: Array<string>;
 let sessions: MemorySessions;
@@ -177,7 +177,7 @@ function env(overrides: Partial<Env> = {}) {
         return {
           listCollection: (ownerId: string) =>
             characters.filter((character) => character.ownerId === ownerId),
-          browseCatalog: (query: BrowseCatalogQuery) => {
+          browseCatalog: (query: GuildCatalogQuery) => {
             catalogQueries.push(query);
             return { characters: listed, total: listed.length };
           },
@@ -980,6 +980,15 @@ describe("GET /api/guilds/:guildId/catalog", () => {
     ]);
   });
 
+  it("leaves out the characters of whoever is logged in", async () => {
+    await storeSession();
+    memberOf();
+
+    await request(`${path}?mine=hide`, withSession());
+
+    expect(catalogQueries).toMatchObject([{ hiddenOwnerId: userId }]);
+  });
+
   it("lists the first page of everything by default", async () => {
     await storeSession();
     memberOf();
@@ -997,6 +1006,7 @@ describe("GET /api/guilds/:guildId/catalog", () => {
     "pageSize=101",
     "sort=claimed",
     "claimed=maybe",
+    "mine=maybe",
     `search=${"a".repeat(101)}`,
   ])("refuses %s", async (search) => {
     await storeSession();

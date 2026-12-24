@@ -1,5 +1,7 @@
 import type {
   BrowseCatalogQuery,
+  CatalogSort,
+  ClaimedFilter,
   ListLogsQuery,
   LogEvent,
   TradeChannel,
@@ -8,7 +10,7 @@ import { matchesWord, searchWords } from "@mudae-watcher/character-search";
 import type { GuildUser, HaremCharacter } from "@mudae-watcher/service-contract";
 import { DurableObject } from "cloudflare:workers";
 
-import type { CatalogCharacter } from "../catalog/catalog.ts";
+import type { CatalogCharacter, CharacterFilter } from "../catalog/catalog.ts";
 import { catalog } from "../catalog/catalog.ts";
 import type { NameMatch, NameMatches } from "../catalog/character-names.ts";
 import {
@@ -216,6 +218,10 @@ function compareByName(a: OwnedCharacter, b: OwnedCharacter) {
 }
 
 // One instance per Discord guild, addressed by the guild ID.
+export type GuildCatalogQuery = Omit<BrowseCatalogQuery, "mine"> & {
+  hiddenOwnerId?: string | undefined;
+};
+
 export class Guild extends DurableObject<Env> {
   private readonly trades: TradeIndex;
   private readonly events: EventLog;
@@ -411,12 +417,13 @@ export class Guild extends DurableObject<Env> {
 
   async browseCatalog({
     claimed,
+    hiddenOwnerId,
     ...query
-  }: BrowseCatalogQuery): Promise<{ characters: Array<ListedCharacter>; total: number }> {
+  }: GuildCatalogQuery): Promise<{ characters: Array<ListedCharacter>; total: number }> {
     const { characters, total } = await catalog(this.env).browse(
       query,
-      claimed && { ids: this.claimedIds(), keep: claimed === "yes" ? "only" : "others" },
-      query.sort === "kakera" ? this.kakeraValues() : undefined,
+      this.claimFilter(claimed, hiddenOwnerId),
+      this.sortValues(query.sort),
     );
     const claims = this.claimsOf(characters.map(({ characterId }) => characterId));
     const owners = this.usersById([...claims.values()].map((claim) => claim.user_id));
@@ -702,6 +709,28 @@ export class Guild extends DurableObject<Env> {
     );
   }
 
+  private sortValues(sort: CatalogSort | undefined): Map<string, number> | undefined {
+    if (sort === "kakera") {
+      return this.kakeraValues();
+    }
+    return sort === "owner" ? this.ownerPositions() : undefined;
+  }
+
+  private ownerPositions(): Map<string, number> {
+    return new Map(
+      this.sql
+        .exec<{ character_id: string; position: number }>(
+          `SELECT claims.character_id,
+             DENSE_RANK() OVER (
+               ORDER BY users.display_name COLLATE NOCASE, users.user_id
+             ) AS position
+           FROM claims JOIN users ON users.user_id = claims.user_id`,
+        )
+        .toArray()
+        .map((claim) => [claim.character_id, claim.position]),
+    );
+  }
+
   private kakeraValues(): Map<string, number> {
     return new Map(
       this.sql
@@ -713,9 +742,30 @@ export class Guild extends DurableObject<Env> {
     );
   }
 
-  private claimedIds(): Array<string> {
+  private claimFilter(
+    claimed: ClaimedFilter | undefined,
+    hiddenOwnerId: string | undefined,
+  ): CharacterFilter | undefined {
+    if (claimed === "yes") {
+      return { ids: this.claimedIds(hiddenOwnerId), keep: "only" };
+    }
+    if (claimed === "no") {
+      return { ids: this.claimedIds(), keep: "others" };
+    }
+    return hiddenOwnerId === undefined
+      ? undefined
+      : {
+          ids: this.userClaims(hiddenOwnerId).map((claim) => claim.character_id),
+          keep: "others",
+        };
+  }
+
+  private claimedIds(exceptOwnerId: string | null = null): Array<string> {
     return this.sql
-      .exec<Pick<ClaimRow, "character_id">>("SELECT character_id FROM claims")
+      .exec<Pick<ClaimRow, "character_id">>(
+        "SELECT character_id FROM claims WHERE user_id IS NOT ?",
+        exceptOwnerId,
+      )
       .toArray()
       .map((claim) => claim.character_id);
   }

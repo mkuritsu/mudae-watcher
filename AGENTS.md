@@ -72,8 +72,8 @@ and whose `NOCASE` collation makes lookups ignore ASCII case.
 The website's Catalog tab reads the whole catalog a page at a time
 (`GET /api/guilds/:guildId/catalog`): `Guild.browseCatalog` asks `Catalog.browse` for the page and adds
 what the guild claimed of it. Only the guild knows its claims, so to filter by them (`claimed`) it sends
-their IDs along (`CharacterFilter`), and to sort by kakera the values it knows (`KakeraValues`); the
-characters without one come last, by name. A search first takes at most 10,000 candidates from `character_search`, an
+their IDs along (`CharacterFilter`), and to sort by kakera or owner the values it knows (`SortValues`: the
+kakera, or the owner's place in the members by name); the characters without one come last, by name. A search first takes at most 10,000 candidates from `character_search`, an
 FTS5 trigram index that triggers keep in step with `characters` (any three letters in common, so
 typos pass; shorter searches use `LIKE`), then picks and ranks them with the fuzzy search collections use
 (`searchCharacters` in `packages/character-search`). `GET /api/catalog/series` finds the series to
@@ -458,7 +458,8 @@ rather than code that fights them:
   faded, until the next arrives. Its series filter (`catalog-series-filter.tsx`) starts empty, meaning
   every series, and picks up to `MAX_CATALOG_SERIES`, listed as chips under the toolbar. Until something is searched for, it lists the ten series picked most
   often in this browser (`src/catalog/series-history.ts`, which counts each pick in local storage); above it, `claimed-filter.tsx` picks
-  all, claimed or unclaimed. Its search,
+  all, claimed or unclaimed, and its "Claimed by me" checkbox, on by default, hides the viewer's own characters when unticked
+  (`mine=hide`). Its search,
   sort, filters and page are its own state, neither saved nor in the URL.
 - The Trading tab (`servers/$guildId_.trading*.tsx`) lists the viewer's open rooms, open trades and completed
   ones, refetched every 20 seconds. `new-trade-dialog.tsx` asks for the kind first, on two big buttons

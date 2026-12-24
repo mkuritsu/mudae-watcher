@@ -159,7 +159,7 @@ export async function getCollection(
 
 export async function browseCatalog(
   guildId: string,
-  { search, sort, order, series, claimed, page, pageSize }: BrowseCatalogQuery,
+  { search, sort, order, series, claimed, mine, page, pageSize }: BrowseCatalogQuery,
   signal: AbortSignal,
 ): Promise<CatalogPage> {
   const params = new URLSearchParams({
@@ -169,6 +169,7 @@ export async function browseCatalog(
     page: String(page),
     pageSize: String(pageSize),
     ...(claimed && { claimed }),
+    ...(mine && { mine }),
   });
   for (const name of series) {
     params.append("series", name);

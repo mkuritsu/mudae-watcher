@@ -4823,7 +4823,7 @@ a.server-card:hover .server-card__light {
   color: var(--text);
 }
 
-.series-filter__list--picking .series-option:has(.checkbox:disabled) {
+.series-option:has(.checkbox:disabled) {
   opacity: 0.5;
   cursor: default;
 }

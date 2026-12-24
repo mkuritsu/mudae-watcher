@@ -1,4 +1,4 @@
-import type { CollectionCharacter } from "@mudae-watcher/api-contract";
+import type { CatalogSort, CollectionCharacter } from "@mudae-watcher/api-contract";
 import { searchCharacters } from "@mudae-watcher/character-search";
 
 export const SORT_KEYS = ["name", "series", "claimed", "kakera"] as const;
@@ -27,7 +27,7 @@ export type SeriesCount = { series: string; count: number };
 
 const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
-export function defaultOrder(sort: SortKey): SortOrder {
+export function defaultOrder(sort: SortKey | CatalogSort): SortOrder {
   return sort === "claimed" || sort === "kakera" ? "desc" : "asc";
 }
 

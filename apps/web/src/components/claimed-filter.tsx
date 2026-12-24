@@ -4,6 +4,8 @@ import { useId } from "react";
 type ClaimedFilterProps = {
   value: Claimed | undefined;
   onChange: (value: Claimed | undefined) => void;
+  showMine: boolean;
+  onShowMineChange: (showMine: boolean) => void;
 };
 
 const OPTIONS: ReadonlyArray<{ label: string; value: Claimed | undefined }> = [
@@ -12,7 +14,7 @@ const OPTIONS: ReadonlyArray<{ label: string; value: Claimed | undefined }> = [
   { label: "Unclaimed", value: "no" },
 ];
 
-export function ClaimedFilter({ value, onChange }: ClaimedFilterProps) {
+export function ClaimedFilter({ value, onChange, showMine, onShowMineChange }: ClaimedFilterProps) {
   const titleId = useId();
   const name = useId();
 
@@ -39,6 +41,18 @@ export function ClaimedFilter({ value, onChange }: ClaimedFilterProps) {
           </label>
         ))}
       </div>
+      <label className="series-option">
+        <input
+          className="checkbox"
+          type="checkbox"
+          checked={showMine && value !== "no"}
+          disabled={value === "no"}
+          onChange={(event) => {
+            onShowMineChange(event.target.checked);
+          }}
+        />
+        <span className="series-option__name">Claimed by me</span>
+      </label>
     </section>
   );
 }

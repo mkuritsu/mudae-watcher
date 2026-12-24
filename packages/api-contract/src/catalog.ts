@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const CATALOG_SORTS = ["name", "series", "kakera"] as const;
+export const CATALOG_SORTS = ["name", "series", "kakera", "owner"] as const;
 export type CatalogSort = (typeof CATALOG_SORTS)[number];
 
 export const CLAIMED_FILTERS = ["yes", "no"] as const;
@@ -19,6 +19,7 @@ export const BrowseCatalogQuery = z.compile(
     order: z.enum(["asc", "desc"]),
     series: z.array(z.string()).max(MAX_CATALOG_SERIES),
     claimed: z.enum(CLAIMED_FILTERS).optional(),
+    mine: z.literal("hide").optional(),
     page: z.coerce.number().int().min(1),
     pageSize: z.coerce.number().int().min(1).max(MAX_CATALOG_PAGE_SIZE),
   }),

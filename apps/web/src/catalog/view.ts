@@ -9,6 +9,7 @@ export type CatalogView = {
   order: SortOrder | undefined;
   series: ReadonlyArray<string>;
   claimed: ClaimedFilter | undefined;
+  showMine: boolean;
   start: number;
 };
 
@@ -18,6 +19,7 @@ export const INITIAL_VIEW: CatalogView = {
   order: undefined,
   series: [],
   claimed: undefined,
+  showMine: true,
   start: 0,
 };
 
@@ -25,12 +27,18 @@ export function pageSizeFor(cardSize: number): number {
   return cardSize === 0 ? 84 : 60;
 }
 
+export function hidesMine({ claimed, showMine }: Pick<CatalogView, "claimed" | "showMine">) {
+  return claimed !== "no" && !showMine;
+}
+
 export function toQuery(
-  { sort, order, series, start, ...view }: CatalogView,
+  { search, sort, order, series, claimed, showMine, start }: CatalogView,
   pageSize: number,
 ): BrowseCatalogQuery {
   return {
-    ...view,
+    search,
+    claimed,
+    mine: hidesMine({ claimed, showMine }) ? "hide" : undefined,
     sort,
     order: order ?? defaultOrder(sort ?? "name"),
     series: [...series],
@@ -39,12 +47,21 @@ export function toQuery(
   };
 }
 
-export function activeFilters({ series, claimed }: Pick<CatalogView, "series" | "claimed">) {
+export function activeFilters({
+  series,
+  claimed,
+  showMine,
+}: Pick<CatalogView, "series" | "claimed" | "showMine">) {
+  const withoutMine = hidesMine({ claimed, showMine });
   const parts = [
     claimed && `only ${claimed === "yes" ? "claimed" : "unclaimed"}`,
+    withoutMine && "without yours",
     series.length > 0 && `only ${series.length} series`,
   ].filter((part) => typeof part === "string");
-  return { label: ["Filters", ...parts].join(", "), count: series.length + (claimed ? 1 : 0) };
+  return {
+    label: ["Filters", ...parts].join(", "),
+    count: series.length + (claimed ? 1 : 0) + (withoutMine ? 1 : 0),
+  };
 }
 
 export type PageLink = number | "gap-before" | "gap-after";

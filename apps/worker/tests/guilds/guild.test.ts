@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { catalog } from "../../src/catalog/catalog.ts";
 import { EVENTS_PAGE } from "../../src/guilds/events.ts";
+import type { GuildCatalogQuery } from "../../src/guilds/guild.ts";
 import { guild } from "../../src/guilds/guild.ts";
 
 function userNamed(userId: string, username: string): GuildUser {
@@ -102,6 +103,19 @@ describe("recordPageGift", () => {
   });
 });
 
+const byOwner = async (query: Partial<GuildCatalogQuery>) => {
+  const { characters } = await stub.browseCatalog({
+    search: "",
+    sort: "owner",
+    order: "asc",
+    series: [],
+    page: 1,
+    pageSize: 5,
+    ...query,
+  });
+  return characters.map(({ characterId }) => characterId);
+};
+
 describe("browseCatalog", () => {
   it("says which characters someone in this guild has, with their kakera", async () => {
     await claimAll(alice, ["0"]);
@@ -133,6 +147,37 @@ describe("browseCatalog", () => {
     expect(claimed.total).toBe(2);
     expect(unclaimed.total).toBe(58);
     expect(unclaimed.characters.every(({ claim }) => claim === null)).toBe(true);
+  });
+
+  it("leaves out one member's characters, among all or only the claimed", async () => {
+    await claimAll(alice, ["0"]);
+    await claimAll(bob, ["7"]);
+    const query = {
+      search: "",
+      order: "asc",
+      series: [],
+      page: 1,
+      pageSize: 60,
+      hiddenOwnerId: alice.userId,
+    } satisfies GuildCatalogQuery;
+
+    const all = await stub.browseCatalog(query);
+    const claimed = await stub.browseCatalog({ ...query, claimed: "yes" });
+    const unclaimed = await stub.browseCatalog({ ...query, claimed: "no" });
+
+    expect(all.total).toBe(59);
+    expect(all.characters.map(({ characterId }) => characterId)).not.toContain("0");
+    expect(claimed.characters.map(({ characterId }) => characterId)).toEqual(["7"]);
+    expect(unclaimed.total).toBe(58);
+  });
+
+  it("sorts by owner either way, what no one claimed last by name", async () => {
+    await claimAll(bob, ["1", "4"]);
+    await claimAll(alice, ["3", "9"]);
+    expect(await byOwner({})).toEqual(["3", "9", "1", "4", "0"]);
+    expect(await byOwner({ order: "desc" })).toEqual(["1", "4", "3", "9", "0"]);
+    expect(await byOwner({ hiddenOwnerId: alice.userId, pageSize: 3 })).toEqual(["1", "4", "0"]);
+    expect((await byOwner({ search: "Character" })).slice(0, 4)).toEqual(["3", "9", "1", "4"]);
   });
 
   it("sorts by this guild's kakera", async () => {

@@ -101,7 +101,7 @@ function Catalog({ guildId }: { guildId: string }) {
   function clearAll() {
     setSearchText("");
     setSearchKey((key) => key + 1);
-    update({ search: "", series: [], claimed: undefined });
+    update({ search: "", series: [], claimed: undefined, showMine: true });
   }
 
   return (
@@ -140,6 +140,10 @@ function Catalog({ guildId }: { guildId: string }) {
                 value={view.claimed}
                 onChange={(claimed) => {
                   update({ claimed });
+                }}
+                showMine={view.showMine}
+                onShowMineChange={(showMine) => {
+                  update({ showMine });
                 }}
               />
               <CatalogSeriesFilter

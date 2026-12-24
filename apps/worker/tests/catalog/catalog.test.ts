@@ -3,7 +3,7 @@ import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import type { CatalogCharacter, CharacterFilter, KakeraValues } from "../../src/catalog/catalog.ts";
+import type { CatalogCharacter, CharacterFilter, SortValues } from "../../src/catalog/catalog.ts";
 
 let catalogCount = 0;
 let stub: ReturnType<typeof env.CATALOG.getByName>;
@@ -82,7 +82,7 @@ describe("browse", () => {
   });
 
   it("sorts by kakera either way, the characters without a value last by name", async () => {
-    const kakera: KakeraValues = new Map([
+    const kakera: SortValues = new Map([
       ["1", 900],
       ["2", 50],
       ["4", 300],

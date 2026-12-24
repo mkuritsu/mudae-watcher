@@ -1852,6 +1852,35 @@ describe("catalog", () => {
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "All" }).checked).toBe(true);
   });
 
+  it("sorts by owner, from A to Z", async () => {
+    onCatalog("sort=owner&order=asc&page=1&pageSize=60", [ram]);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Sort/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Owner" }));
+
+    await screen.findByText("1 character");
+    expect(screen.getByRole("button", { name: "Sort: Owner, a to z" })).toBeTruthy();
+  });
+
+  it("shows the viewer's own characters until told not to", async () => {
+    onCatalog("order=asc&page=1&pageSize=60&mine=hide", [emilia]);
+    onCatalog("order=asc&page=1&pageSize=60&claimed=no", [emilia], 2);
+    renderApp(`/servers/${harem.id}/catalog`);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    const mine = screen.getByRole<HTMLInputElement>("checkbox", { name: "Claimed by me" });
+    expect(mine.checked).toBe(true);
+
+    fireEvent.click(mine);
+    await screen.findByText("1 character");
+    expect(screen.getByRole("button", { name: "Filters, without yours" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Unclaimed" }));
+    await screen.findByText("2 characters");
+    expect(mine.disabled).toBe(true);
+  });
+
   it("loads more of the small cards at a time", async () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ cardSize: 0 }));
     onCatalog("order=asc&page=1&pageSize=84", [ram], 125);

@@ -280,6 +280,7 @@ async function browseCatalog(c: Context<WebEnv, "/guilds/:guildId/catalog">) {
     order: c.req.query("order") ?? "asc",
     series: c.req.queries("series") ?? [],
     claimed: c.req.query("claimed"),
+    mine: c.req.query("mine"),
     page: c.req.query("page") ?? 1,
     pageSize: c.req.query("pageSize") ?? DEFAULT_CATALOG_PAGE_SIZE,
   });
@@ -290,7 +291,11 @@ async function browseCatalog(c: Context<WebEnv, "/guilds/:guildId/catalog">) {
   if (!access.ok) {
     return access.response;
   }
-  const { characters, total } = await guild(c.env, guildId).browseCatalog(query.data);
+  const { mine, ...browse } = query.data;
+  const { characters, total } = await guild(c.env, guildId).browseCatalog({
+    ...browse,
+    hiddenOwnerId: mine === "hide" ? c.var.session.userId : undefined,
+  });
   return c.json({
     characters: characters.map(toCatalogCharacter),
     total,

@@ -24,13 +24,13 @@ export type CatalogPage = { characters: Array<CatalogCharacter>; total: number }
 
 export type SeriesPage = { series: Array<CatalogSeries>; total: number };
 
-export type CatalogBrowse = Omit<BrowseCatalogQuery, "claimed">;
+export type CatalogBrowse = Omit<BrowseCatalogQuery, "claimed" | "mine">;
 
 export type CharacterFilter = { ids: ReadonlyArray<string>; keep: "only" | "others" };
 
-export type KakeraValues = ReadonlyMap<string, number>;
+export type SortValues = ReadonlyMap<string, number>;
 
-const NO_VALUES: KakeraValues = new Map();
+const NO_VALUES: SortValues = new Map();
 
 type Conditions = { sql: Array<string>; bindings: Array<string> };
 
@@ -102,24 +102,33 @@ function toCharacter(row: CharacterRow): CatalogCharacter {
 
 const names = new Intl.Collator("en", { sensitivity: "base", numeric: true });
 
+function sortByValue(
+  candidates: ReadonlyArray<Candidate>,
+  order: BrowseCatalogQuery["order"],
+  values: SortValues,
+): Array<Candidate> {
+  const direction = order === "asc" ? 1 : -1;
+  return candidates.toSorted((a, b) => {
+    const valueA = values.get(a.character_id);
+    const valueB = values.get(b.character_id);
+    return (
+      Number(valueA === undefined) - Number(valueB === undefined) ||
+      direction * ((valueA ?? 0) - (valueB ?? 0)) ||
+      names.compare(a.name, b.name)
+    );
+  });
+}
+
 function sortCandidates(
   candidates: ReadonlyArray<Candidate>,
   sort: NonNullable<BrowseCatalogQuery["sort"]>,
   order: BrowseCatalogQuery["order"],
-  kakera: KakeraValues,
+  values: SortValues,
 ): Array<Candidate> {
-  const direction = order === "asc" ? 1 : -1;
-  if (sort === "kakera") {
-    return candidates.toSorted((a, b) => {
-      const valueA = kakera.get(a.character_id);
-      const valueB = kakera.get(b.character_id);
-      return (
-        Number(valueA === undefined) - Number(valueB === undefined) ||
-        direction * ((valueA ?? 0) - (valueB ?? 0)) ||
-        names.compare(a.name, b.name)
-      );
-    });
+  if (sort === "kakera" || sort === "owner") {
+    return sortByValue(candidates, order, values);
   }
+  const direction = order === "asc" ? 1 : -1;
   const then = sort === "name" ? "series" : "name";
   return candidates.toSorted(
     (a, b) => direction * (names.compare(a[sort], b[sort]) || names.compare(a[then], b[then])),
@@ -192,11 +201,11 @@ export class Catalog extends DurableObject<Env> {
   browse(
     query: CatalogBrowse,
     filter?: CharacterFilter,
-    kakera: KakeraValues = NO_VALUES,
+    values: SortValues = NO_VALUES,
   ): CatalogPage {
     return query.search === ""
-      ? this.listPage(query, filter, kakera)
-      : this.searchPage(query, filter, kakera);
+      ? this.listPage(query, filter, values)
+      : this.searchPage(query, filter, values);
   }
 
   findIdsByWords(words: ReadonlyArray<string>): Array<Array<string>> {
@@ -257,13 +266,13 @@ export class Catalog extends DurableObject<Env> {
   private listPage(
     { sort, order, series, page, pageSize }: CatalogBrowse,
     filter: CharacterFilter | undefined,
-    kakera: KakeraValues,
+    values: SortValues,
   ): CatalogPage {
     const total = this.countMatching(series, filter);
     const conditions = conditionsFor(series, filter);
     const start = (page - 1) * pageSize;
-    if (sort === "kakera") {
-      return { characters: this.listByKakera(conditions, kakera, order, start, pageSize), total };
+    if (sort === "kakera" || sort === "owner") {
+      return { characters: this.listByValue(conditions, values, order, start, pageSize), total };
     }
     const direction = order === "asc" ? "ASC" : "DESC";
     const columns =
@@ -274,14 +283,14 @@ export class Catalog extends DurableObject<Env> {
     return { characters: this.listRows(conditions, orderBy, start, pageSize), total };
   }
 
-  private listByKakera(
+  private listByValue(
     conditions: Conditions,
-    kakera: KakeraValues,
+    values: SortValues,
     order: CatalogBrowse["order"],
     start: number,
     count: number,
   ): Array<CatalogCharacter> {
-    const ids = [...kakera.keys()];
+    const ids = [...values.keys()];
     const { sql, bindings } = both(conditions, conditionsFor([], { ids, keep: "only" }));
     const valued = this.ctx.storage.sql
       .exec<Candidate>(
@@ -289,9 +298,7 @@ export class Catalog extends DurableObject<Env> {
         ...bindings,
       )
       .toArray();
-    const first = this.inOrder(
-      sortCandidates(valued, "kakera", order, kakera).slice(start, start + count),
-    );
+    const first = this.inOrder(sortByValue(valued, order, values).slice(start, start + count));
     const rest = this.listRows(
       both(conditions, conditionsFor([], { ids, keep: "others" })),
       "name COLLATE NOCASE, character_id",
@@ -359,14 +366,14 @@ export class Catalog extends DurableObject<Env> {
   private searchPage(
     { search, sort, order, series, page, pageSize }: CatalogBrowse,
     filter: CharacterFilter | undefined,
-    kakera: KakeraValues,
+    values: SortValues,
   ): CatalogPage {
     const find = () =>
       searchCharacters(this.findCandidates(search, conditionsFor(series, filter)), search);
     const matches = filter
       ? find()
       : this.searches.getOrCompute(JSON.stringify([search, series]), find);
-    const sorted = sort ? sortCandidates(matches, sort, order, kakera) : matches;
+    const sorted = sort ? sortCandidates(matches, sort, order, values) : matches;
     const start = (page - 1) * pageSize;
     return {
       characters: this.inOrder(sorted.slice(start, start + pageSize)),
