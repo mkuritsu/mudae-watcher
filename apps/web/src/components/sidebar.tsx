@@ -35,9 +35,9 @@ export function Sidebar({ id, user, unread, onOpenChangelog }: SidebarProps) {
         <nav className="server-tabs" aria-label="Server">
           <Link
             className="server-tabs__tab"
-            to="/servers/$guildId"
+            to="/servers/$guildId/collection"
             params={{ guildId: guild.id }}
-            activeOptions={{ exact: true, includeSearch: false }}
+            activeOptions={{ includeSearch: false }}
           >
             <svg className="server-tabs__icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M8.5 4.5h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3 7.5v9" />

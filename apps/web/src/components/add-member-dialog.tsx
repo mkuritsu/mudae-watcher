@@ -46,7 +46,7 @@ export function AddMemberDialog({
       queryClient.removeQueries({ queryKey: addableMembersQuery(guild.id).queryKey });
       onClose();
       await navigate({
-        to: "/servers/$guildId",
+        to: "/servers/$guildId/collection",
         params: { guildId: guild.id },
         search: { member: member.id === viewerId ? undefined : member.id },
       });

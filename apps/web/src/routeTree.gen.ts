@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedServersGuildIdRouteImport } from './routes/_authenticated/servers/$guildId'
 import { Route as AuthenticatedServersGuildIdCatalogRouteImport } from './routes/_authenticated/servers/$guildId_.catalog'
+import { Route as AuthenticatedServersGuildIdCollectionRouteImport } from './routes/_authenticated/servers/$guildId_.collection'
 import { Route as AuthenticatedServersGuildIdConfigRouteImport } from './routes/_authenticated/servers/$guildId_.config'
 import { Route as AuthenticatedServersGuildIdTradingRouteImport } from './routes/_authenticated/servers/$guildId_.trading'
 import { Route as AuthenticatedServersGuildIdTradingTradeIdRouteImport } from './routes/_authenticated/servers/$guildId_.trading_.$tradeId'
@@ -44,6 +45,12 @@ const AuthenticatedServersGuildIdCatalogRoute =
   AuthenticatedServersGuildIdCatalogRouteImport.update({
     id: '/servers/$guildId_/catalog',
     path: '/servers/$guildId/catalog',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedServersGuildIdCollectionRoute =
+  AuthenticatedServersGuildIdCollectionRouteImport.update({
+    id: '/servers/$guildId_/collection',
+    path: '/servers/$guildId/collection',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedServersGuildIdConfigRoute =
@@ -82,6 +89,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
   '/servers/$guildId/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
+  '/servers/$guildId/collection': typeof AuthenticatedServersGuildIdCollectionRoute
   '/servers/$guildId/config': typeof AuthenticatedServersGuildIdConfigRoute
   '/servers/$guildId/trading': typeof AuthenticatedServersGuildIdTradingRoute
   '/servers/$guildId/trading/$tradeId': typeof AuthenticatedServersGuildIdTradingTradeIdRoute
@@ -93,6 +101,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
   '/servers/$guildId/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
+  '/servers/$guildId/collection': typeof AuthenticatedServersGuildIdCollectionRoute
   '/servers/$guildId/config': typeof AuthenticatedServersGuildIdConfigRoute
   '/servers/$guildId/trading': typeof AuthenticatedServersGuildIdTradingRoute
   '/servers/$guildId/trading/$tradeId': typeof AuthenticatedServersGuildIdTradingTradeIdRoute
@@ -106,6 +115,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/servers/$guildId': typeof AuthenticatedServersGuildIdRoute
   '/_authenticated/servers/$guildId_/catalog': typeof AuthenticatedServersGuildIdCatalogRoute
+  '/_authenticated/servers/$guildId_/collection': typeof AuthenticatedServersGuildIdCollectionRoute
   '/_authenticated/servers/$guildId_/config': typeof AuthenticatedServersGuildIdConfigRoute
   '/_authenticated/servers/$guildId_/trading': typeof AuthenticatedServersGuildIdTradingRoute
   '/_authenticated/servers/$guildId_/trading_/$tradeId': typeof AuthenticatedServersGuildIdTradingTradeIdRoute
@@ -119,6 +129,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/servers/$guildId'
     | '/servers/$guildId/catalog'
+    | '/servers/$guildId/collection'
     | '/servers/$guildId/config'
     | '/servers/$guildId/trading'
     | '/servers/$guildId/trading/$tradeId'
@@ -130,6 +141,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/servers/$guildId'
     | '/servers/$guildId/catalog'
+    | '/servers/$guildId/collection'
     | '/servers/$guildId/config'
     | '/servers/$guildId/trading'
     | '/servers/$guildId/trading/$tradeId'
@@ -142,6 +154,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/servers/$guildId'
     | '/_authenticated/servers/$guildId_/catalog'
+    | '/_authenticated/servers/$guildId_/collection'
     | '/_authenticated/servers/$guildId_/config'
     | '/_authenticated/servers/$guildId_/trading'
     | '/_authenticated/servers/$guildId_/trading_/$tradeId'
@@ -191,6 +204,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServersGuildIdCatalogRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/servers/$guildId_/collection': {
+      id: '/_authenticated/servers/$guildId_/collection'
+      path: '/servers/$guildId/collection'
+      fullPath: '/servers/$guildId/collection'
+      preLoaderRoute: typeof AuthenticatedServersGuildIdCollectionRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/servers/$guildId_/config': {
       id: '/_authenticated/servers/$guildId_/config'
       path: '/servers/$guildId/config'
@@ -233,6 +253,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedServersGuildIdRoute: typeof AuthenticatedServersGuildIdRoute
   AuthenticatedServersGuildIdCatalogRoute: typeof AuthenticatedServersGuildIdCatalogRoute
+  AuthenticatedServersGuildIdCollectionRoute: typeof AuthenticatedServersGuildIdCollectionRoute
   AuthenticatedServersGuildIdConfigRoute: typeof AuthenticatedServersGuildIdConfigRoute
   AuthenticatedServersGuildIdTradingRoute: typeof AuthenticatedServersGuildIdTradingRoute
   AuthenticatedServersGuildIdTradingTradeIdRoute: typeof AuthenticatedServersGuildIdTradingTradeIdRoute
@@ -245,6 +266,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedServersGuildIdRoute: AuthenticatedServersGuildIdRoute,
   AuthenticatedServersGuildIdCatalogRoute:
     AuthenticatedServersGuildIdCatalogRoute,
+  AuthenticatedServersGuildIdCollectionRoute:
+    AuthenticatedServersGuildIdCollectionRoute,
   AuthenticatedServersGuildIdConfigRoute:
     AuthenticatedServersGuildIdConfigRoute,
   AuthenticatedServersGuildIdTradingRoute:

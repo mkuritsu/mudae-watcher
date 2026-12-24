@@ -78,7 +78,7 @@ export function ServerSwitcher({ guilds, guild }: ServerSwitcherProps) {
               <li key={option.id}>
                 <Link
                   className="switcher__option"
-                  to="/servers/$guildId"
+                  to="/servers/$guildId/collection"
                   params={{ guildId: option.id }}
                   aria-current={option.id === guild?.id ? "page" : undefined}
                   viewTransition

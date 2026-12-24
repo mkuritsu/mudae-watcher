@@ -87,7 +87,11 @@ export default defineConfig({
       {
         // Search and settings schemas use zod's `.catch()` fallbacks, which this rule mistakes for
         // promise chains.
-        files: ["apps/web/src/routes/**", "apps/web/src/settings.ts"],
+        files: [
+          "apps/web/src/routes/**",
+          "apps/web/src/collection/search.ts",
+          "apps/web/src/settings.ts",
+        ],
         rules: {
           "unicorn/prefer-top-level-await": "off",
         },

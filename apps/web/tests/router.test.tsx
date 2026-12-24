@@ -284,7 +284,7 @@ describe("landing page", () => {
 
   it("opens the server seen last, with its saved view", async () => {
     rememberViews();
-    renderApp(`/servers/${kakera.id}`);
+    renderApp(`/servers/${kakera.id}/collection`);
     await findServer("Kakera Lounge");
     localStorage.setItem(
       `mudae-watcher:collection-view:${kakera.id}:${user.id}`,
@@ -295,7 +295,7 @@ describe("landing page", () => {
     const router = renderApp("/");
 
     await findServer("Kakera Lounge");
-    expect(router.state.location.pathname).toBe(`/servers/${kakera.id}`);
+    expect(router.state.location.pathname).toBe(`/servers/${kakera.id}/collection`);
     expect(router.state.location.search).toEqual({});
   });
 
@@ -310,7 +310,7 @@ describe("landing page", () => {
 
   it("opens the dashboard while the last server is not remembered", async () => {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({ rememberServer: false }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     await findServer("Harem Enjoyers");
     expect(localStorage.getItem(LAST_SERVER_KEY)).toBeNull();
     cleanup();
@@ -373,7 +373,7 @@ describe("changelog", () => {
 
   it("has nothing new for a first visit, even after it saved something", async () => {
     localStorage.clear();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     await screen.findByRole("button", { name: "Changelog" });
     await vi.waitFor(() => {
@@ -424,7 +424,7 @@ describe("settings", () => {
   });
 
   it("resizes the collection's cards", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const grid = (await screen.findByRole("region", { name: "Your collection" })).querySelector(
       ".collection-grid",
     );
@@ -459,13 +459,13 @@ describe("settings", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Close" }));
     await vi.waitFor(() => {
       expect(screen.getByRole("link", { name: "Harem Enjoyers" }).getAttribute("href")).toBe(
-        `/servers/${harem.id}`,
+        `/servers/${harem.id}/collection`,
       );
     });
   });
 
   it("forgets the last server when it is no longer remembered", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     await findServer("Harem Enjoyers");
     expect(localStorage.getItem(LAST_SERVER_KEY)).toBe(harem.id);
     const dialog = await openSettings();
@@ -506,8 +506,8 @@ describe("dashboard", () => {
     ]);
     const links = list.getAllByRole("link");
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      `/servers/${harem.id}`,
-      `/servers/${kakera.id}`,
+      `/servers/${harem.id}/collection`,
+      `/servers/${kakera.id}/collection`,
     ]);
     expect(links[1]?.querySelector("img")?.getAttribute("src")).toBe(kakera.iconUrl);
   });
@@ -550,7 +550,7 @@ describe("dashboard", () => {
     fireEvent.click(await screen.findByRole("link", { name: /Harem Enjoyers/ }));
 
     await findServer("Harem Enjoyers");
-    expect(router.state.location.pathname).toBe(`/servers/${harem.id}`);
+    expect(router.state.location.pathname).toBe(`/servers/${harem.id}/collection`);
   });
 
   it("returns to the landing page when the Discord login expired", async () => {
@@ -593,8 +593,23 @@ describe("dashboard", () => {
 });
 
 describe("server page", () => {
-  it("switches server from the sidebar", async () => {
+  it("opens the collection when no page is asked for", async () => {
     const router = renderApp(`/servers/${harem.id}`);
+
+    await findServer("Harem Enjoyers");
+    expect(router.state.location.pathname).toBe(`/servers/${harem.id}/collection`);
+  });
+
+  it("still opens someone's collection from a link without the page", async () => {
+    const router = renderApp(`/servers/${harem.id}?member=${rem.id}`);
+
+    await screen.findByRole("button", { name: "Showing Rem’s collection" });
+    expect(router.state.location.pathname).toBe(`/servers/${harem.id}/collection`);
+    expect(router.state.location.search).toEqual({ member: rem.id });
+  });
+
+  it("switches server from the sidebar", async () => {
+    const router = renderApp(`/servers/${harem.id}/collection`);
 
     fireEvent.click(await findServer("Harem Enjoyers"));
     const servers = within(screen.getByRole("navigation", { name: "Servers" }));
@@ -602,12 +617,12 @@ describe("server page", () => {
     fireEvent.click(servers.getByRole("link", { name: /Kakera Lounge/ }));
 
     await findServer("Kakera Lounge");
-    expect(router.state.location.pathname).toBe(`/servers/${kakera.id}`);
+    expect(router.state.location.pathname).toBe(`/servers/${kakera.id}/collection`);
     expect(screen.queryByRole("navigation", { name: "Servers" })).toBeNull();
   });
 
   it("shows the server's tabs", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     const tabs = within(await screen.findByRole("navigation", { name: "Server" }));
     expect(tabs.getAllByRole("link").map((tab) => tab.textContent)).toEqual([
@@ -618,7 +633,7 @@ describe("server page", () => {
   });
 
   it("shows the user's collection in a watched server", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     await findServer("Harem Enjoyers");
     const collection = screen.getByRole("region", { name: "Your collection" });
@@ -634,7 +649,7 @@ describe("server page", () => {
   });
 
   it("shows a character's stored image, without sending a referrer", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     const collection = await screen.findByRole("region", { name: "Your collection" });
     const [stored, placeholder] = Array.from(collection.querySelectorAll(".character-card__art"));
@@ -646,7 +661,7 @@ describe("server page", () => {
 
   it("copies unique names: a click replaces them, a shift-click adds or removes one", async () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const collection = await screen.findByRole("region", { name: "Your collection" });
     const some = within(collection).getByRole("button", { name: "Some Character" });
     const another = within(collection).getByRole("button", { name: "Another Character" });
@@ -699,7 +714,7 @@ describe("server page", () => {
       .spyOn(navigator.clipboard, "writeText")
       .mockRejectedValue(new Error("Not allowed"));
     vi.spyOn(console, "error").mockReturnValue();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const collection = await screen.findByRole("region", { name: "Your collection" });
     const some = within(collection).getByRole("button", { name: "Some Character" });
 
@@ -714,7 +729,7 @@ describe("server page", () => {
   });
 
   it("shows a character's kakera value and when it was seen", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     const collection = await screen.findByRole("region", { name: "Your collection" });
     const [valued, unvalued] = within(collection).getAllByRole("listitem");
@@ -729,7 +744,7 @@ describe("server page", () => {
   });
 
   it("searches characters and series in one box, keeping the search out of the URL", async () => {
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
     const toggle = await screen.findByRole("button", { name: "Search characters or series" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
 
@@ -753,7 +768,7 @@ describe("server page", () => {
   });
 
   it("focuses the search box on /, unless something is being typed", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const toggle = await screen.findByRole("button", { name: "Search characters or series" });
 
     expect(fireEvent.keyDown(document.body, { key: "/" })).toBe(false);
@@ -765,7 +780,7 @@ describe("server page", () => {
   });
 
   it("folds an empty search back into its icon on Escape", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const toggle = await screen.findByRole("button", { name: "Search characters or series" });
     fireEvent.click(toggle);
     const search = screen.getByRole("searchbox", { name: "Search characters or series" });
@@ -783,7 +798,7 @@ describe("server page", () => {
   });
 
   it("sorts by claim date, newest first, until another sort is picked from the menu", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const trigger = await screen.findByRole("button", { name: "Sort: Claim date, newest first" });
     expect(cardNames()).toEqual(["Some Character", "Another Character"]);
 
@@ -824,7 +839,7 @@ describe("server page", () => {
 
   it("sorts by kakera, characters without a value last either way", async () => {
     withPriceyCharacter();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
     const menu = screen.getByRole("menu", { name: "Sort" });
 
@@ -844,7 +859,7 @@ describe("server page", () => {
     rememberViews();
     withPriceyCharacter();
     localStorage.setItem(viewKey(), JSON.stringify({ kmax: 500 }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     await findServer("Harem Enjoyers");
     expect(document.querySelector(".collection__kakera")?.textContent).toBe("345 of 1,245 kakera");
@@ -853,7 +868,7 @@ describe("server page", () => {
   it("filters by series and kakera in one panel", async () => {
     rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ kmin: 100, hide: ["Another Series"] }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     const kakera = await openFilters("Kakera");
     expect(within(kakera).getByRole<HTMLInputElement>("textbox", { name: "Min" }).value).toBe(
@@ -869,7 +884,7 @@ describe("server page", () => {
   it("filters by a saved kakera range", async () => {
     rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ kmin: 100, kmax: 500 }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     await findServer("Harem Enjoyers");
     expect(cardNames()).toEqual(["Some Character"]);
@@ -878,7 +893,7 @@ describe("server page", () => {
 
   it("filters by a kakera range typed in, then clears it", async () => {
     rememberViews();
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
     const panel = await openFilters("Kakera");
     expect(within(panel).getByText("2 of 2 shown")).toBeTruthy();
     expect(
@@ -903,7 +918,7 @@ describe("server page", () => {
   it("filters by kakera with the slider once the thumb is let go", async () => {
     rememberViews();
     withPriceyCharacter();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const panel = await openFilters("Kakera");
     const low = within(panel).getByRole("slider", { name: "Minimum kakera" });
 
@@ -920,7 +935,7 @@ describe("server page", () => {
 
   it("neither saves nor restores the sort and filters by default", async () => {
     localStorage.setItem(viewKey(), JSON.stringify({ sort: "name" }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Series" }));
 
@@ -931,7 +946,7 @@ describe("server page", () => {
   it("restores the saved sort", async () => {
     rememberViews();
     localStorage.setItem(viewKey(), JSON.stringify({ sort: "claimed", order: "asc" }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     await findServer("Harem Enjoyers");
     expect(cardNames()).toEqual(["Another Character", "Some Character"]);
@@ -940,7 +955,7 @@ describe("server page", () => {
 
   it("enables every series by default and lets each one be turned off", async () => {
     rememberViews();
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
     const panel = await openFilters("Series");
     const someSeries = within(panel).getByRole<HTMLInputElement>("checkbox", {
       name: /Some Series/,
@@ -966,7 +981,7 @@ describe("server page", () => {
 
   it("plays the entrance of the cards a filter shows again, not of those already shown", async () => {
     const entered = watchEntrances();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const panel = await openFilters("Series");
     await vi.waitFor(() => {
       expect(entered()).toHaveLength(2);
@@ -987,7 +1002,7 @@ describe("server page", () => {
 
   it("disables every series, then shows only the ones turned back on", async () => {
     rememberViews();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const panel = await openFilters("Series");
 
     fireEvent.click(within(panel).getByRole("button", { name: "Disable all" }));
@@ -1004,7 +1019,7 @@ describe("server page", () => {
   });
 
   it("enables and disables every series whatever the find box shows", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const panel = await openFilters("Series");
     fireEvent.change(within(panel).getByRole("searchbox", { name: "Find a series" }), {
       target: { value: "another" },
@@ -1023,7 +1038,7 @@ describe("server page", () => {
   });
 
   it("offers to clear a search that matches nothing", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     fireEvent.click(await screen.findByRole("button", { name: "Search characters or series" }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Search characters or series" }), {
       target: { value: "zzzzzz" },
@@ -1042,7 +1057,7 @@ describe("server page", () => {
 
   it("restores the last sort and series filters when the server is opened again", async () => {
     rememberViews();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Name" }));
     await screen.findByRole("button", { name: "Sort: Name, a to z" });
@@ -1053,7 +1068,7 @@ describe("server page", () => {
     });
     cleanup();
 
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
 
     await vi.waitFor(() => {
       expect(cardNames()).toEqual(["Another Character"]);
@@ -1078,7 +1093,7 @@ describe("server page", () => {
     rememberViews();
     const saved = viewKey();
     localStorage.setItem(saved, JSON.stringify({ hide: ["Some Series"] }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     fireEvent.click(await screen.findByRole("button", { name: "Filters, 1 series hidden" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Enable all" }));
@@ -1090,7 +1105,7 @@ describe("server page", () => {
   });
 
   it("explains an empty collection", async () => {
-    renderApp(`/servers/${kakera.id}`);
+    renderApp(`/servers/${kakera.id}/collection`);
 
     expect(
       await screen.findByRole("heading", { name: "You haven’t claimed anyone here yet" }),
@@ -1098,14 +1113,14 @@ describe("server page", () => {
   });
 
   it("does not load a collection for an unwatched server", async () => {
-    renderApp(`/servers/${books.id}`);
+    renderApp(`/servers/${books.id}/collection`);
 
     await screen.findByRole("heading", { name: "Mudae Watcher isn’t in this server yet" });
     expect(requests.some((request) => request.includes("/collection"))).toBe(false);
   });
 
   it("explains that an unwatched server has no data", async () => {
-    renderApp(`/servers/${books.id}`);
+    renderApp(`/servers/${books.id}/collection`);
 
     expect(
       await screen.findByRole("heading", { name: "Mudae Watcher isn’t in this server yet" }),
@@ -1121,7 +1136,7 @@ describe("server page", () => {
 
 describe("syncing with Mudae", () => {
   it("opens the server's sync socket", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     const socket = await syncSocket();
 
@@ -1131,7 +1146,7 @@ describe("syncing with Mudae", () => {
 
   it("starts a sync in a dialog that asks for a $mmkm", async () => {
     routes.set(`POST ${syncsPath()}`, () => Response.json({ sync: waiting }, { status: 201 }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
 
@@ -1146,7 +1161,7 @@ describe("syncing with Mudae", () => {
     routes.set(`POST ${syncsPath()}`, () =>
       Response.json({ error: "A sync of this collection is already running" }, { status: 409 }),
     );
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
 
@@ -1158,7 +1173,7 @@ describe("syncing with Mudae", () => {
 
   it("turns the dialog's pages as the sync moves on", async () => {
     routes.set(`POST ${syncsPath()}`, () => Response.json({ sync: waiting }, { status: 201 }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const socket = await syncSocket();
     fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
     const dialog = await screen.findByRole("dialog", { name: "Sync with Mudae" });
@@ -1189,7 +1204,7 @@ describe("syncing with Mudae", () => {
   });
 
   it("reopens the running sync instead of starting another", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const socket = await syncSocket();
 
     socket.receive([waiting]);
@@ -1202,7 +1217,7 @@ describe("syncing with Mudae", () => {
 
   it("cancels a sync that waits for a $mmkm", async () => {
     routes.set(`DELETE ${syncsPath()}/current`, () => new Response(null, { status: 204 }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const socket = await syncSocket();
     socket.receive([waiting]);
     fireEvent.click(await screen.findByRole("button", { name: "Syncing…" }));
@@ -1218,7 +1233,7 @@ describe("syncing with Mudae", () => {
   });
 
   it("puts each character in the collection as soon as the sync saves it", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const socket = await syncSocket();
     await screen.findByRole("region", { name: "Your collection" });
 
@@ -1259,7 +1274,7 @@ describe("syncing with Mudae", () => {
   });
 
   it("shows how a sync ended, with every name that wasn’t found", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const socket = await syncSocket();
     await screen.findByRole("region", { name: "Your collection" });
     socket.receive([
@@ -1299,7 +1314,7 @@ describe("syncing with Mudae", () => {
 
   it("offers to try a failed sync again", async () => {
     routes.set(`POST ${syncsPath()}`, () => Response.json({ sync: waiting }, { status: 201 }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const socket = await syncSocket();
     fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
     const dialog = await screen.findByRole("dialog", { name: "Sync with Mudae" });
@@ -1345,7 +1360,7 @@ async function openPicker() {
 describe("other members' collections", () => {
   it("plays the cards' entrance every time a collection is opened", async () => {
     const entered = watchEntrances();
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     await vi.waitFor(() => {
       expect(cardNames()).toHaveLength(2);
     });
@@ -1365,18 +1380,18 @@ describe("other members' collections", () => {
     expect(entered()).toEqual(cardNames());
   });
   it("lists the viewer first, then the server's members", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     const picker = await openPicker();
 
     const links = picker.getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual(["NellyYou0 claimed", "Rem1 claimed"]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
-    expect(links[1]?.getAttribute("href")).toBe(`/servers/${harem.id}?member=${rem.id}`);
+    expect(links[1]?.getAttribute("href")).toBe(`/servers/${harem.id}/collection?member=${rem.id}`);
   });
 
   it("opens another member's collection", async () => {
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
     const picker = await openPicker();
 
     fireEvent.click(picker.getByRole("link", { name: /Rem/ }));
@@ -1390,7 +1405,7 @@ describe("other members' collections", () => {
   });
 
   it("marks only the member whose collection is shown", async () => {
-    renderApp(`/servers/${harem.id}?member=${rem.id}`);
+    renderApp(`/servers/${harem.id}/collection?member=${rem.id}`);
     fireEvent.click(await screen.findByRole("button", { name: "Showing Rem’s collection" }));
     const picker = within(screen.getByRole("dialog", { name: "Collections" }));
 
@@ -1403,7 +1418,7 @@ describe("other members' collections", () => {
   it("keeps each member's sort and filters on their own", async () => {
     rememberViews();
     localStorage.setItem(viewKey(rem.id), JSON.stringify({ sort: "name", order: "desc" }));
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
     fireEvent.click(await screen.findByRole("button", { name: "Sort: Claim date, newest first" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Series" }));
     await screen.findByRole("button", { name: "Sort: Series, a to z" });
@@ -1425,7 +1440,7 @@ describe("other members' collections", () => {
   it("restores a member's saved view when their collection is opened directly", async () => {
     rememberViews();
     localStorage.setItem(viewKey(rem.id), JSON.stringify({ hide: ["Re:Zero"] }));
-    const router = renderApp(`/servers/${harem.id}?member=${rem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection?member=${rem.id}`);
 
     await screen.findByRole("button", { name: "Filters, 1 series hidden" });
     expect(router.state.location.search).toEqual({ member: rem.id });
@@ -1433,7 +1448,7 @@ describe("other members' collections", () => {
 
   it("explains another member's empty collection", async () => {
     routes.set(`GET ${collectionPath(harem.id, rem.id)}`, () => Response.json({ characters: [] }));
-    renderApp(`/servers/${harem.id}?member=${rem.id}`);
+    renderApp(`/servers/${harem.id}/collection?member=${rem.id}`);
 
     expect(
       await screen.findByRole("heading", { name: "Rem hasn’t claimed anyone here yet" }),
@@ -1444,7 +1459,7 @@ describe("other members' collections", () => {
     const nan: Member = { ...rem, id: "930479212752691300", displayName: "Nan" };
     routes.set(`GET /api/guilds/${harem.id}/members`, () => Response.json({ members: [nan] }));
     routes.set(`GET ${collectionPath(harem.id, nan.id)}`, () => Response.json({ characters: [] }));
-    const router = renderApp(`/servers/${harem.id}?member=${nan.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection?member=${nan.id}`);
 
     expect(
       await screen.findByRole("heading", { name: "Nan hasn’t claimed anyone here yet" }),
@@ -1454,14 +1469,14 @@ describe("other members' collections", () => {
 
   it("shows the viewer's own collection for someone who isn't a member", async () => {
     routes.set(`GET ${collectionPath(harem.id, "12345")}`, () => Response.json({ characters: [] }));
-    const router = renderApp(`/servers/${harem.id}?member=12345`);
+    const router = renderApp(`/servers/${harem.id}/collection?member=12345`);
 
     await screen.findByRole("region", { name: "Your collection" });
     expect(router.state.location.search).toEqual({});
   });
 
   it("follows the syncs of the collection shown", async () => {
-    renderApp(`/servers/${harem.id}?member=${rem.id}`);
+    renderApp(`/servers/${harem.id}/collection?member=${rem.id}`);
 
     const socket = await syncSocket();
 
@@ -1472,7 +1487,7 @@ describe("other members' collections", () => {
     routes.set(`POST ${syncsPath(rem.id)}`, () =>
       Response.json({ sync: { ...waiting, userId: rem.id } }, { status: 201 }),
     );
-    renderApp(`/servers/${harem.id}?member=${rem.id}`);
+    renderApp(`/servers/${harem.id}/collection?member=${rem.id}`);
 
     fireEvent.click(await screen.findByRole("button", { name: "Sync with Mudae" }));
 
@@ -1485,7 +1500,7 @@ describe("other members' collections", () => {
   });
 
   it("puts the characters a sync saves into the collection shown", async () => {
-    renderApp(`/servers/${harem.id}?member=${rem.id}`);
+    renderApp(`/servers/${harem.id}/collection?member=${rem.id}`);
     const socket = await syncSocket();
     await screen.findByRole("region", { name: "Rem’s collection" });
 
@@ -1542,7 +1557,7 @@ async function openAddDialog() {
 
 describe("adding someone the bot hasn’t seen play", () => {
   it("shows non-admins a faded button that explains itself", async () => {
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const picker = await openPicker();
 
     const add = picker.getByRole("button", { name: "Add someone" });
@@ -1565,7 +1580,7 @@ describe("adding someone the bot hasn’t seen play", () => {
       displayName: `Rem ${index}`,
     }));
     routes.set(`GET /api/guilds/${harem.id}/members`, () => Response.json({ members: crowd }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
     const picker = await openPicker();
 
     fireEvent.change(picker.getByRole("searchbox", { name: "Find a member" }), {
@@ -1592,7 +1607,7 @@ describe("adding someone the bot hasn’t seen play", () => {
     routes.set(`GET ${collectionPath(harem.id, emilia.id)}`, () =>
       Response.json({ characters: [] }),
     );
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
     const dialog = await openAddDialog();
 
     fireEvent.click(await dialog.findByRole("button", { name: "Emilia" }));
@@ -1614,7 +1629,7 @@ describe("adding someone the bot hasn’t seen play", () => {
   it("says when everyone is already watched", async () => {
     asAdmin();
     routes.set(`GET /api/guilds/${harem.id}/addable-members`, () => Response.json({ members: [] }));
-    renderApp(`/servers/${harem.id}`);
+    renderApp(`/servers/${harem.id}/collection`);
 
     const dialog = await openAddDialog();
 
@@ -1655,7 +1670,7 @@ describe("catalog", () => {
   });
 
   it("opens from the sidebar, which marks its tab", async () => {
-    const router = renderApp(`/servers/${harem.id}`);
+    const router = renderApp(`/servers/${harem.id}/collection`);
 
     fireEvent.click(await screen.findByRole("link", { name: "Catalog" }));
 

@@ -358,7 +358,10 @@ rather than code that fights them:
 - Opening a server morphs its card into the sidebar's switcher: links pass `viewTransition` (the browser's View
   Transitions) and `useServerMorph` names the paired elements through CSSOM. React's
   `<ViewTransition>` does not fire, since TanStack Router commits navigations synchronously.
-- A watched server's page shows one member's collection
+- `/servers/$guildId` has no page of its own yet: `servers/$guildId.tsx` only redirects to the Collection tab
+  (`servers/$guildId_.collection.tsx`), keeping `member`. Link straight to `/servers/$guildId/collection`, since a
+  redirect loses the link's `viewTransition` and with it the morph.
+- The Collection tab shows one member's collection
   (`GET /api/guilds/:guildId/members/:userId/collection`): the viewer's own, or the one the `member`
   search param names, picked from every member the bot has seen play in the member picker
   (`src/components/member-picker.tsx`, the viewer first, each one a link to that collection). The list always ends in an "Add someone" button, even under a search that finds no

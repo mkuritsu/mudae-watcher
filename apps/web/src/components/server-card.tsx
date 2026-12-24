@@ -41,7 +41,7 @@ export function ServerCard({ guild, wave, unwatchedHintId }: ServerCardProps) {
   return (
     <Link
       className={`server-card wave-${wave}`}
-      to="/servers/$guildId"
+      to="/servers/$guildId/collection"
       params={{ guildId: guild.id }}
       viewTransition
     >

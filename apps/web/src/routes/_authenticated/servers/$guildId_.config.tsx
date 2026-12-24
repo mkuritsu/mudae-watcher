@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authenticated/servers/$guildId_/config")
       return;
     }
     if (!guild.canManage) {
-      throw redirect({ to: "/servers/$guildId", params: { guildId }, replace: true });
+      throw redirect({ to: "/servers/$guildId/collection", params: { guildId }, replace: true });
     }
     await loadTradeChannel(queryClient, guildId);
   },

@@ -124,7 +124,7 @@ export function MemberPicker({ guild, members, viewerId, selected }: MemberPicke
                   <li key={member.id}>
                     <Link
                       className="member-option"
-                      to="/servers/$guildId"
+                      to="/servers/$guildId/collection"
                       params={{ guildId }}
                       search={{ member: member.id === viewerId ? undefined : member.id }}
                       aria-current={member.id === selected.id ? "page" : undefined}

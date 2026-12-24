@@ -174,7 +174,7 @@ function button(name: string) {
 
 describe("trading tab", () => {
   it("is in the sidebar and invites to a first trade", async () => {
-    renderApp(`/servers/${guild.id}`);
+    renderApp(`/servers/${guild.id}/collection`);
 
     fireEvent.click(await screen.findByRole("link", { name: "Trading" }));
 
@@ -251,7 +251,7 @@ describe("server config", () => {
     const router = renderApp(`/servers/${guild.id}/config`);
 
     await screen.findByRole("heading", { name: "Your collection" });
-    expect(router.state.location.pathname).toBe(`/servers/${guild.id}`);
+    expect(router.state.location.pathname).toBe(`/servers/${guild.id}/collection`);
     expect(screen.queryByRole("link", { name: "Server Config" })).toBeNull();
   });
 });

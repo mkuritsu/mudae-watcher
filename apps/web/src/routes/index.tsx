@@ -27,7 +27,7 @@ export const Route = createFileRoute("/")({
     const guildId = await lastWatchedServer(queryClient);
     if (guildId !== null) {
       throw redirect({
-        to: "/servers/$guildId",
+        to: "/servers/$guildId/collection",
         params: { guildId },
       });
     }
